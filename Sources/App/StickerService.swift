@@ -109,9 +109,9 @@ final class StickerService {
             return alphaTintedWhite(image)
         }
         let pixels = raw.assumingMemoryBound(to: UInt8.self)
-        // CGContext 原点在左下，翻转后与 UIImage 方向一致
-        ctx.translateBy(x: 0, y: CGFloat(h))
-        ctx.scaleBy(x: 1, y: -1)
+        // 不要翻转 CTM：CGContext 画 CGImage 时 Quartz 已处理行序，
+        // bitmap 内存首行即图顶行，makeImage 按此解释；额外 translate+scale(-1)
+        // 会把图上下镜像（1.1.2 白色素材全倒置的根因）。
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
 
         // 第一遍统计：不透明像素里白色/非白各占多少，边框是什么样

@@ -230,7 +230,8 @@ final class StickerService {
 struct RemoteStickerImage: View {
     let file: String
     var size: CGFloat = 58
-    /// 生成白色版：加载时把图标变白（清单里已有的白色版不要传 true，那是原文件）。
+    /// 白色化渲染：生成版与清单已有白色版都传 true——清单白色版 SVG
+    /// 直接渲染是黑色形状，须渲染后按形状 alpha 染成纯白。
     var white: Bool = false
     /// 格子深色底衬：白色图标（生成版或清单已有白色版）才看得见；默认跟随 white。
     var darkTile: Bool? = nil

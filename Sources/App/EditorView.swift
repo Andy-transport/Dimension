@@ -28,6 +28,11 @@ struct StickerItem: Codable {
         name.contains("白色") || file.contains("-white.")
     }
 
+    /// 是否要走白色化渲染：生成版 + 清单已有白色版。
+    /// 清单白色版 SVG 直接渲染出来是黑色形状（真机实测），必须渲染后
+    /// 按形状 alpha 染成纯白，否则深色格/深色卡面上是黑图。
+    var needsWhiteRendering: Bool { isWhiteVariant || isManifestWhite }
+
     enum CodingKeys: String, CodingKey { case category, name, file, aspect }
 
     init(from decoder: Decoder) throws {
@@ -52,12 +57,13 @@ struct StickerItem: Codable {
         isWhiteVariant ? name + " 白色版" : name
     }
 
-    /// 列表身份：别名条目与原条目共用同一 file/cacheKey，靠名称区分，避免 ForEach id 冲突。
+    /// 列表身份：名称 + 缓存 key，避免 ForEach id 冲突。
     var listID: String { name + "|" + cacheKey }
 
-    /// 缓存与列表身份 key，原版/白色版分开。
+    /// 缓存 key：白色化渲染（生成版/清单白色版）带 #white 后缀，
+    /// 与同 file 的原图、黑色版分开，互不串图。
     var cacheKey: String {
-        StickerService.cacheKey(file: file, white: isWhiteVariant)
+        StickerService.cacheKey(file: file, white: needsWhiteRendering)
     }
 
     var whiteVariant: StickerItem {
@@ -603,8 +609,8 @@ struct EditorView: View {
                         ForEach(items, id: \.listID) { item in
                             Button { addSticker(item) } label: {
                                 RemoteStickerImage(file: item.file, size: 46,
-                                                   white: item.isWhiteVariant,
-                                                   darkTile: item.isWhiteVariant || item.isManifestWhite)
+                                                   white: item.needsWhiteRendering,
+                                                   darkTile: item.needsWhiteRendering)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(item.displayName)
@@ -635,8 +641,15 @@ struct EditorView: View {
     private var filteredStickers: [StickerItem] {
         // 原有素材全部保留；生成白色版只补没有白色版的 logo，不改清单。
         let expanded = expandedStickers.filter { $0.category == stickerCategory }
-        let f = stickerFilter.trimmingCharacters(in: .whitespaces)
+        var f = stickerFilter.trimmingCharacters(in: .whitespaces)
         guard !f.isEmpty else { return expanded }
+        // 搜索同义词：清单里叫「北京一卡通」，搜全称也能命中那组（含白色版），
+        // 列表里不放重复的别名格子。
+        for (alias, canonical) in [("北京市政交通一卡通", "北京一卡通"),
+                                   ("北京市政一卡通", "北京一卡通"),
+                                   ("市政交通一卡通", "北京一卡通")] {
+            f = f.replacingOccurrences(of: alias, with: canonical)
+        }
         // 搜原名原版+白色版都出；搜「白色」只出白色版。
         return expanded.filter { $0.displayName.localizedCaseInsensitiveContains(f) }
     }
@@ -644,7 +657,7 @@ struct EditorView: View {
     private func addSticker(_ item: StickerItem) {
         let aspect = CGFloat(item.aspect ?? 0.6)
         let element = CanvasElement(
-            kind: .sticker(file: item.file, aspect: aspect, white: item.isWhiteVariant),
+            kind: .sticker(file: item.file, aspect: aspect, white: item.needsWhiteRendering),
             baseWidth: 0.28
         )
         withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
@@ -653,12 +666,12 @@ struct EditorView: View {
         }
         // 在线取回素材后写入缓存（白色版用自己的 key），画布随即显示
         Task {
-            if let img = await StickerService.shared.loadSticker(item.file, white: item.isWhiteVariant) {
+            if let img = await StickerService.shared.loadSticker(item.file, white: item.needsWhiteRendering) {
                 stickerCache[item.cacheKey] = img
                 if let idx = elements.firstIndex(where: { $0.id == element.id }) {
                     elements[idx].kind = .sticker(file: item.file,
                                                   aspect: img.size.height / max(img.size.width, 1),
-                                                  white: item.isWhiteVariant)
+                                                  white: item.needsWhiteRendering)
                 }
             }
         }

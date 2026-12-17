@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//
+//  WelcomeView.swift
+//  First-run introduction and disclaimer.
+//
+
+import SwiftUI
+
+struct WelcomeView: View {
+    let onContinue: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 14) {
+                        Image(systemName: "wallet.bifold.fill").font(.system(size: 44)).foregroundStyle(.blue).frame(width: 52, height: 52)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("欢迎使用 Dimension").font(.title3.bold())
+                            Text("制作卡面并更换钱包卡面").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                }
+
+                Section(L("What it does")) {
+                    featureRow("wand.and.stars", "制作卡面",
+                               "从相册选背景，在白框里拖动缩放裁切，再加素材与文字。")
+                    featureRow("creditcard", L("Wallet Card Face"),
+                               L("Replace the artwork on your Wallet passes with your own image."))
+                    featureRow("clock.arrow.circlepath", "备份与还原",
+                               "写入前自动备份原始卡面，可在卡详情里还原。")
+                }
+
+                Section(L("Compatibility")) {
+                    LabeledContent(L("Supported"), value: Brand.osRange)
+                    LabeledContent("iOS", value: UIDevice.current.systemVersion)
+                    Text(L("No pairing file, no computer and no jailbreak. A plain self-signed certificate is enough; the Siri entitlement is optional. Available features vary by iOS version, device and signing."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+
+                Section(L("Before you start")) {
+                    Text(L("Back up your device before making changes. Modifying system files carries a risk of SpringBoard crashes, Recovery Mode, or data loss."))
+                    Text(L("Some changes only take effect after you force-quit the affected app or restart the device."))
+                    Text(L("These are unofficial changes to system files. Use only on a device you own, and you assume all risk. The developer is not responsible for bootloops or data loss."))
+                    Text(L("This software is provided as-is without warranty, under the GNU GPL v3."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle(L("Welcome"))
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                Button(action: onContinue) {
+                    Text(L("Continue")).fontWeight(.semibold).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .padding()
+                .background(.regularMaterial)
+            }
+        }
+        .interactiveDismissDisabled()
+    }
+
+    private func featureRow(_ icon: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundStyle(.blue)
+                .frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.medium))
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}

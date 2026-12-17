@@ -1,0 +1,38 @@
+version: 2.1
+
+jobs:
+  build-ipa:
+    macos:
+      xcode: 27.3.0
+    steps:
+      - checkout
+      - run:
+          name: Restore app icon (stored as base64 text)
+          command: |
+            base64 -D -i Assets/icon-1024.png.b64 -o Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+            ls -l Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+      - run:
+          name: Install XcodeGen and generate project
+          command: |
+            brew install xcodegen
+            xcodegen generate
+      - run:
+          name: Build unsigned IPA
+          command: |
+            xcodebuild -version
+            xcodebuild -project Vitrea.xcodeproj -scheme Vitrea \
+              -configuration Release -sdk iphoneos ARCHS=arm64 \
+              CODE_SIGNING_ALLOWED=NO \
+              CONFIGURATION_BUILD_DIR="$PWD/build" build
+            mkdir -p Payload artifacts
+            cp -R build/Vitrea.app Payload/
+            zip -qr artifacts/Dimension_1.1.0.ipa Payload
+            ls -lh artifacts/Dimension_1.1.0.ipa
+      - store_artifacts:
+          path: artifacts
+          destination: vitrea-ipa
+
+workflows:
+  build:
+    jobs:
+      - build-ipa

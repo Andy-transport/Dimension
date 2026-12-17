@@ -1,0 +1,6 @@
+build/
+Payload/
+artifacts/
+*.ipa
+Vitrea.xcodeproj/
+.DS_Store

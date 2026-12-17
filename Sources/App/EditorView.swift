@@ -19,9 +19,14 @@ struct StickerItem: Codable {
     let file: String
     /// 素材清单里记录的高宽比（h/w），在线图未到之前就能按真实比例摆放
     let aspect: Double?
-    /// 白色版（本地生成，不在清单里）：同一素材按 alpha 染白，放到深色卡面上用。
-    /// 原有素材全部保留，白色版只是每个原版后面多一个可选版本。
+    /// 生成白色版（本地生成，不在清单里）：只给清单里没有白色版的 logo 补一个，
+    /// 图标本身变白、背景透明，放到深色卡面上用；已有白色版的不重复生成。
     var isWhiteVariant: Bool = false
+
+    /// 清单里已有的白色版（name 含「白色」或 file 含 -white）。
+    var isManifestWhite: Bool {
+        name.contains("白色") || file.contains("-white.")
+    }
 
     enum CodingKeys: String, CodingKey { case category, name, file, aspect }
 
@@ -47,6 +52,9 @@ struct StickerItem: Codable {
         isWhiteVariant ? name + " 白色版" : name
     }
 
+    /// 列表身份：别名条目与原条目共用同一 file/cacheKey，靠名称区分，避免 ForEach id 冲突。
+    var listID: String { name + "|" + cacheKey }
+
     /// 缓存与列表身份 key，原版/白色版分开。
     var cacheKey: String {
         StickerService.cacheKey(file: file, white: isWhiteVariant)
@@ -56,6 +64,72 @@ struct StickerItem: Codable {
         StickerItem(category: category, name: name, file: file,
                     aspect: aspect, isWhiteVariant: true)
     }
+
+    /// 同一 logo 的归组 key：file 去掉变体后缀（-color/-white/-black/-gold/
+    /// -silver/-color-on-dark），再去掉版本/工艺尾巴（-v2、-chrome、-metal、
+    /// -keyline、-sticker、-navy 等只是同一形状换了颜色或质感，白色版已有
+    /// 时不该再生成一个一模一样的白色剪影）。
+    var logoKey: String {
+        var stem = (file as NSString).deletingPathExtension
+        for suffix in ["-color-on-dark", "-color", "-white", "-black", "-gold", "-silver"] {
+            if stem.hasSuffix(suffix) {
+                stem = String(stem.dropLast(suffix.count))
+                break
+            }
+        }
+        let finish: Set<String> = ["chrome", "metal", "keyline", "sticker", "navy"]
+        while true {
+            let parts = stem.split(separator: "-").map(String.init)
+            guard let last = parts.last, parts.count > 1 else { break }
+            let isVersion = last.hasPrefix("v") && last.dropFirst().allSatisfy(\.isNumber)
+            let isFinishNumber = last.allSatisfy(\.isNumber) && finish.contains(parts[parts.count - 2])
+            guard finish.contains(last) || isVersion || isFinishNumber else { break }
+            stem = parts.dropLast().joined(separator: "-")
+        }
+        return stem
+    }
+
+    /// 名称归组 key：去掉纯颜色变体括号（白色/黑色/深色底/金色/银色），
+    /// 保留形状描述（标志/校徽/带文字等）。file 命名对不上时靠它兜底，
+    /// 避免同一个 logo 已有白色版还重复生成。
+    var nameKey: String {
+        var result = name
+        for variant in ["（白色）", "（黑色）", "（深色底）", "（金色）", "（银色）"] {
+            result = result.replacingOccurrences(of: variant, with: "")
+        }
+        return result
+    }
+
+    /// 清单展开：原有素材全部保留、顺序不变；只给没有白色版的 logo
+    /// 在它那组素材后面补一个生成白色版。已有白色版的 logo（包括它的
+    /// 彩色/黑色/金银/工艺版本）一律不生成，避免重复。
+    static func expandedWithGeneratedWhite(_ list: [StickerItem]) -> [StickerItem] {
+        let whiteLogoKeys = Set(list.filter(\.isManifestWhite).map(\.logoKey))
+        let whiteNameKeys = Set(list.filter(\.isManifestWhite).map(\.nameKey))
+
+        var groups: [String: [StickerItem]] = [:]
+        var lastIndexOfGroup: [String: Int] = [:]
+        for (index, item) in list.enumerated() {
+            groups[item.logoKey, default: []].append(item)
+            lastIndexOfGroup[item.logoKey] = index
+        }
+
+        var expanded: [StickerItem] = []
+        expanded.reserveCapacity(list.count + 16)
+        for (index, item) in list.enumerated() {
+            expanded.append(item)
+            guard lastIndexOfGroup[item.logoKey] == index,
+                  let group = groups[item.logoKey],
+                  !group.contains(where: \.isManifestWhite),
+                  !whiteLogoKeys.contains(item.logoKey),
+                  !group.contains(where: { whiteNameKeys.contains($0.nameKey) })
+            else { continue }
+            // 用彩色版作生成源（深色底版是给深底调的，不作源）
+            let source = group.first(where: { $0.file.hasSuffix("-color.svg") }) ?? group[0]
+            expanded.append(source.whiteVariant)
+        }
+        return expanded
+    }
 }
 
 enum BgKind: Equatable {
@@ -64,7 +138,7 @@ enum BgKind: Equatable {
 }
 
 enum ElementKind: Equatable {
-    /// white 为 true 时画布与导出都用白色版（alpha 染白），编辑行为与原版一致。
+    /// white 为 true 时画布与导出都用生成白色版（图标变白、背景透明），编辑行为与原版一致。
     case sticker(file: String, aspect: CGFloat, white: Bool)
     case text(content: String)
 }
@@ -94,7 +168,8 @@ struct EditorView: View {
     @State private var selectedID: UUID?
 
     @State private var stickers: [StickerItem] = []
-    /// 原版+白色版展开后的列表（清单 4405 条，预计算避免每次渲染/拖抽屉重算）
+    /// 清单展开后的列表：原有 4405 条全保留，只给没有白色版的 logo 补生成版
+    /// （预计算避免每次渲染/拖抽屉重算）
     @State private var expandedStickers: [StickerItem] = []
     @State private var stickerCategory = "network"
     @State private var stickerFilter = ""
@@ -135,7 +210,7 @@ struct EditorView: View {
             // 始终为底部安全区（Home 指示条 / Tab 栏）留出余量，避免工具面板文字与之重合
             .padding(.bottom, 20 + geo.safeAreaInsets.bottom)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .onChange(of: photoItem) { _, item in
+            .onChange(of: photoItem) { item in
                 guard let item else { return }
                 Task {
                     if let data = try? await item.loadTransferable(type: Data.self),
@@ -162,6 +237,9 @@ struct EditorView: View {
                 }
             }
         }
+        .navigationTitle("制作卡面")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         // Facet 钱包更换：选卡写入（自动备份），详情可还原
         .sheet(isPresented: $showWallet) {
             NavigationStack {
@@ -174,8 +252,6 @@ struct EditorView: View {
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            Text("制作卡面")
-                .font(.headline)
             Spacer()
             GlassButton(title: "写入", systemImage: "bolt.fill", style: .primary, enabled: bgImage != nil) {
                 exportAndWrite()
@@ -486,7 +562,7 @@ struct EditorView: View {
                 // 尾部留边：最后一个 chip 能完整滚出右缘淡出区，不像被切掉
                 .padding(.trailing, 18)
             }
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .dimensionScrollBounceHorizontal()
             // 右缘渐隐提示还能横向滚动（选中态仍是原来的浅蓝胶囊）
             .mask(
                 LinearGradient(
@@ -509,19 +585,26 @@ struct EditorView: View {
             let items = filteredStickers
             if items.isEmpty {
                 VStack(spacing: 6) {
-                    ProgressView()
-                    Text("素材清单加载中…").font(.caption2).foregroundColor(.secondary)
+                    if stickers.isEmpty {
+                        ProgressView()
+                        Text("素材清单加载中…").font(.caption2).foregroundColor(.secondary)
+                    } else if stickerFilter.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Text("这个分类暂时没有素材").font(.caption2).foregroundColor(.secondary)
+                    } else {
+                        Text("没有找到匹配的素材").font(.caption2).foregroundColor(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // 密度：46pt 格 + 6 间距，素材页 252 高下约露三整行；
-                // 原版浅底、白色版深底，紧挨着排，一眼可辨。
+                // 白色图标（清单已有白色版+生成版）深底衬托，其余浅底，一眼可辨。
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 6)], spacing: 6) {
-                        ForEach(items, id: \.cacheKey) { item in
+                        ForEach(items, id: \.listID) { item in
                             Button { addSticker(item) } label: {
                                 RemoteStickerImage(file: item.file, size: 46,
-                                                   white: item.isWhiteVariant)
+                                                   white: item.isWhiteVariant,
+                                                   darkTile: item.isWhiteVariant || item.isManifestWhite)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(item.displayName)
@@ -529,13 +612,19 @@ struct EditorView: View {
                     }
                     .padding(.vertical, 2)
                 }
-                .scrollBounceBehavior(.basedOnSize)
+                .dimensionScrollBounce()
             }
         }
     }
 
     private var categoryList: [String] {
-        ["network", "bank", "transit", "tier", "airline", "car", "school", "other"]
+        // 只显示清单里真有素材的分类（当前清单没有 car/车标，避免点进去一直转圈）；
+        // 以后清单新增分类会自动出现，顺序保持原来的排法。
+        let preferred = ["network", "bank", "transit", "tier", "airline", "car", "school", "other"]
+        guard !stickers.isEmpty else { return preferred }
+        let present = Set(stickers.map(\.category))
+        return preferred.filter { present.contains($0) }
+            + present.subtracting(preferred).sorted()
     }
 
     private func categoryName(_ c: String) -> String {
@@ -544,7 +633,7 @@ struct EditorView: View {
     }
 
     private var filteredStickers: [StickerItem] {
-        // 原有素材全部保留，每个原版后面紧跟它的白色版；不去重、不改清单。
+        // 原有素材全部保留；生成白色版只补没有白色版的 logo，不改清单。
         let expanded = expandedStickers.filter { $0.category == stickerCategory }
         let f = stickerFilter.trimmingCharacters(in: .whitespaces)
         guard !f.isEmpty else { return expanded }
@@ -652,7 +741,7 @@ struct EditorView: View {
         guard stickers.isEmpty else { return }
         if let list = StickerService.loadManifest("stickers", as: [StickerItem].self) {
             stickers = list
-            expandedStickers = list.flatMap { [$0, $0.whiteVariant] }
+            expandedStickers = StickerItem.expandedWithGeneratedWhite(list)
         }
     }
 }
@@ -776,4 +865,25 @@ private func colorDot(_ hex: String) -> some View {
         .fill(Color(hex: hex))
         .frame(width: 22, height: 22)
         .overlay(Circle().stroke(.primary.opacity(0.3), lineWidth: 1))
+}
+
+// MARK: - iOS 16 兼容（scrollBounceBehavior 是 iOS 17+）
+private extension View {
+    @ViewBuilder
+    func dimensionScrollBounce() -> some View {
+        if #available(iOS 17.0, *) {
+            self.scrollBounceBehavior(.basedOnSize)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func dimensionScrollBounceHorizontal() -> some View {
+        if #available(iOS 17.0, *) {
+            self.scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        } else {
+            self
+        }
+    }
 }

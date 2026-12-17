@@ -14,22 +14,24 @@ struct WelcomeView: View {
             List {
                 Section {
                     HStack(spacing: 14) {
-                        Image(systemName: "wallet.bifold.fill").font(.system(size: 44)).foregroundStyle(.blue).frame(width: 52, height: 52)
+                        BrandMark(size: 52)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("欢迎使用 Dimension").font(.title3.bold())
-                            Text("制作卡面并更换钱包卡面").font(.subheadline).foregroundStyle(.secondary)
+                            Text(L("Welcome to Dimension")).font(.title3.bold())
+                            Text(L("A toolbox for your iPhone")).font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
                     .padding(.vertical, 8)
                 }
 
                 Section(L("What it does")) {
-                    featureRow("wand.and.stars", "制作卡面",
-                               "从相册选背景，在白框里拖动缩放裁切，再加素材与文字。")
                     featureRow("creditcard", L("Wallet Card Face"),
                                L("Replace the artwork on your Wallet passes with your own image."))
-                    featureRow("clock.arrow.circlepath", "备份与还原",
-                               "写入前自动备份原始卡面，可在卡详情里还原。")
+                    featureRow("wand.and.stars", "制作卡面",
+                               "从相册选背景，在白框里拖动缩放裁切，再加素材与文字，制作后写入钱包。")
+                    featureRow("switch.2", L("SpringBoard Tweaks"),
+                               L("Flip hidden SpringBoard preferences, such as always showing the Dynamic Island in screenshots."))
+                    featureRow("phone.badge.waveform", L("Call Recording Tones"),
+                               L("Silence the call-recording disclosure tones, with a one-tap restore."))
                 }
 
                 Section(L("Compatibility")) {

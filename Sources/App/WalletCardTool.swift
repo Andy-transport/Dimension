@@ -38,24 +38,32 @@ struct WalletCardTool: View {
             if !model.cards.isEmpty {
                 Section {
                     ForEach(model.cards) { card in
-                        HStack(spacing: 8) {
-                            Button {
-                                if pendingPNG != nil {
+                        if pendingPNG != nil {
+                            // 编辑器写入模式：点卡更换，点 ⓘ 进详情还原
+                            HStack(spacing: 8) {
+                                Button {
                                     pendingApplyCard = card
+                                } label: {
+                                    CardRowContent(card: card)
                                 }
+                                .buttonStyle(.plain)
+                                .disabled(model.busy)
+                                NavigationLink {
+                                    CardDetailView(cardID: card.id, pendingPNG: pendingPNG)
+                                } label: {
+                                    Image(systemName: "info.circle")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("卡详情")
+                            }
+                        } else {
+                            // Facet 原生模式：点卡进详情
+                            NavigationLink {
+                                CardDetailView(cardID: card.id)
                             } label: {
                                 CardRowContent(card: card)
                             }
-                            .buttonStyle(.plain)
-                            .disabled(model.busy || pendingPNG == nil)
-                            NavigationLink {
-                                CardDetailView(cardID: card.id, pendingPNG: pendingPNG)
-                            } label: {
-                                Image(systemName: "info.circle")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("卡详情")
                         }
                     }
                 } header: {
@@ -70,8 +78,10 @@ struct WalletCardTool: View {
         .navigationTitle(L("Wallet Card Face"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button(L("Cancel")) { dismiss() }
+            if pendingPNG != nil {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(L("Cancel")) { dismiss() }
+                }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
@@ -247,7 +257,7 @@ struct CardDetailView: View {
         .navigationTitle(card?.displayName ?? L("Card"))
         .navigationBarTitleDisplayMode(.inline)
         .photosPicker(isPresented: $showPicker, selection: $pickerItem, matching: .images)
-        .onChange(of: pickerItem) { _, item in
+        .onChange(of: pickerItem) { item in
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self),

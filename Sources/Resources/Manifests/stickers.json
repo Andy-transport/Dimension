@@ -2473,6 +2473,12 @@
  },
  {
   "category": "transit",
+  "name": "北京市政一卡通（白色）",
+  "file": "transit/beijing-transit-white.svg",
+  "aspect": 0.2295
+ },
+ {
+  "category": "transit",
   "name": "北京一卡通（黑色）",
   "file": "transit/beijing-transit-black.svg",
   "aspect": 0.2295

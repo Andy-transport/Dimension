@@ -2,14 +2,14 @@ name: Vitrea
 options:
   developmentLanguage: en
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "16.0"
   createIntermediateGroups: true
 
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1.1"
+    CURRENT_PROJECT_VERSION: "2"
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
@@ -22,10 +22,14 @@ targets:
     sources:
       - path: Sources
         excludes:
+          - Widgets/**
           - Resources/Manifests/**
       # Sticker manifest JSON embedded as a folder (images load online)
       - path: Sources/Resources/Manifests
         type: folder
+    dependencies:
+      - target: FacetWidgets
+        embed: true
     settings:
       base:
         PRODUCT_NAME: Vitrea
@@ -43,10 +47,38 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         OTHER_LDFLAGS: "-Wl,-no_compact_unwind"
 
+  FacetWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Sources/Widgets/FacetWidgets.swift
+      - path: Sources/Access/Hotd0gShim.m
+      - path: Sources/Core/Hotd0g.swift
+      - path: Sources/Core/BadgeStore.swift
+      - path: Sources/App/BadgeIntents.swift
+      - path: Sources/Widgets/Resources
+    settings:
+      base:
+        PRODUCT_NAME: FacetWidgets
+        # Placeholder only, same rule as the app target above.
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.vitrea.Widgets
+        INFOPLIST_FILE: Sources/Widgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Sources/Widgets/FacetWidgets.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Widgets/WidgetBridge.h
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: WIDGET_EXTENSION
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        OTHER_LDFLAGS: "-Wl,-no_compact_unwind"
+
 schemes:
   Vitrea:
     build:
       targets:
         Vitrea: all
+        FacetWidgets: all
     archive:
       config: Release

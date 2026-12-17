@@ -14,7 +14,7 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
 enum Brand {
     static let name = "Dimension"
     static let developer = "huamidev / Vitrea contributors"
-    static let github = URL(string: "https://github.com/huami1314/Facet")!
+    static let github = URL(string: "https://github.com/Andy-transport/VitreaCard")!
 
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"

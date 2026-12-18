@@ -13,6 +13,12 @@ extension View {
         }
     }
 
+    // 实色底卡片（不用液态玻璃）：浅色白、深色深色底，系统自适应
+    func ttSolidCard(cornerRadius: CGFloat = 12) -> some View {
+        self.background(Color(UIColor.systemBackground),
+                        in: RoundedRectangle(cornerRadius: cornerRadius))
+    }
+
     @ViewBuilder
     func ttGlassChip(highlighted: Bool) -> some View {
         if #available(iOS 26.0, *) {
@@ -76,6 +82,7 @@ enum TrainRoute: Hashable {
 }
 
 struct TrainQueryView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @State private var from = Station(name: "锦州北", code: "JFT", pinyin: "", abbr: "")
     @State private var to = Station(name: "北京朝阳", code: "IFP", pinyin: "", abbr: "")
     @State private var date = Date()
@@ -122,7 +129,8 @@ struct TrainQueryView: View {
                         .ttProminentButton()
                     }
                     .padding()
-                    .ttGlassCard()
+                    .background(colorScheme == .dark ? Color(white: 0.12) : Color.white,
+                                in: RoundedRectangle(cornerRadius: 14))
 
                     Button {
                         path.append(.compare(from: from, to: to))
@@ -342,9 +350,8 @@ struct StationPickerView: View {
                         Text(station.code).font(.caption).foregroundColor(.secondary)
                     }
                 }
-                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }
-            .scrollContentBackground(.hidden)
             .searchable(text: $keyword, prompt: "站名或电报码")
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

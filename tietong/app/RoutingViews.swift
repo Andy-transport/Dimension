@@ -318,7 +318,7 @@ struct RoutingSectionView: View {
                 } else {
                     Divider()
                     HStack(alignment: .firstTextBaseline) {
-                        Text("交路图（原生重画）").font(.subheadline).bold()
+                        Text("交路图").font(.subheadline).bold()
                         Spacer()
                         Text("共 \(chain.count) 趟").font(.caption).foregroundColor(.secondary)
                     }
@@ -327,7 +327,7 @@ struct RoutingSectionView: View {
                     TimeSpaceDiagramView(nodes: chain, timetables: timetables,
                                          highlight: trainCode)
                         .padding(10)
-                        .ttGlassCard(cornerRadius: 12)
+                        .ttSolidCard(cornerRadius: 12)
 
                     Divider()
                     Text("同一交路全部车次\(chainDay.map { "（\($0)）" } ?? "")")
@@ -495,7 +495,7 @@ struct RoutingQueryView: View {
                             if !emuChain.isEmpty {
                                 Divider()
                                 HStack(alignment: .firstTextBaseline) {
-                                    Text("交路图（原生重画）").font(.subheadline).bold()
+                                    Text("交路图").font(.subheadline).bold()
                                     Spacer()
                                     Text("共 \(emuChain.count) 趟").font(.caption).foregroundColor(.secondary)
                                 }
@@ -505,7 +505,7 @@ struct RoutingQueryView: View {
                                                      timetables: emuTimetables,
                                                      highlight: "")
                                     .padding(10)
-                                    .ttGlassCard(cornerRadius: 12)
+                                    .ttSolidCard(cornerRadius: 12)
                                 Text("同一交路全部车次\(emuChainDay.map { "（\($0)）" } ?? "")")
                                     .font(.subheadline).bold()
                                 RoutingDiagramView(nodes: emuChain, highlight: "")
@@ -590,28 +590,28 @@ struct AboutView: View {
                     Text("仅查询，不售票；购票请前往12306官方渠道。")
                         .foregroundColor(.secondary)
                 }
-                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("离线时刻表") {
                     Text("车次与调图对比完全离线，使用预置数据包 \(pack.feedVersion)，覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟、\(pack.stationCount) 站。图定时刻，临客加开、停运与晚点不在内。")
                         .foregroundColor(.secondary)
                     Text("离线时刻数据：wensimehrp/chinese-railway-gtfs，CC BY 4.0，已做格式转换")
                         .font(.caption).foregroundColor(.secondary)
                 }
-                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("交路") {
                     Text("交路与运用为联网查询，结果会存到本机，断网时显示上次缓存并标注更新时间。")
                         .foregroundColor(.secondary)
                 }
-                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("声明") {
                     Text("本应用为非官方工具，与中国国家铁路集团及12306无隶属关系。查询结果仅供参考，出行请以车站公告和12306为准。")
                         .foregroundColor(.secondary)
                 }
-                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (2)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (4)").foregroundColor(.secondary) }
                 }
-                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }
             .scrollContentBackground(.hidden)
             .navigationTitle("关于")

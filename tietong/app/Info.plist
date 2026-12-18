@@ -14,6 +14,12 @@
 	<dict>
 		<key>CFBundleAlternateIcons</key>
 		<dict>
+			<key>AppIconClassic</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>AppIconClassic60x60</string></array>
+				<key>UIPrerenderedIcon</key><false/>
+			</dict>
 			<key>AppIconBlue</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
@@ -44,12 +50,6 @@
 				<array><string>AppIconTrain60x60</string></array>
 				<key>UIPrerenderedIcon</key><false/>
 			</dict>
-			<key>AppIconTrain</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIconTrain60x60</string><string>AppIconTrain76x76</string><string>AppIconTrain83.5x83.5</string></array>
-				<key>UIPrerenderedIcon</key><false/>
-			</dict>
 		</dict>
 		<key>CFBundlePrimaryIcon</key>
 		<dict>
@@ -67,6 +67,12 @@
 	<dict>
 		<key>CFBundleAlternateIcons</key>
 		<dict>
+			<key>AppIconClassic</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>AppIconClassic60x60</string><string>AppIconClassic76x76</string><string>AppIconClassic83.5x83.5</string></array>
+				<key>UIPrerenderedIcon</key><false/>
+			</dict>
 			<key>AppIconBlue</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
@@ -132,7 +138,7 @@
 		<string>iPhoneOS</string>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>37</string>
+	<string>38</string>
 	<key>DTCompiler</key>
 	<string>com.apple.compilers.llvm.clang.1_0</string>
 	<key>DTPlatformBuild</key>

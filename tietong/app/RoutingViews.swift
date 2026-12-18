@@ -1280,7 +1280,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (37)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (38)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }
@@ -1296,12 +1296,13 @@ struct AboutView: View {
 struct AppIconPickerView: View {
     @State private var current: String? = UIApplication.shared.alternateIconName
     private let options: [(name: String?, title: String, preview: String)] = [
-        (nil, "经典深色", "SplashIcon"),
+        (nil, "卡通车头", "SplashIcon"),
+        ("AppIconClassic", "经典深色", "SplashClassic"),
         ("AppIconBlue", "深蓝", "SplashBlue"),
         ("AppIconGold", "金色", "SplashGold"),
         ("AppIconRed", "红色", "SplashRed"),
         ("AppIconLight", "浅色", "SplashLight"),
-        ("AppIconTrain", "卡通车头", "SplashTrain"),
+        ("AppIconTrain", "车头旧版", "SplashTrain"),
     ]
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {

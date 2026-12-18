@@ -26,7 +26,10 @@ private enum PlanMapStore {
         try? FileManager.default.removeItem(at: fileURL)
     }
 
-    /// 原图只存文件；显示用降采样图（最长边 4096），大图不爆内存。
+    /// 原图只存文件；显示用降采样图（最长边 8192）。
+    /// 取舍：用户原图约 24014×19347（464MP），全分辨率解码约 1.9GB 必闪退；
+    /// 8192 长边解码约 8192×6599×4≈216MB，现代 iPhone 可承受，
+    /// 放大看站名约为原图 1/2.9 清晰度；12288 长边约 486MB 风险太高不取。
     /// 返回 (显示图, 原图宽, 原图高)。
     static func displayImage(from data: Data) -> (UIImage, Int, Int)? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
@@ -38,7 +41,7 @@ private enum PlanMapStore {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 4096,
+            kCGImageSourceThumbnailMaxPixelSize: 8192,
             kCGImageSourceShouldCacheImmediately: true
         ]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {

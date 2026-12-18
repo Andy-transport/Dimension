@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import UIKit
 
 // MARK: - 动车组图标（原创矢量，SwiftUI Canvas 原生绘制，无图片资源）
 // 只用车型外观的事实特征（鼻型、风挡、色带颜色）区分家族；
@@ -65,9 +67,19 @@ struct EMUIconView: View {
     var model: String
     var width: CGFloat = 56
     @Environment(\.colorScheme) private var scheme
+    @ObservedObject private var customStore = EMUCustomIconStore.shared
 
     var body: some View {
         let family = EMUFamily.match(model)
+        // 用户本地自选图优先（aspectFill 圆角裁剪），没有则自画矢量
+        if let custom = customStore.image(for: family) {
+            Image(uiImage: custom)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: width, height: width * 0.40)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .accessibilityLabel("\(family.rawValue) 自定义图标")
+        } else {
         Canvas { ctx, size in
             let w = size.width, h = size.height
             let bodyTop = h * 0.16
@@ -150,5 +162,110 @@ struct EMUIconView: View {
         }
         .frame(width: width, height: width * 0.40)
         .accessibilityLabel("\(family.rawValue) 动车组图标")
+        }
+    }
+}
+
+// MARK: - 自定义动车组图标（用户本地欣赏：自选图片，只存本机，不上传）
+// 包内不预置任何第三方插画；用户从相册为每个家族选图，存 App 本地容器
+// (Application Support/EMUCustomIcons/)，显示优先本地图、没有则自画矢量，可单删恢复。
+
+final class EMUCustomIconStore: ObservableObject {
+    static let shared = EMUCustomIconStore()
+    @Published private(set) var version = 0
+    private var cache: [String: UIImage] = [:]
+
+    private var dir: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory,
+                                            in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let d = base.appendingPathComponent("EMUCustomIcons", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    private func fileURL(_ family: EMUFamily) -> URL {
+        dir.appendingPathComponent(family.rawValue + ".img")
+    }
+
+    func hasCustom(_ family: EMUFamily) -> Bool {
+        FileManager.default.fileExists(atPath: fileURL(family).path)
+    }
+
+    func image(for family: EMUFamily) -> UIImage? {
+        if let cached = cache[family.rawValue] { return cached }
+        guard let data = try? Data(contentsOf: fileURL(family)),
+              let img = UIImage(data: data) else { return nil }
+        cache[family.rawValue] = img
+        return img
+    }
+
+    func save(_ data: Data, for family: EMUFamily) {
+        try? data.write(to: fileURL(family), options: .atomic)
+        cache.removeValue(forKey: family.rawValue)
+        version += 1
+    }
+
+    func remove(_ family: EMUFamily) {
+        try? FileManager.default.removeItem(at: fileURL(family))
+        cache.removeValue(forKey: family.rawValue)
+        version += 1
+    }
+}
+
+/// 「自定义动车组图标」设置页：逐家族选图/删除，本地保存
+struct CustomEMUIconsView: View {
+    @ObservedObject private var store = EMUCustomIconStore.shared
+    @State private var pickingFamily: EMUFamily? = nil
+    @State private var pickerItem: PhotosPickerItem? = nil
+    @State private var showPicker = false
+
+    var body: some View {
+        List {
+            Section {
+                Text("为每个车型家族从相册选一张自己的图片，只存这台设备本地、不上传；没有自选图时显示自画矢量图标，删除即可恢复。")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+            Section("车型家族") {
+                ForEach(EMUFamily.allCases, id: \.rawValue) { family in
+                    HStack(spacing: 12) {
+                        EMUIconView(model: family == .generic ? "" : family.rawValue, width: 56)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(family.rawValue).bold()
+                            Text(store.hasCustom(family) ? "已用自选图（本地）" : "自画矢量图标")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Button(store.hasCustom(family) ? "换图" : "选图") {
+                            pickingFamily = family
+                            showPicker = true
+                        }
+                        .ttGlassButton()
+                        if store.hasCustom(family) {
+                            Button("删除", role: .destructive) {
+                                store.remove(family)
+                            }
+                            .ttGlassButton()
+                        }
+                    }
+                    .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .navigationTitle("自定义动车组图标")
+        .navigationBarTitleDisplayMode(.inline)
+        .photosPicker(isPresented: $showPicker, selection: $pickerItem,
+                      matching: .images)
+        .onChange(of: pickerItem) { item in
+            guard let item = item, let family = pickingFamily else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    await MainActor.run { store.save(data, for: family) }
+                }
+                await MainActor.run { pickerItem = nil }
+            }
+        }
     }
 }

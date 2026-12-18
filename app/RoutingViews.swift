@@ -596,6 +596,21 @@ struct AboutView: View {
                         .foregroundColor(.secondary)
                 }
                 .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                Section("动车组图标") {
+                    NavigationLink {
+                        CustomEMUIconsView()
+                    } label: {
+                        HStack {
+                            EMUIconView(model: "CR400AF", width: 48)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("自定义动车组图标")
+                                Text("从相册为各车型家族选自己的图，只存本机")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
                 Section("版本") {
                     HStack { Text("版本"); Spacer(); Text("1.0.0 (1)").foregroundColor(.secondary) }
                 }

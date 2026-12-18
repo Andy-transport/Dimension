@@ -349,11 +349,9 @@ struct TrainModelDetailView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(emuNumber.map { "车组 \($0) 近期运用" } ?? "该车型近期运用")
                         .font(.subheadline).bold()
-                    if loading {
-                        HStack { ProgressView(); Text("正在查询运用…").foregroundColor(.secondary) }
-                    } else if let errorText = errorText {
-                        Text(errorText).font(.subheadline).foregroundColor(.secondary)
-                    } else if !sightings.isEmpty {
+                    // 查询中保留原列表不塌陷，避免卡片高度骤变把按钮弹走；
+                    // 首次查询无列表时用定高占位行，按钮位置全程恒定
+                    if !sightings.isEmpty {
                         ForEach(Array(sightings.prefix(15))) { s in
                             HStack {
                                 Text(s.dateText).font(.caption).foregroundColor(.secondary)
@@ -362,12 +360,25 @@ struct TrainModelDetailView: View {
                                 Text(s.trainNo).font(.subheadline)
                             }
                         }
+                        .opacity(loading ? 0.45 : 1)
+                    } else if loading {
+                        HStack { ProgressView(); Text("正在查询运用…").foregroundColor(.secondary) }
+                            .frame(height: 24)
+                    } else if let errorText = errorText {
+                        Text(errorText).font(.subheadline).foregroundColor(.secondary)
                     } else if queried {
                         Text("暂未查到运用记录。").font(.subheadline).foregroundColor(.secondary)
                     }
-                    Button(queried ? "重新查询运用" : "查询近期运用") { querySightings() }
-                        .ttProminentButton()
-                        .disabled(loading)
+                    HStack(spacing: 10) {
+                        Button(queried ? "重新查询运用" : "查询近期运用") { querySightings() }
+                            .ttProminentButton()
+                            .disabled(loading)
+                        if loading && !sightings.isEmpty {
+                            ProgressView()
+                            Text("正在查询…").font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+                    .frame(height: 38)
                     Text("运用记录联网查询，仅供参考；车型参数离线可用。")
                         .font(.caption2).foregroundColor(.secondary)
                 }
@@ -410,15 +421,24 @@ struct TrainModelDetailView: View {
     }
 
     private func querySightings() {
-        loading = true; errorText = nil; queried = true
+        // 状态切换禁用隐式动画，防列表/按钮跳版弹动
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) { loading = true; errorText = nil; queried = true }
         let target = emuNumber ?? model.name
         Task {
+            var result: [Sighting]? = nil
+            var failure: String? = nil
             do {
-                sightings = try await RailService.shared.sightings(emu: target)
+                result = try await RailService.shared.sightings(emu: target)
             } catch {
-                errorText = "查询失败：\(error.localizedDescription)"
+                failure = "查询失败：\(error.localizedDescription)"
             }
-            loading = false
+            var t2 = Transaction(); t2.disablesAnimations = true
+            withTransaction(t2) {
+                if let result { sightings = result }
+                errorText = failure
+                loading = false
+            }
         }
     }
 }

@@ -813,9 +813,10 @@ struct RoutingQueryView: View {
                     if let code = queriedCode {
                         RoutingSectionView(trainCode: code)
                     }
-                    if emuLoading {
+                    if emuLoading && emuSightings.isEmpty {
                         HStack { ProgressView(); Text("正在查询车组运用…").foregroundColor(.secondary) }
-                    } else if let emuError = emuError {
+                            .frame(height: 24)
+                    } else if let emuError = emuError, emuSightings.isEmpty {
                         Text(emuError).foregroundColor(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(16)

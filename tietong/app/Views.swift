@@ -40,33 +40,61 @@ extension View {
         }
     }
 
-    @ViewBuilder
+    // 主按钮/小按钮不用系统玻璃按钮样式：iOS 26 玻璃按钮按压有形变回弹，
+    // 用户真机反馈点击会弹一下。改稳定样式：尺寸恒定，按压只变透明度。
     func ttProminentButton() -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glassProminent)
-        } else {
-            self.buttonStyle(.borderedProminent)
-        }
+        self.buttonStyle(TTStableProminentButtonStyle())
     }
 
-    @ViewBuilder
     func ttGlassButton() -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glass)
-        } else {
-            self.buttonStyle(.bordered)
-        }
+        self.buttonStyle(TTStableGlassButtonStyle())
     }
 
-    @ViewBuilder
     func ttGlassCircleButton() -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glass).buttonBorderShape(.circle)
-        } else if #available(iOS 17.0, *) {
-            self.buttonStyle(.bordered).buttonBorderShape(.circle)
-        } else {
-            self.buttonStyle(.bordered)
-        }
+        self.buttonStyle(TTStableCircleButtonStyle())
+    }
+}
+
+/// 稳定主按钮：蓝色胶囊，按压仅降透明度，无缩放/形变/位移
+struct TTStableProminentButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundColor(.white)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 38)
+            .background(Color.blue.opacity(isEnabled ? 1 : 0.4), in: Capsule())
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .contentShape(Capsule())
+    }
+}
+
+/// 稳定小按钮：半透明材质胶囊，按压仅降透明度
+struct TTStableGlassButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundColor(.primary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 34)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.secondary.opacity(0.25), lineWidth: 0.5))
+            .opacity(!isEnabled ? 0.4 : (configuration.isPressed ? 0.7 : 1))
+            .contentShape(Capsule())
+    }
+}
+
+/// 稳定圆钮：半透明材质圆形，按压仅降透明度
+struct TTStableCircleButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundColor(.primary)
+            .frame(width: 40, height: 40)
+            .background(.ultraThinMaterial, in: Circle())
+            .overlay(Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 0.5))
+            .opacity(!isEnabled ? 0.4 : (configuration.isPressed ? 0.7 : 1))
+            .contentShape(Circle())
     }
 }
 

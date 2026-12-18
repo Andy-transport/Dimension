@@ -182,10 +182,39 @@ struct QuestionBank: Codable {
     }
 }
 
+/// 判分结果：多选/不定项漏选不错选 = 部分正确（高考给部分分），不算答错、不进错题本。
+enum JudgeResult: Equatable {
+    case correct
+    case partial   // 漏选但没错选
+    case wrong     // 错选任一 / 单选填空答错
+}
+
+extension Question {
+    /// 选择题判分（刷题/整卷/组卷统一口径）。
+    func judge(selected: Set<Int>) -> JudgeResult {
+        let answer = answerIndex.indices
+        if selected == answer { return .correct }
+        if type == "multiple", !selected.isEmpty, selected.isSubset(of: answer) { return .partial }
+        return .wrong
+    }
+}
+
 struct AnswerRecord: Codable {
     var attempts: Int = 0
     var correct: Int = 0
+    var partial: Int = 0
     var lastCorrect: Bool = false
+    var lastPartial: Bool = false
+    enum CodingKeys: String, CodingKey { case attempts, correct, partial, lastCorrect, lastPartial }
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        attempts = (try? c.decode(Int.self, forKey: .attempts)) ?? 0
+        correct = (try? c.decode(Int.self, forKey: .correct)) ?? 0
+        partial = (try? c.decode(Int.self, forKey: .partial)) ?? 0
+        lastCorrect = (try? c.decode(Bool.self, forKey: .lastCorrect)) ?? false
+        lastPartial = (try? c.decode(Bool.self, forKey: .lastPartial)) ?? false
+    }
 }
 
 struct QuizConfig: Identifiable {

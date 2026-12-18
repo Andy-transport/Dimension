@@ -279,7 +279,7 @@ struct MineView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text("已答 \(store.answeredCount) 题").font(.headline)
-                        Text("作答 \(store.totalAttempts) 次 · 正确率 \(Int(store.accuracy * 100))%")
+                        Text("作答 \(store.totalAttempts) 次 · 正确率 \(Int(store.accuracy * 100))%" + (store.totalPartial > 0 ? " · 部分正确 \(store.totalPartial) 次" : ""))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -290,7 +290,7 @@ struct MineView: View {
                 NavigationLink {
                     QuestionListView(title: "错题本",
                                      questions: store.questions(ids: Array(store.wrongIDs)),
-                                     emptyMessage: "暂无错题。答错的题会自动加入，答对后自动移出。",
+                                     emptyMessage: "暂无错题。答错的题会自动加入，答对后自动移出；多选漏选为部分正确，不进错题本。",
                                      removable: true)
                 } label: { Label("错题本（\(store.wrongIDs.count)）", systemImage: "xmark.circle") }
                 NavigationLink {
@@ -342,6 +342,7 @@ struct StatsView: View {
                 LabeledContent("已答题目", value: "\(store.answeredCount) 题")
                 LabeledContent("作答次数", value: "\(store.totalAttempts) 次")
                 LabeledContent("总正确率", value: store.totalAttempts == 0 ? "—" : "\(Int(store.accuracy * 100))%")
+                LabeledContent("部分正确", value: "\(store.totalPartial) 次")
                 LabeledContent("错题本", value: "\(store.wrongIDs.count) 题")
                 LabeledContent("收藏", value: "\(store.favorites.count) 题")
             }

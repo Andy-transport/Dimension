@@ -225,6 +225,7 @@ struct QuizSessionView: View {
     @State private var index: Int
     @State private var finished = false
     @State private var sessionCorrect = 0
+    @State private var sessionPartial = 0
     @State private var sessionAnswered = 0
 
     init(config: QuizConfig) {
@@ -243,6 +244,7 @@ struct QuizSessionView: View {
                         Image(systemName: "flag.checkered").font(.system(size: 44)).foregroundStyle(.tint)
                         Text("本组完成").font(.title2.bold())
                         Text("共 \(sessionAnswered) 题，答对 \(sessionCorrect) 题"
+                             + (sessionPartial > 0 ? "，部分正确 \(sessionPartial) 题" : "")
                              + (sessionAnswered > 0 ? "，正确率 \(Int(Double(sessionCorrect) / Double(sessionAnswered) * 100))%" : ""))
                             .foregroundStyle(.secondary)
                         GlassButton(prominent: true, action: { dismiss() }) { Text("返回") }
@@ -250,9 +252,10 @@ struct QuizSessionView: View {
                     .padding()
                 } else {
                     QuestionView(question: questions[min(index, questions.count - 1)],
-                                 isLast: index >= questions.count - 1) { correct in
+                                 isLast: index >= questions.count - 1) { result in
                         sessionAnswered += 1
-                        if correct { sessionCorrect += 1 }
+                        if result == .correct { sessionCorrect += 1 }
+                        if result == .partial { sessionPartial += 1 }
                         if index + 1 < questions.count {
                             index += 1
                             store.saveLastQuiz(title: config.title, ids: config.questionIDs, index: index)
@@ -308,13 +311,13 @@ struct QuestionView: View {
     @EnvironmentObject var store: Store
     let question: Question
     var isLast: Bool
-    var onNext: (Bool) -> Void
+    var onNext: (JudgeResult) -> Void
 
     @State private var selected: Set<Int> = []
     @State private var fillText: String = ""
     @State private var subjectiveText: String = ""
     @State private var submitted = false
-    @State private var judgedCorrect: Bool? = nil
+    @State private var judgedResult: JudgeResult? = nil
     @State private var showScratch = false
     @State private var aiResult: AIResult? = nil
     @State private var aiTitle = ""
@@ -435,8 +438,14 @@ struct QuestionView: View {
                             .foregroundStyle(selected.contains(i) || (submitted && question.answerIndex.indices.contains(i)) ? .white : .primary)
                         RichText(text: opt, size: 16)
                         Spacer()
-                        if submitted && question.answerIndex.indices.contains(i) {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        if submitted && question.answerIndex.indices.contains(i) && selected.contains(i) {
+                            // 部分正确时选对项黄色对号，全对绿色对号
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(judgedResult == .partial ? .yellow : .green)
+                        } else if submitted && question.answerIndex.indices.contains(i) {
+                            // 漏选的正确项：部分正确时橙色漏选标记，其余绿色对号
+                            Image(systemName: judgedResult == .partial ? "minus.circle.fill" : "checkmark.circle.fill")
+                                .foregroundStyle(judgedResult == .partial ? .orange : .green)
                         } else if submitted && selected.contains(i) {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
                         }
@@ -445,7 +454,9 @@ struct QuestionView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(RoundedRectangle(cornerRadius: 14))
                     .optionGlassSurface(cornerRadius: 14,
-                                        tint: submitted && question.answerIndex.indices.contains(i) ? .green
+                                        tint: submitted && question.answerIndex.indices.contains(i)
+                                            ? (judgedResult == .partial
+                                                ? (selected.contains(i) ? .yellow : .orange) : .green)
                                             : (submitted && selected.contains(i) ? .red
                                                : (selected.contains(i) ? .accentColor : nil)),
                                         interactive: !submitted)
@@ -455,7 +466,10 @@ struct QuestionView: View {
         }
     }
     private func optionBadgeColor(_ i: Int) -> Color {
-        if submitted && question.answerIndex.indices.contains(i) { return .green }
+        if submitted && question.answerIndex.indices.contains(i) {
+            if judgedResult == .partial { return selected.contains(i) ? .yellow : .orange }
+            return .green
+        }
         if submitted && selected.contains(i) { return .red }
         if selected.contains(i) { return .accentColor }
         return Color.secondary.opacity(0.2)
@@ -540,13 +554,13 @@ struct QuestionView: View {
     private func submit() {
         submitted = true
         if isChoice {
-            let correct = selected == question.answerIndex.indices
-            judgedCorrect = correct
-            store.recordAnswer(id: question.id, correct: correct)
+            let result = question.judge(selected: selected)
+            judgedResult = result
+            store.recordAnswer(id: question.id, result: result)
         } else if question.type == "fill" {
-            let correct = normalize(fillText) == normalize(question.answerText)
-            judgedCorrect = correct
-            store.recordAnswer(id: question.id, correct: correct)
+            let result: JudgeResult = normalize(fillText) == normalize(question.answerText) ? .correct : .wrong
+            judgedResult = result
+            store.recordAnswer(id: question.id, result: result)
         }
         // 主观题等自评后再记
     }
@@ -562,11 +576,21 @@ struct QuestionView: View {
     @ViewBuilder
     private var resultSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let judgedCorrect {
-                Label(judgedCorrect ? "答对了" : "答错了，已加入错题本",
-                      systemImage: judgedCorrect ? "checkmark.circle.fill" : "xmark.circle.fill")
-                    .font(.headline)
-                    .foregroundStyle(judgedCorrect ? .green : .red)
+            if let judgedResult {
+                switch judgedResult {
+                case .correct:
+                    Label("答对了", systemImage: "checkmark.circle.fill")
+                        .font(.headline).foregroundStyle(.green)
+                case .partial:
+                    Label("部分正确（漏选，没错选）· \(PaperScoring.partialScoreText(question, selected: selected))，不进错题本",
+                          systemImage: "checkmark.circle.fill")
+                        .font(.headline).foregroundStyle(.yellow)
+                    Text("黄色对号是你选对的，橙色标记是漏选的正确项。高考多选/不定项漏选给部分分，错选才不得分。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                case .wrong:
+                    Label("答错了，已加入错题本", systemImage: "xmark.circle.fill")
+                        .font(.headline).foregroundStyle(.red)
+                }
             }
             Text("参考答案").font(.subheadline.bold())
             RichText(text: question.answerText.isEmpty ? "（无）" : question.answerText, size: 16)
@@ -577,16 +601,16 @@ struct QuestionView: View {
             if !question.source.isEmpty {
                 Text("来源：\(question.source)").font(.caption).foregroundStyle(.secondary)
             }
-            if question.type == "subjective" && judgedCorrect == nil {
+            if question.type == "subjective" && judgedResult == nil {
                 HStack(spacing: 10) {
                     Button {
-                        judgedCorrect = true
-                        store.recordAnswer(id: question.id, correct: true)
+                        judgedResult = .correct
+                        store.recordAnswer(id: question.id, result: .correct)
                     } label: { Label("我答对了", systemImage: "checkmark") }
                     .glassButtonStyle()
                     Button {
-                        judgedCorrect = false
-                        store.recordAnswer(id: question.id, correct: false)
+                        judgedResult = .wrong
+                        store.recordAnswer(id: question.id, result: .wrong)
                     } label: { Label("我答错了", systemImage: "xmark") }
                     .glassButtonStyle()
                 }
@@ -595,10 +619,10 @@ struct QuestionView: View {
                 Text("人工智能批改（本地回看）").font(.subheadline.bold())
                 RichText(text: saved.text, size: 14)
             }
-            GlassButton(prominent: true, action: { onNext(judgedCorrect ?? false) }) {
+            GlassButton(prominent: true, action: { onNext(judgedResult ?? .wrong) }) {
                 Text(isLast ? "完成本组" : "下一题").font(.headline).frame(maxWidth: .infinity)
             }
-            .disabled(question.type == "subjective" && judgedCorrect == nil)
+            .disabled(question.type == "subjective" && judgedResult == nil)
         }
         .padding(12)
         .glassSurface(cornerRadius: 12)

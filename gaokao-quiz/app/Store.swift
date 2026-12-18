@@ -104,10 +104,18 @@ final class Store: ObservableObject {
         }
     }
     func recordAnswer(id: String, correct: Bool) {
+        recordAnswer(id: id, result: correct ? .correct : .wrong)
+    }
+    func recordAnswer(id: String, result: JudgeResult) {
         var r = records[id] ?? AnswerRecord()
         r.attempts += 1
-        if correct { r.correct += 1; wrongIDs.remove(id) } else { wrongIDs.insert(id) }
-        r.lastCorrect = correct
+        switch result {
+        case .correct: r.correct += 1; wrongIDs.remove(id)
+        case .partial: r.partial += 1; wrongIDs.remove(id)  // 部分正确不进错题本
+        case .wrong: wrongIDs.insert(id)
+        }
+        r.lastCorrect = result == .correct
+        r.lastPartial = result == .partial
         records[id] = r
         saveProgress()
     }
@@ -162,6 +170,7 @@ final class Store: ObservableObject {
     // MARK: 统计
     var totalAttempts: Int { records.values.reduce(0) { $0 + $1.attempts } }
     var totalCorrect: Int { records.values.reduce(0) { $0 + $1.correct } }
+    var totalPartial: Int { records.values.reduce(0) { $0 + $1.partial } }
     var accuracy: Double { totalAttempts == 0 ? 0 : Double(totalCorrect) / Double(totalAttempts) }
     var answeredCount: Int { records.count }
     var realCount: Int { questions.filter { $0.kind == "real" }.count }

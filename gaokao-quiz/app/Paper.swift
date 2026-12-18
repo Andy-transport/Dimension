@@ -31,6 +31,27 @@ enum PaperScoring {
         default: return 3
         }
     }
+    /// 部分正确约得分：按选对比例折算（如参考 BCD 只选 1 个，6 分题约得 2/6）。
+    /// 题库有真实分值用真实满分；没有按题型常规分值估，文案标「约/预估」。
+    static func partialEarned(_ q: Question, selected: Set<Int>) -> Int {
+        let full = score(q)
+        let total = max(q.answerIndex.indices.count, 1)
+        let hit = selected.intersection(q.answerIndex.indices).count
+        return min(full - 1, max(1, Int((Double(full) * Double(hit) / Double(total)).rounded())))
+    }
+    static func partialScoreText(_ q: Question, selected: Set<Int>) -> String {
+        let earned = partialEarned(q, selected: selected)
+        return q.score > 0 ? "约得 \(earned)/\(score(q)) 分"
+                           : "约得 \(earned)/\(score(q)) 分（预估）"
+    }
+    /// 客观题实际得分（含部分正确折算分）。
+    static func earned(_ q: Question, result: JudgeResult?, selected: Set<Int>) -> Int {
+        switch result {
+        case .correct: return score(q)
+        case .partial: return partialEarned(q, selected: selected)
+        default: return 0
+        }
+    }
     static func totalScore(_ qs: [Question]) -> Int { qs.reduce(0) { $0 + score($1) } }
     static func totalMinutes(_ qs: [Question]) -> Int { qs.reduce(0) { $0 + minutes($1) } }
     static func sortedByType(_ qs: [Question]) -> [Question] {
@@ -952,19 +973,20 @@ struct ExamView: View {
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var questions: [Question] { store.questions(ids: config.questionIDs) }
-    func isCorrect(_ q: Question) -> Bool? {
+    func judge(_ q: Question) -> JudgeResult? {
         switch q.type {
         case "single", "multiple":
-            return (selected[q.id] ?? []) == q.answerIndex.indices
+            return q.judge(selected: selected[q.id] ?? [])
         case "fill":
-            return normalize(texts[q.id] ?? "") == normalize(q.answerText)
+            return normalize(texts[q.id] ?? "") == normalize(q.answerText) ? .correct : .wrong
         default:
             return nil
         }
     }
     var objectiveScore: Int {
-        questions.reduce(0) { $0 + (isCorrect($1) == true ? PaperScoring.score($1) : 0) }
+        questions.reduce(0) { $0 + PaperScoring.earned($1, result: judge($1), selected: selected[$1.id] ?? []) }
     }
+    var partialCount: Int { questions.filter { judge($0) == .partial }.count }
     var objectiveTotal: Int {
         questions.filter { $0.type != "subjective" }.reduce(0) { $0 + PaperScoring.score($1) }
     }
@@ -985,7 +1007,7 @@ struct ExamView: View {
                     if submitted {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("已交卷").font(.title3.bold())
-                            Text("客观题得分 \(objectiveScore) / \(objectiveTotal) 分；主观题对照参考要点自评，或生成人工智能整卷批改报告。答错的客观题已进错题本。")
+                            Text("客观题得分 \(objectiveScore) / \(objectiveTotal) 分（含部分正确 \(partialCount) 题折算分）；主观题对照参考要点自评，或生成人工智能整卷批改报告。答错的客观题已进错题本，部分正确不进。")
                                 .font(.subheadline).foregroundStyle(.secondary)
                             HStack {
                                 GlassButton(prominent: true, action: { Task { await makeReport() } }) {
@@ -1054,9 +1076,19 @@ struct ExamView: View {
             HStack {
                 Text("\(i + 1). \(q.metaLine)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                if submitted, let ok = isCorrect(q) {
-                    Label(ok ? "答对" : "答错", systemImage: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .font(.caption.bold()).foregroundStyle(ok ? .green : .red)
+                if submitted, let result = judge(q) {
+                    switch result {
+                    case .correct:
+                        Label("答对", systemImage: "checkmark.circle.fill")
+                            .font(.caption.bold()).foregroundStyle(.green)
+                    case .partial:
+                        Label("部分正确 · \(PaperScoring.partialScoreText(q, selected: selected[q.id] ?? []))",
+                              systemImage: "checkmark.circle.fill")
+                            .font(.caption.bold()).foregroundStyle(.yellow)
+                    case .wrong:
+                        Label("答错", systemImage: "xmark.circle.fill")
+                            .font(.caption.bold()).foregroundStyle(.red)
+                    }
                 }
             }
             if !q.material.isEmpty {
@@ -1081,8 +1113,12 @@ struct ExamView: View {
                             Text(GeminiClient.letter(j)).font(.headline)
                             RichText(text: opt, size: 16)
                             Spacer()
-                            if submitted && isAnswer {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            if submitted && isAnswer && isSel {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(judge(q) == .partial ? .yellow : .green)
+                            } else if submitted && isAnswer {
+                                Image(systemName: judge(q) == .partial ? "minus.circle.fill" : "checkmark.circle.fill")
+                                    .foregroundStyle(judge(q) == .partial ? .orange : .green)
                             } else if submitted && isSel {
                                 Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
                             }
@@ -1092,7 +1128,8 @@ struct ExamView: View {
                     }
                     .buttonStyle(.plain)
                     .optionGlassSurface(cornerRadius: 14,
-                                  tint: submitted && isAnswer ? .green
+                                  tint: submitted && isAnswer
+                                      ? (judge(q) == .partial ? (isSel ? .yellow : .orange) : .green)
                                       : (submitted && isSel ? .red : (isSel ? .blue : nil)),
                                   interactive: !submitted)
                 }
@@ -1134,8 +1171,8 @@ struct ExamView: View {
     private func submit() {
         submitted = true
         for q in questions {
-            if let ok = isCorrect(q) {
-                store.recordAnswer(id: q.id, correct: ok)
+            if let result = judge(q) {
+                store.recordAnswer(id: q.id, result: result)
             }
         }
     }
@@ -1148,7 +1185,7 @@ struct ExamView: View {
             } else {
                 answer = texts[q.id] ?? ""
             }
-            return (question: q, studentAnswer: answer, correct: isCorrect(q))
+            return (question: q, studentAnswer: answer, correct: judge(q).map { $0 != .wrong })
         }
         do {
             let r = try await GeminiClient.wholePaperReport(title: config.title, items: items)
@@ -1319,10 +1356,10 @@ struct PaperExamView: View {
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var current: Question? { questions.indices.contains(index) ? questions[index] : nil }
-    func isCorrect(_ q: Question) -> Bool? {
+    func judge(_ q: Question) -> JudgeResult? {
         switch q.type {
-        case "single", "multiple": return (selected[q.id] ?? []) == q.answerIndex.indices
-        case "fill": return normalize(texts[q.id] ?? "") == normalize(q.answerText)
+        case "single", "multiple": return q.judge(selected: selected[q.id] ?? [])
+        case "fill": return normalize(texts[q.id] ?? "") == normalize(q.answerText) ? .correct : .wrong
         default: return nil
         }
     }
@@ -1330,9 +1367,10 @@ struct PaperExamView: View {
         !(selected[q.id] ?? []).isEmpty
             || !(texts[q.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
-    var objectiveScore: Int { questions.reduce(0) { $0 + (isCorrect($1) == true ? PaperScoring.score($1) : 0) } }
+    var objectiveScore: Int { questions.reduce(0) { $0 + PaperScoring.earned($1, result: judge($1), selected: selected[$1.id] ?? []) } }
     var objectiveTotal: Int { questions.filter { $0.type != "subjective" }.reduce(0) { $0 + PaperScoring.score($1) } }
-    var wrongQuestions: [Question] { questions.filter { isCorrect($0) == false } }
+    var wrongQuestions: [Question] { questions.filter { judge($0) == .wrong } }
+    var partialQuestions: [Question] { questions.filter { judge($0) == .partial } }
     var timeText: String { String(format: "%02d:%02d", elapsed / 60, elapsed % 60) }
 
     var body: some View {
@@ -1424,9 +1462,19 @@ struct PaperExamView: View {
                 if marked.contains(q.id) {
                     Label("疑难", systemImage: "flag.fill").font(.caption).foregroundStyle(.orange)
                 }
-                if submitted, let ok = isCorrect(q) {
-                    Label(ok ? "答对" : "答错", systemImage: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .font(.caption.bold()).foregroundStyle(ok ? .green : .red)
+                if submitted, let result = judge(q) {
+                    switch result {
+                    case .correct:
+                        Label("答对", systemImage: "checkmark.circle.fill")
+                            .font(.caption.bold()).foregroundStyle(.green)
+                    case .partial:
+                        Label("部分正确 · \(PaperScoring.partialScoreText(q, selected: selected[q.id] ?? []))",
+                              systemImage: "checkmark.circle.fill")
+                            .font(.caption.bold()).foregroundStyle(.yellow)
+                    case .wrong:
+                        Label("答错", systemImage: "xmark.circle.fill")
+                            .font(.caption.bold()).foregroundStyle(.red)
+                    }
                 }
             }
             if !q.material.isEmpty {
@@ -1455,13 +1503,23 @@ struct PaperExamView: View {
                             Text(GeminiClient.letter(j)).font(.headline)
                             RichText(text: opt, size: 16)
                             Spacer()
+                            if submitted && isAnswer && isSel {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(judge(q) == .partial ? .yellow : .green)
+                            } else if submitted && isAnswer {
+                                Image(systemName: judge(q) == .partial ? "minus.circle.fill" : "checkmark.circle.fill")
+                                    .foregroundStyle(judge(q) == .partial ? .orange : .green)
+                            } else if submitted && isSel {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                            }
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.plain)
                     .optionGlassSurface(cornerRadius: 14,
-                                  tint: submitted && isAnswer ? .green
+                                  tint: submitted && isAnswer
+                                      ? (judge(q) == .partial ? (isSel ? .yellow : .orange) : .green)
                                       : (submitted && isSel ? .red : (isSel ? .blue : nil)),
                                   interactive: !submitted)
                 }
@@ -1509,7 +1567,7 @@ struct PaperExamView: View {
     private var resultCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("交卷结果").font(.title3.bold())
-            Text("客观题 \(objectiveScore) / \(objectiveTotal) 分 · 用时 \(timeText) · 答错 \(wrongQuestions.count) 题（已进错题本）")
+            Text("客观题 \(objectiveScore) / \(objectiveTotal) 分（含部分正确 \(partialQuestions.count) 题折算分）· 用时 \(timeText) · 答错 \(wrongQuestions.count) 题（已进错题本，部分正确不进）")
                 .font(.subheadline).foregroundStyle(.secondary)
             Text("主观题请对照参考要点自评，或逐题点「人工智能批改」。")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -1547,7 +1605,7 @@ struct PaperExamView: View {
                         } label: {
                             VStack(spacing: 2) {
                                 Text(q.number).font(.headline)
-                                Text(submitted ? (isCorrect(q) == true ? "对" : (isCorrect(q) == false ? "错" : "主观"))
+                                Text(submitted ? (judge(q) == .correct ? "对" : (judge(q) == .partial ? "部分" : (judge(q) == .wrong ? "错" : "主观")))
                                      : (answered(q) ? "已答" : "未答"))
                                     .font(.caption2)
                                 if marked.contains(q.id) {
@@ -1558,9 +1616,10 @@ struct PaperExamView: View {
                         }
                         .buttonStyle(.plain)
                         .glassSurface(cornerRadius: 12,
-                                      tint: submitted && isCorrect(q) == true ? .green
-                                          : (submitted && isCorrect(q) == false ? .red
-                                             : (i == index ? .blue : (answered(q) ? .teal : nil))),
+                                      tint: submitted && judge(q) == .correct ? .green
+                                          : (submitted && judge(q) == .partial ? .yellow
+                                             : (submitted && judge(q) == .wrong ? .red
+                                                : (i == index ? .blue : (answered(q) ? .teal : nil)))),
                                       interactive: true)
                     }
                 }
@@ -1601,7 +1660,7 @@ struct PaperExamView: View {
         submitted = true
         paused = false
         for q in questions {
-            if let ok = isCorrect(q) { store.recordAnswer(id: q.id, correct: ok) }
+            if let result = judge(q) { store.recordAnswer(id: q.id, result: result) }
         }
         var prog = store.paperProgress[paperKey] ?? PaperExamProgress()
         prog.selected = selected.mapValues { Array($0) }

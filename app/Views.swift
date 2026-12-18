@@ -1,18 +1,36 @@
 import SwiftUI
 
-// MARK: - 系统原生液态玻璃（单层，不手搭衬底/描边/阴影）
-// iOS 26+ 用系统 Liquid Glass API；iOS 16-25 回退系统材质。
+// MARK: - 界面材质（1.0.1 大幅削减玻璃）
+// 只保留三处玻璃：①底栏系统原生 TabView；②查询等主按钮 .glassProminent；
+// ③交换按钮与筛选/收藏胶囊等小交互控件。其余卡片/行/标签全部系统实色，
+// 浅色白底、深色深灰实色，适配深浅色；不用 ultraThinMaterial 冒充实色。
 extension View {
-    @ViewBuilder
-    func ttGlassCard(cornerRadius: CGFloat = 14) -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius))
-        } else {
-            self.background(.ultraThinMaterial,
-                            in: RoundedRectangle(cornerRadius: cornerRadius))
-        }
+    /// 实色卡片：浅色白、深色深灰（secondarySystemGroupedBackground）
+    func ttSolidCard(cornerRadius: CGFloat = 14) -> some View {
+        self.background(Color(.secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: cornerRadius))
     }
 
+    /// 卡片内层行（出发/到达、日期行、输入框）：浅灰实色，与外层白卡区分
+    func ttSolidInner(cornerRadius: CGFloat = 12) -> some View {
+        self.background(Color(.systemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: cornerRadius))
+    }
+
+    /// 交路图底图：实色白底（深色为黑底），加发丝分隔线界定图面
+    func ttSolidDiagram(cornerRadius: CGFloat = 12) -> some View {
+        self.background(Color(.systemBackground),
+                        in: RoundedRectangle(cornerRadius: cornerRadius))
+            .overlay(RoundedRectangle(cornerRadius: cornerRadius)
+                .stroke(Color(.separator), lineWidth: 0.5))
+    }
+
+    /// 席别等小标签胶囊：实色填充，不用玻璃
+    func ttSolidCapsule() -> some View {
+        self.background(Color(.tertiarySystemFill), in: Capsule())
+    }
+
+    /// 筛选/收藏胶囊（小交互控件，保留玻璃）：iOS 26 系统玻璃，低版本实色回退
     @ViewBuilder
     func ttGlassChip(highlighted: Bool) -> some View {
         if #available(iOS 26.0, *) {
@@ -24,16 +42,13 @@ extension View {
         }
     }
 
-    /// 席别小标签等胶囊面：iOS 26 系统玻璃，低版本系统材质
-    @ViewBuilder
-    func ttGlassCapsule() -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: Capsule())
-        } else {
-            self.background(.ultraThinMaterial, in: Capsule())
-        }
+    /// 普通标签胶囊（车型/可购等）：实色
+    func ttSolidChip(highlighted: Bool) -> some View {
+        self.background(highlighted ? Color.blue : Color(.tertiarySystemFill),
+                        in: Capsule())
     }
 
+    /// 主按钮（查询车次/开始对比/交路查询，保留玻璃）
     @ViewBuilder
     func ttProminentButton() -> some View {
         if #available(iOS 26.0, *) {
@@ -43,15 +58,12 @@ extension View {
         }
     }
 
-    @ViewBuilder
-    func ttGlassButton() -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glass)
-        } else {
-            self.buttonStyle(.bordered)
-        }
+    /// 次要小按钮（刷新/重置/展开/选图等）：系统 bordered，不用玻璃
+    func ttSmallButton() -> some View {
+        self.buttonStyle(.bordered)
     }
 
+    /// 交换/收藏圆形小按钮（保留玻璃）
     @ViewBuilder
     func ttGlassCircleButton() -> some View {
         if #available(iOS 26.0, *) {
@@ -67,17 +79,22 @@ extension View {
 struct Chip: View {
     var text: String
     var highlighted: Bool = false
+    /// 仅筛选/收藏等可点胶囊传 true 保留玻璃；普通标签实色
+    var glass: Bool = false
     var body: some View {
-        Text(text)
+        let label = Text(text)
             .font(.caption)
             .foregroundColor(highlighted ? .white : .primary)
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .ttGlassChip(highlighted: highlighted)
+        if glass {
+            label.ttGlassChip(highlighted: highlighted)
+        } else {
+            label.ttSolidChip(highlighted: highlighted)
+        }
     }
 }
 
-/// 多个玻璃元素成组（筛选胶囊、席别标签、出发/到达+交换）：
-/// iOS 26 用系统 GlassEffectContainer 让玻璃融合为一层，低版本直接平铺。
+/// 筛选胶囊成组：iOS 26 用系统 GlassEffectContainer 融合，低版本平铺。
 struct TTGlassContainer<Content: View>: View {
     var spacing: CGFloat = 8
     @ViewBuilder var content: () -> Content
@@ -141,7 +158,7 @@ struct TrainQueryView: View {
                                 .labelsHidden()
                         }
                         .padding(.horizontal, 12).padding(.vertical, 8)
-                        .ttGlassCard(cornerRadius: 12)
+                        .ttSolidInner(cornerRadius: 12)
                         if !dateInPack {
                             Text("所选日期不在离线数据包覆盖期（\(pack.feedStartText) 至 \(pack.feedEndText)）内，离线兜底无数据，仅显示实时结果。")
                                 .font(.caption).foregroundColor(.orange)
@@ -155,7 +172,7 @@ struct TrainQueryView: View {
                         .ttProminentButton()
                     }
                     .padding()
-                    .ttGlassCard()
+                    .ttSolidCard()
 
                     Button {
                         path.append(.compare(from: from, to: to))
@@ -171,7 +188,7 @@ struct TrainQueryView: View {
                             Image(systemName: "chevron.right").foregroundColor(.secondary)
                         }
                         .padding()
-                        .ttGlassCard()
+                        .ttSolidCard()
                     }
                     .buttonStyle(.plain)
 
@@ -185,10 +202,11 @@ struct TrainQueryView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
-                    .ttGlassCard()
+                    .ttSolidCard()
                 }
                 .padding()
             }
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("车次")
             .navigationDestination(for: TrainRoute.self) { route in
                 switch route {
@@ -224,7 +242,7 @@ struct TrainQueryView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12).padding(.vertical, 10)
-            .ttGlassCard(cornerRadius: 12)
+            .ttSolidInner(cornerRadius: 12)
         }
         .buttonStyle(.plain)
     }
@@ -309,11 +327,11 @@ struct TrainResultsView: View {
                             Text("当前筛选下没有车次").bold()
                             Text("当天共 \(merged.count) 趟，筛选为「\(filter)」后为 0 趟。")
                                 .font(.caption).foregroundColor(.secondary)
-                            Button("重置筛选") { filter = "全部" }.ttGlassButton()
+                            Button("重置筛选") { filter = "全部" }.ttSmallButton()
                         }
                         .frame(maxWidth: .infinity)
                         .padding(16)
-                        .ttGlassCard()
+                        .ttSolidCard()
                     }
                 } else {
                     Text("共 \(shown.count) 趟")
@@ -330,6 +348,7 @@ struct TrainResultsView: View {
             }
             .padding()
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("\(from.name) → \(to.name)")
         .navigationBarTitleDisplayMode(.inline)
         // 用户在上一页点了「查询车次」才进到这里，进页请求一次；不轮询、不定时刷新
@@ -366,11 +385,11 @@ struct TrainResultsView: View {
             if liveState != .loading && liveState != .idle && liveState != .outOfWindow {
                 Button("刷新实时") { Task { await fetchLive() } }
                     .font(.caption)
-                    .ttGlassButton()
+                    .ttSmallButton()
             }
         }
         .padding(12)
-        .ttGlassCard(cornerRadius: 12)
+        .ttSolidCard(cornerRadius: 12)
     }
 
     private static func timeText(_ date: Date) -> String {
@@ -408,7 +427,7 @@ struct TrainResultsView: View {
                 ForEach(["全部"] + TrainType.filterPrefixes, id: \.self) { f in
                     Button { filter = f } label: {
                         Chip(text: f == "全部" ? "全部" : "\(f) \(TrainType.name(for: f + "1"))",
-                             highlighted: filter == f)
+                             highlighted: filter == f, glass: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -426,7 +445,7 @@ struct TrainResultsView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(16)
-        .ttGlassCard()
+        .ttSolidCard()
     }
 }
 
@@ -490,7 +509,7 @@ struct MergedRowView: View {
             }
         }
         .padding(12)
-        .ttGlassCard(cornerRadius: 12)
+        .ttSolidCard(cornerRadius: 12)
     }
 
     private var departText: String {
@@ -516,7 +535,6 @@ struct SeatChipsView: View {
 
     var body: some View {
         let columns = [GridItem(.adaptive(minimum: 92), spacing: 6, alignment: .leading)]
-        TTGlassContainer(spacing: 6) {
         LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
             ForEach(seats) { seat in
                 HStack(spacing: 4) {
@@ -530,9 +548,8 @@ struct SeatChipsView: View {
                     }
                 }
                 .padding(.horizontal, 7).padding(.vertical, 3)
-                .ttGlassCapsule()
+                .ttSolidCapsule()
             }
-        }
         }
     }
 }
@@ -557,9 +574,8 @@ struct StationPickerView: View {
                         Text(station.code).font(.caption).foregroundColor(.secondary)
                     }
                 }
-                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                .listRowBackground(Color(.secondarySystemGroupedBackground))
             }
-            .scrollContentBackground(.hidden)
             .searchable(text: $keyword, prompt: "站名或电报码")
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -606,7 +622,7 @@ struct TrainDetailView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
-                .ttGlassCard()
+                .ttSolidCard()
 
                 // 席别余票与票价（实时）
                 VStack(alignment: .leading, spacing: 10) {
@@ -635,7 +651,7 @@ struct TrainDetailView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
-                .ttGlassCard()
+                .ttSolidCard()
 
                 // 停站时刻（离线包；实时独有车次无离线停站，不补造）
                 VStack(alignment: .leading, spacing: 10) {
@@ -671,12 +687,13 @@ struct TrainDetailView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
-                .ttGlassCard()
+                .ttSolidCard()
 
                 RoutingSectionView(trainCode: row.code)
             }
             .padding()
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle(row.code)
         .navigationBarTitleDisplayMode(.inline)
         // 点开详情时才查票价，失败静默（界面显示以12306为准）
@@ -736,10 +753,11 @@ struct CompareView: View {
                     .ttProminentButton()
                 }
                 .padding()
-                .ttGlassCard()
+                .ttSolidCard()
             }
             .padding()
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("调图对比")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $pickingFrom) {
@@ -758,7 +776,7 @@ struct CompareView: View {
                 .labelsHidden()
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .ttGlassCard(cornerRadius: 12)
+        .ttSolidInner(cornerRadius: 12)
     }
 
     private func stationButton(title: String, station: Station, action: @escaping () -> Void) -> some View {
@@ -770,7 +788,7 @@ struct CompareView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12).padding(.vertical, 10)
-            .ttGlassCard(cornerRadius: 12)
+            .ttSolidInner(cornerRadius: 12)
         }
         .buttonStyle(.plain)
     }
@@ -846,7 +864,7 @@ struct CompareResultsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
-                .ttGlassCard()
+                .ttSolidCard()
 
                 if !g.added.isEmpty {
                     sectionCard(title: "新增车次（调图后开行）", color: .green) {
@@ -885,7 +903,7 @@ struct CompareResultsView: View {
                 }
                 sectionCard(title: "未变化 \(g.unchanged.count) 趟", color: .secondary) {
                     Button(showUnchanged ? "收起" : "展开查看") { showUnchanged.toggle() }
-                        .ttGlassButton()
+                        .ttSmallButton()
                     if showUnchanged {
                         ForEach(g.unchanged) { trainLine($0) }
                     }
@@ -893,6 +911,7 @@ struct CompareResultsView: View {
             }
             .padding()
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("对比结果")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -905,7 +924,7 @@ struct CompareResultsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
-        .ttGlassCard()
+        .ttSolidCard()
     }
 
     private func trainLine(_ r: TrainResult) -> some View {

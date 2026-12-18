@@ -226,7 +226,7 @@ struct CustomEMUIconsView: View {
                 Text("为每个车型家族从相册选一张自己的图片，只存这台设备本地、不上传；没有自选图时显示自画矢量图标，删除即可恢复。")
                     .font(.caption).foregroundColor(.secondary)
             }
-            .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+            .listRowBackground(Color(.secondarySystemGroupedBackground))
             Section("车型家族") {
                 ForEach(EMUFamily.allCases, id: \.rawValue) { family in
                     HStack(spacing: 12) {
@@ -241,19 +241,18 @@ struct CustomEMUIconsView: View {
                             pickingFamily = family
                             showPicker = true
                         }
-                        .ttGlassButton()
+                        .ttSmallButton()
                         if store.hasCustom(family) {
                             Button("删除", role: .destructive) {
                                 store.remove(family)
                             }
-                            .ttGlassButton()
+                            .ttSmallButton()
                         }
                     }
-                    .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                    .listRowBackground(Color(.secondarySystemGroupedBackground))
                 }
             }
         }
-        .scrollContentBackground(.hidden)
         .navigationTitle("自定义动车组图标")
         .navigationBarTitleDisplayMode(.inline)
         .photosPicker(isPresented: $showPicker, selection: $pickerItem,

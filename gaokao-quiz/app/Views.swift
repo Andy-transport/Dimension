@@ -493,7 +493,7 @@ struct SettingsView: View {
             }
             Section("关于") {
                 LabeledContent("名称", value: "高考刷题")
-                LabeledContent("版本", value: "1.0.0 (1)")
+                LabeledContent("版本", value: "1.0.1 (2)")
                 Text("题库：2024–2026 年全国各卷高考真题（分批收录中，覆盖情况见学习统计，未收全）与原创模拟题，真题与模拟题分开标注；AI 生成题单独标注为「AI生成模拟题」。每道真题标注年份、试卷与题号，答案核对来源见题目页。公式手册为自编整理。AI 功能由 Google Gemini API 提供（需自填 Key）。本 App 为个人学习工具，与教育考试机构及 Google 无隶属关系。")
                     .font(.footnote).foregroundStyle(.secondary)
             }

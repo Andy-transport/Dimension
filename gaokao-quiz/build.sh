@@ -82,8 +82,8 @@ plutil -extract CFBundleVersion raw "$APP_DIR/Info.plist"
 echo "Bundle files:"
 find "$APP_DIR" -type f | sort
 cd build
-zip -qr "../artifacts/GaokaoQuiz-1.0.0-unsigned.ipa" Payload
+zip -qr "../artifacts/GaokaoQuiz-1.0.1-unsigned.ipa" Payload
 cd ..
-ls -lh artifacts/GaokaoQuiz-1.0.0-unsigned.ipa
-unzip -l artifacts/GaokaoQuiz-1.0.0-unsigned.ipa
+ls -lh artifacts/GaokaoQuiz-1.0.1-unsigned.ipa
+unzip -l artifacts/GaokaoQuiz-1.0.1-unsigned.ipa
 echo "OK GaokaoQuiz IPA built"

@@ -612,7 +612,7 @@ struct TimeSpaceDiagramView: View {
                                         .foregroundColor(labelColor(line))
                                         .opacity(searchQuery.isEmpty || isSearchMatch(line) ? 1 : 0.25)
                                         .fixedSize()
-                                        .rotationEffect(.degrees(seg.angle))
+                                        .rotationEffect(.degrees(seg.angle + 180))
                                         .position(x: seg.mid.x + CGFloat(cos(rad)) * (labelLen / 2 + 4),
                                                   y: seg.mid.y + CGFloat(sin(rad)) * (labelLen / 2 + 4))
                                 }
@@ -767,10 +767,8 @@ struct TimeSpaceDiagramView: View {
             let anchor = pts[topIdx]
             let neighbor = topIdx == 0 ? pts[min(1, pts.count - 1)]
                                        : pts[max(0, topIdx - 1)]
-            var away = CGPoint(x: anchor.x - neighbor.x, y: anchor.y - neighbor.y)
-            if away.y > -1 { away = CGPoint(x: away.x, y: -abs(away.y) - 1) }
-            var angle = atan2(Double(away.y), Double(away.x)) * 180 / Double.pi
-            angle = min(-50, max(-110, angle))
+            // 统一左上 45° 挂：不随轨迹角度变，标签向左上方延伸
+            let angle = -135.0
             let seg = (mid: anchor, angle: angle)
             // 区间段像素长度近似：取相邻点最大距离
             var len: CGFloat = 0

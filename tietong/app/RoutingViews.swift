@@ -424,6 +424,84 @@ struct TimeSpaceDiagramView: View {
     }
 }
 
+
+// MARK: - 线路区段运行图页（每条线路/区段当日全部车次同图）
+
+struct LineDiagramPage: View {
+    var trainCode: String
+    @State private var date = Date()
+    @State private var fromStation: String? = nil
+    @State private var toStation: String? = nil
+
+    private var fullBackbone: [String] {
+        OfflineData.shared.train(code: trainCode)?.stops.map {
+            OfflineData.shared.stationName($0.stationIdx)
+        } ?? []
+    }
+
+    var body: some View {
+        let result = OfflineData.shared.corridorDiagram(
+            trainCode: trainCode, date: date,
+            fromStation: fromStation, toStation: toStation)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("\(result.backbone.first ?? "") — \(result.backbone.last ?? "") 区段运行图")
+                        .font(.headline)
+                    Text("区段由 \(trainCode) 停站序列推导（非官方线路划分）；当日停靠本区段至少 2 站的全部车次同图，上下行斜线方向相反，当前车次蓝色高亮。")
+                        .font(.caption2).foregroundColor(.secondary)
+                    DatePicker("日期", selection: $date, in: OfflineData.shared.packDateRange,
+                               displayedComponents: .date)
+                        .datePickerStyle(.compact)
+                    if fullBackbone.count > 2 {
+                        HStack(spacing: 10) {
+                            Picker("区段起点", selection: Binding(
+                                get: { fromStation ?? fullBackbone.first ?? "" },
+                                set: { fromStation = $0 })) {
+                                ForEach(fullBackbone, id: \.self) { Text($0).tag($0) }
+                            }
+                            .pickerStyle(.menu)
+                            Text("—").foregroundColor(.secondary)
+                            Picker("区段终点", selection: Binding(
+                                get: { toStation ?? fullBackbone.last ?? "" },
+                                set: { toStation = $0 })) {
+                                ForEach(fullBackbone, id: \.self) { Text($0).tag($0) }
+                            }
+                            .pickerStyle(.menu)
+                            Spacer()
+                            Button("全区段") { fromStation = nil; toStation = nil }
+                                .font(.caption)
+                        }
+                    }
+                    Text("当日同图 \(result.nodes.count) 趟\(result.total > result.nodes.count ? "（共 \(result.total) 趟，图内按出发顺序显示前 \(result.nodes.count) 趟）" : "")；只有始发终到记录的车次只画已有停站，中间站不补造。")
+                        .font(.caption2).foregroundColor(.secondary)
+                }
+                .padding()
+                .ttSolidCard()
+
+                if result.nodes.isEmpty {
+                    Text("所选日期该区段没有可画的车次（离线开行日历），换个日期或区段试试。")
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .ttSolidCard()
+                } else {
+                    TimeSpaceDiagramView(nodes: result.nodes,
+                                         timetables: result.timetables,
+                                         highlight: trainCode)
+                        .padding(10)
+                        .ttSolidCard()
+                }
+            }
+            .padding()
+            .ttReadableWidth(1180)
+        }
+        .ttPageBackground()
+        .navigationTitle("线路运行图")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 // MARK: - 交路区
 
 /// 某车次的交路区：运用记录（联网）+ 原生时空交路图 + 顺序链图
@@ -439,7 +517,16 @@ struct RoutingSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("交路与运用").font(.headline)
+            HStack {
+                Text("交路与运用").font(.headline)
+                Spacer()
+                NavigationLink {
+                    LineDiagramPage(trainCode: trainCode)
+                } label: {
+                    Label("线路运行图", systemImage: "chart.xyaxis.line")
+                        .font(.caption).bold()
+                }
+            }
             if let cachedAt = cachedAt {
                 Text("离线缓存 · \(OfflineCache.updatedText(cachedAt)) · 交路仅供参考")
                     .font(.caption).bold().foregroundColor(.orange)
@@ -764,7 +851,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (19)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (20)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

@@ -149,6 +149,58 @@ final class OfflineData {
     }
 
 
+    // MARK: - 线路区段运行图（离线停站序列推导走廊）
+
+    /// 本车次停站序列即区段骨架；当日开行、停靠骨架站至少 2 站的全部车次同图。
+    /// 返回骨架站名与各车次裁剪到区段内的停站（区间内中间站保留，站名线由此加密）。
+    /// 区段由停站序列推导，非官方线路划分；缺中间站记录的车次只画已有停站，不编造。
+    func corridorDiagram(trainCode: String, date: Date,
+                         fromStation: String? = nil, toStation: String? = nil)
+        -> (backbone: [String], nodes: [RoutingNode], timetables: [String: [TrainStop]], total: Int) {
+        guard let base = train(code: trainCode) else { return ([], [], [:], 0) }
+        var backbone = base.stops.map { stationName($0.stationIdx) }
+        // 区段裁剪：按骨架站序取起终点之间
+        if let f = fromStation, let t = toStation,
+           let fi = backbone.firstIndex(of: f), let ti = backbone.firstIndex(of: t), fi != ti {
+            backbone = Array(backbone[min(fi, ti)...max(fi, ti)])
+        }
+        let backboneSet = Set(backbone)
+        var candidateIdx = Set<Int>()
+        for name in backboneSet {
+            for idx in stationIndicesByName[name] ?? [] {
+                candidateIdx.formUnion(trainsByStation[idx] ?? [])
+            }
+        }
+        var picked: [(train: OfflineTrain, stops: [TrainStop], firstMin: Int)] = []
+        for idx in candidateIdx {
+            let t = trains[idx]
+            guard runs(t, on: date) else { continue }
+            let names = t.stops.map { stationName($0.stationIdx) }
+            let shared = names.indices.filter { backboneSet.contains(names[$0]) }
+            guard shared.count >= 2, let lo = shared.min(), let hi = shared.max() else { continue }
+            // 只保留区段范围内的停站（含区间中间站）
+            let clipped = (lo...hi).map { i in
+                TrainStop(stationName: names[i],
+                          arrive: fmtMin(t.stops[i].arriveMin),
+                          depart: fmtMin(t.stops[i].departMin),
+                          stationNo: i + 1)
+            }
+            // 跨午夜车次分钟可 >1440，fmtMin 已取模，图内按到发顺序还原（见运行图 adjusted）
+            picked.append((t, clipped, t.stops[lo].departMin))
+        }
+        picked.sort { $0.firstMin < $1.firstMin }
+        // 同图上限 160 趟，超出按出发顺序截取并由界面注明总数
+        let limited = Array(picked.prefix(160))
+        let nodes = limited.map {
+            RoutingNode(code: $0.train.code,
+                        subtitle: "\($0.train.fromName) → \($0.train.toName)")
+        }
+        var timetables: [String: [TrainStop]] = [:]
+        for item in limited { timetables[item.train.code] = item.stops }
+        return (backbone, nodes, timetables, picked.count)
+    }
+
+
     // MARK: - 按车次号查询（离线包，不联网）
 
     /// 车次号规范化：去空格、转大写（如 g21 -> G21）

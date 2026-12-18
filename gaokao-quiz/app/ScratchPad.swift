@@ -6,6 +6,18 @@ final class ScratchPadModel: ObservableObject {
     func clear() { canvas?.drawing = PKDrawing() }
     func undo() { canvas?.undoManager?.undo() }
     func redo() { canvas?.undoManager?.redo() }
+    /// 导出手写图（白底合成），供人工智能识别批改
+    func captureImage() -> UIImage? {
+        guard let canvas, !canvas.drawing.bounds.isEmpty else { return nil }
+        let bounds = canvas.drawing.bounds.insetBy(dx: -24, dy: -24)
+        let drawingImage = canvas.drawing.image(from: bounds, scale: 2)
+        let renderer = UIGraphicsImageRenderer(size: bounds.size)
+        return renderer.image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: bounds.size))
+            drawingImage.draw(in: CGRect(origin: .zero, size: bounds.size))
+        }
+    }
 }
 
 struct ScratchCanvas: UIViewRepresentable {
@@ -27,6 +39,7 @@ struct ScratchCanvas: UIViewRepresentable {
 struct ScratchPadView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = ScratchPadModel()
+    var onCapture: ((UIImage) -> Void)? = nil
     var body: some View {
         NavigationStack {
             ScratchCanvas(model: model)
@@ -36,6 +49,13 @@ struct ScratchPadView: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("关闭") { dismiss() }
+                    }
+                    if let onCapture {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button {
+                                if let img = model.captureImage() { onCapture(img); dismiss() }
+                            } label: { Label("送人工智能批改", systemImage: "checkmark.seal") }
+                        }
                     }
                     ToolbarItemGroup(placement: .primaryAction) {
                         Button { model.undo() } label: { Label("撤销", systemImage: "arrow.uturn.backward") }

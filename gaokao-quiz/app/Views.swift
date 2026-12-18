@@ -35,12 +35,12 @@ struct HomeView: View {
                         Text("天").font(.title3).foregroundStyle(.secondary)
                     }
                     Text(coverageText).font(.footnote).foregroundStyle(.secondary)
-                    Text("题库共 \(store.questions.count) 题：真题 \(store.realCount) · 模拟题 \(store.mockCount)（含 AI 生成 \(store.aiQuestions.count)）")
+                    Text("题库共 \(store.questions.count) 题：真题 \(store.realCount) · 模拟题 \(store.mockCount)（含人工智能生成 \(store.aiQuestions.count)）")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                .glassSurface(cornerRadius: 16)
 
                 if let err = store.loadError {
                     Label(err, systemImage: "exclamationmark.triangle")
@@ -60,7 +60,7 @@ struct HomeView: View {
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .glassButtonStyle(prominent: true)
                     .disabled(store.questions.isEmpty)
 
                     if let last = store.lastQuiz {
@@ -72,7 +72,7 @@ struct HomeView: View {
                             }
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                         }
-                        .buttonStyle(.bordered)
+                        .glassButtonStyle()
                     }
                 }
 
@@ -90,17 +90,39 @@ struct HomeView: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity).padding(.vertical, 16)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                            .glassSurface(cornerRadius: 14, interactive: true)
                         }
                         .buttonStyle(.plain)
                     }
                 }
 
+                HStack(spacing: 12) {
+                    NavigationLink { PaperBrowseView() } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: "doc.text").font(.title2)
+                            Text("刷试卷").font(.headline)
+                            Text("现成整卷直接刷").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .glassSurface(cornerRadius: 14, interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    NavigationLink { FormulaPracticeHomeView() } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: "function").font(.title2)
+                            Text("公式与基础").font(.headline)
+                            Text("六科公式卡+基础题").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .glassSurface(cornerRadius: 14, interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                }
                 NavigationLink { SearchView() } label: {
                     Label("搜索题目", systemImage: "magnifyingglass")
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(14)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        .glassSurface(cornerRadius: 14, interactive: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -108,6 +130,7 @@ struct HomeView: View {
             .frame(maxWidth: 820)
             .frame(maxWidth: .infinity)
         }
+        .appGlassBackground()
         .navigationTitle("高考刷题")
         .fullScreenCover(item: $quiz) { cfg in QuizSessionView(config: cfg) }
         .sheet(isPresented: $showPractice) {
@@ -178,6 +201,8 @@ struct KnowledgeView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .appGlassBackground()
         .navigationTitle("知识点")
         .fullScreenCover(item: $quiz) { cfg in QuizSessionView(config: cfg) }
     }
@@ -214,7 +239,8 @@ struct QuestionListView: View {
                             quiz = QuizConfig(title: title, questionIDs: [q.id])
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(q.metaLine).font(.caption).foregroundStyle(.secondary)
+                                Text(q.metaLine + (store.gradingRecords[q.id] != nil ? " · 有人工智能批改记录" : ""))
+                                    .font(.caption).foregroundStyle(.secondary)
                                 RichText(text: q.stem, size: 15)
                             }
                         }
@@ -226,6 +252,9 @@ struct QuestionListView: View {
                             }
                             Button { store.toggleFavorite(id: q.id) } label: {
                                 Label(store.favorites.contains(q.id) ? "取消收藏" : "收藏", systemImage: "star")
+                            }
+                            Button { store.toggleBasket(id: q.id) } label: {
+                                Label(store.inBasket(q.id) ? "移出组卷篮" : "加入组卷", systemImage: "tray")
                             }
                         }
                     }
@@ -268,10 +297,23 @@ struct MineView: View {
                 NavigationLink { StatsView() } label: { Label("学习统计", systemImage: "chart.bar") }
                 NavigationLink { SearchView() } label: { Label("搜索题目", systemImage: "magnifyingglass") }
             }
+            Section("组卷与批改") {
+                NavigationLink { BasketView() } label: {
+                    Label("组卷篮（\(store.basketIDs.count) 题）", systemImage: "tray.full")
+                }
+                NavigationLink { MyPapersView() } label: {
+                    Label("我的试卷（\(store.savedPapers.count) 套）", systemImage: "doc.on.doc")
+                }
+                NavigationLink { AIGradeView() } label: {
+                    Label("人工智能批改（手写识别图片批改）", systemImage: "checkmark.seal")
+                }
+            }
             Section {
                 NavigationLink { SettingsView() } label: { Label("设置", systemImage: "gearshape") }
             }
         }
+        .scrollContentBackground(.hidden)
+        .appGlassBackground()
         .navigationTitle("我的")
     }
 }
@@ -400,7 +442,7 @@ struct FormulaHandbookView: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("科目", selection: $subject) {
-                Text("数学").tag("math"); Text("物理").tag("physics"); Text("化学").tag("chemistry")
+                ForEach(Subject.allCases) { s in Text(s.name).tag(s.rawValue) }
             }
             .pickerStyle(.segmented)
             .padding()
@@ -424,6 +466,8 @@ struct FormulaHandbookView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .appGlassBackground()
         .navigationTitle("公式手册")
         .searchable(text: $query, prompt: "搜索公式")
     }
@@ -440,7 +484,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Gemini AI（可选）") {
+            Section("Gemini 人工智能（可选）") {
                 if hasKey {
                     Label("已保存 API Key（存于本机 Keychain）", systemImage: "checkmark.shield")
                         .foregroundStyle(.green)
@@ -460,7 +504,7 @@ struct SettingsView: View {
                     .disabled(keyInput.trimmingCharacters(in: .whitespaces).isEmpty)
                     if hasKey {
                         Button("删除 Key", role: .destructive) {
-                            KeychainStore.delete(); hasKey = false; message = "Key 已删除，AI 功能关闭，离线刷题不受影响。"
+                            KeychainStore.delete(); hasKey = false; message = "Key 已删除，人工智能功能关闭，离线刷题不受影响。"
                         }
                     }
                 }
@@ -476,16 +520,16 @@ struct SettingsView: View {
                     message = "模型名已保存：\(GeminiClient.model)"
                 }
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-                Text("Key 由你自己在 Google AI Studio 申请并填入，只保存在本机 Keychain，不上传到任何自有服务器。无 Key 时刷题、公式手册等离线功能照常可用。")
+                Text("Key 由你自己在 Google 人工智能工作室 申请并填入，只保存在本机 Keychain，不上传到任何自有服务器。无 Key 时刷题、公式手册等离线功能照常可用。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("隐私说明") {
-                Text("本 App 无账号、无登录，不收集个人信息。刷题记录、错题、收藏与 AI 生成题只保存在本机。仅当你主动点击「AI 讲解 / AI 批改 / AI 出题」时，当前题目内容（批改时还包括你的作答）才会发送给 Google 的 Gemini API 处理；不点 AI 就不联网。API Key 只存本机 Keychain。")
+                Text("本 App 无账号、无登录，不收集个人信息。刷题记录、错题、收藏、组卷、批改记录与人工智能生成题只保存在本机。仅当你主动点击「人工智能讲解 / 人工智能批改 / 人工智能出题」时，当前题目内容（批改时还包括你的作答、手写草稿图或你选择/拍摄的图片）才会发送给 Google 的 Gemini API 处理；不点就不联网。相机与相册只用于拍摄/选择手写解答图片供批改。API Key 只存本机 Keychain。")
                     .font(.footnote)
             }
             Section("数据") {
                 Button("清除刷题进度（记录/错题/收藏）", role: .destructive) { confirmClear = true }
-                    .confirmationDialog("确定清除全部刷题进度？题库与 AI 生成题保留，此操作不可恢复。",
+                    .confirmationDialog("确定清除全部刷题进度？题库与人工智能生成题保留，此操作不可恢复。",
                                         isPresented: $confirmClear, titleVisibility: .visible) {
                         Button("清除", role: .destructive) { store.clearProgress() }
                         Button("取消", role: .cancel) {}
@@ -493,8 +537,8 @@ struct SettingsView: View {
             }
             Section("关于") {
                 LabeledContent("名称", value: "高考刷题")
-                LabeledContent("版本", value: "1.0.1 (2)")
-                Text("题库：2024–2026 年全国各卷高考真题（分批收录中，覆盖情况见学习统计，未收全）与原创模拟题，真题与模拟题分开标注；AI 生成题单独标注为「AI生成模拟题」。每道真题标注年份、试卷与题号，答案核对来源见题目页。公式手册为自编整理。AI 功能由 Google Gemini API 提供（需自填 Key）。本 App 为个人学习工具，与教育考试机构及 Google 无隶属关系。")
+                LabeledContent("版本", value: "1.0.2 (3)")
+                Text("题库：2024–2026 年全国各卷高考真题（分批收录中，覆盖情况见学习统计，未收全）与原创模拟题，真题与模拟题分开标注；人工智能生成题单独标注为「人工智能生成模拟题」。每道真题标注年份、试卷与题号，答案核对来源见题目页。公式手册为自编整理。人工智能功能由 Google Gemini API 提供（需自填 Key）。本 App 为个人学习工具，与教育考试机构及 Google 无隶属关系。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

@@ -70,11 +70,13 @@ struct Question: Codable, Identifiable, Hashable {
     var knowledge: [String]
     var difficulty: Int
     var figureNote: String
+    var figure: String = ""        // 原卷真实图文件名（包内 figures/）或 mock-diagram:* 模拟示意图
+    var score: Int = 0             // 模拟卷分值（0=按题型预估）
     var source: String
 
     enum CodingKeys: String, CodingKey {
         case id, subject, kind, year, paper, number, type, material, stem, options
-        case answerIndex, answerText, explanation, knowledge, difficulty, figureNote, source
+        case answerIndex, answerText, explanation, knowledge, difficulty, figureNote, figure, score, source
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -94,6 +96,8 @@ struct Question: Codable, Identifiable, Hashable {
         knowledge = (try? c.decode([String].self, forKey: .knowledge)) ?? []
         difficulty = (try? c.decode(Int.self, forKey: .difficulty)) ?? 3
         figureNote = (try? c.decode(String.self, forKey: .figureNote)) ?? ""
+        figure = (try? c.decode(String.self, forKey: .figure)) ?? ""
+        score = (try? c.decode(Int.self, forKey: .score)) ?? 0
         source = (try? c.decode(String.self, forKey: .source)) ?? ""
     }
     init(id: String, subject: String, kind: String, year: Int?, paper: String, number: String,

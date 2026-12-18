@@ -93,20 +93,37 @@ struct PracticeView: View {
             Section {
                 Text("符合条件的题目共 \(filtered.count) 道")
                     .foregroundStyle(.secondary)
-                Button {
+                GlassButton(prominent: true, action: {
                     let picked = Array(filtered.shuffled().prefix(count))
                     quiz = QuizConfig(title: "刷题练习", questionIDs: picked.map { $0.id })
-                } label: {
+                }) {
                     Label("开始刷题", systemImage: "play.fill").font(.headline)
                 }
                 .disabled(filtered.isEmpty)
+                GlassButton(action: { store.addToBasket(ids: filtered.map { $0.id }) }) {
+                    Label("符合条件的 \(filtered.count) 题全部加入组卷篮", systemImage: "tray.and.arrow.down")
+                }
+                .disabled(filtered.isEmpty)
             }
-            Section("AI 生成模拟题") {
-                Text("按科目与知识点用 Gemini 生成模拟题，预览确认后加入题库（标注为 AI 生成模拟题）。")
+            Section("自己组卷") {
+                NavigationLink { BasketView() } label: {
+                    Label("组卷篮（\(store.basketIDs.count) 题）", systemImage: "tray.full")
+                }
+                NavigationLink { SmartComposeView() } label: {
+                    Label("智能组卷（按条件抽题）", systemImage: "wand.and.stars")
+                }
+                NavigationLink { MyPapersView() } label: {
+                    Label("我的试卷（\(store.savedPapers.count) 套）", systemImage: "doc.on.doc")
+                }
+            }
+            Section("人工智能生成模拟题") {
+                Text("按科目与知识点用 Gemini 生成模拟题，预览确认后加入题库（标注为人工智能生成模拟题）。")
                     .font(.footnote).foregroundStyle(.secondary)
-                Button { showAI = true } label: { Label("AI 出题", systemImage: "sparkles") }
+                Button { showAI = true } label: { Label("人工智能出题", systemImage: "sparkles") }
             }
         }
+        .scrollContentBackground(.hidden)
+        .appGlassBackground()
         .navigationTitle("刷题")
         .fullScreenCover(item: $quiz) { cfg in QuizSessionView(config: cfg) }
         .sheet(isPresented: $showAI) { AIGenerateView() }
@@ -123,6 +140,10 @@ struct AIGenerateView: View {
     @State private var loading = false
     @State private var error: String? = nil
     @State private var preview: [Question] = []
+    init(presetSubject: Subject = .math, presetPoint: String = "") {
+        _subject = State(initialValue: presetSubject)
+        _point = State(initialValue: presetPoint)
+    }
 
     var body: some View {
         NavigationStack {
@@ -157,7 +178,7 @@ struct AIGenerateView: View {
                     if let error { Text(error).foregroundStyle(.red).font(.footnote) }
                 }
                 if !preview.isEmpty {
-                    Section("预览（确认后加入题库，标注 AI 生成模拟题）") {
+                    Section("预览（确认后加入题库，标注人工智能生成模拟题）") {
                         ForEach(preview) { q in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(q.metaLine).font(.caption).foregroundStyle(.secondary)
@@ -172,7 +193,7 @@ struct AIGenerateView: View {
                     }
                 }
             }
-            .navigationTitle("AI 出题")
+            .navigationTitle("人工智能出题")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
         }
@@ -217,7 +238,7 @@ struct QuizSessionView: View {
                         Text("共 \(sessionAnswered) 题，答对 \(sessionCorrect) 题"
                              + (sessionAnswered > 0 ? "，正确率 \(Int(Double(sessionCorrect) / Double(sessionAnswered) * 100))%" : ""))
                             .foregroundStyle(.secondary)
-                        Button("返回") { dismiss() }.buttonStyle(.borderedProminent)
+                        GlassButton(prominent: true, action: { dismiss() }) { Text("返回") }
                     }
                     .padding()
                 } else {
@@ -238,7 +259,7 @@ struct QuizSessionView: View {
             .navigationTitle(config.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("退出") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("退出") { dismiss() }.glassButtonStyle() }
                 if !questions.isEmpty && !finished {
                     ToolbarItem(placement: .principal) {
                         Text("\(min(index + 1, questions.count)) / \(questions.count)")
@@ -246,6 +267,7 @@ struct QuizSessionView: View {
                     }
                 }
             }
+            .appGlassBackground()
             .safeAreaInset(edge: .top) {
                 if !questions.isEmpty && !finished {
                     ProgressView(value: Double(index), total: Double(max(questions.count, 1)))
@@ -292,6 +314,8 @@ struct QuestionView: View {
     @State private var aiLoading = false
     @State private var aiError: String? = nil
     @State private var showAIResult = false
+    @State private var showGrade = false
+    @State private var knowledgePoint: String? = nil
 
     var isChoice: Bool { question.type == "single" || question.type == "multiple" }
 
@@ -308,9 +332,12 @@ struct QuestionView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
                             ForEach(question.knowledge, id: \.self) { k in
-                                Text(k).font(.caption)
-                                    .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(.ultraThinMaterial, in: Capsule())
+                                Button { knowledgePoint = k } label: {
+                                    Text(k).font(.caption)
+                                        .padding(.horizontal, 8).padding(.vertical, 3)
+                                }
+                                .buttonStyle(.plain)
+                                .glassCapsule(interactive: true)
                             }
                         }
                     }
@@ -321,9 +348,10 @@ struct QuestionView: View {
                         RichText(text: question.material, size: 16)
                     }
                     .padding(12)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .glassSurface(cornerRadius: 12)
                 }
                 RichText(text: question.stem, size: 18)
+                QuestionFigureView(question: question)
                 if !question.figureNote.isEmpty {
                     Label(question.figureNote, systemImage: "photo")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -339,7 +367,7 @@ struct QuestionView: View {
                         .frame(minHeight: 140)
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
                         .disabled(submitted)
-                    Text("写完后提交，对照参考要点自评；也可以让 AI 批改。")
+                    Text("写完后提交，对照参考要点自评；也可以让人工智能批改。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
 
@@ -351,11 +379,18 @@ struct QuestionView: View {
             .frame(maxWidth: .infinity)
         }
         .sheet(isPresented: $showScratch) { ScratchPadView() }
+        .sheet(item: Binding(get: { knowledgePoint.map { KnowledgeSheetItem(point: $0) } },
+                             set: { knowledgePoint = $0?.point })) { item in
+            NavigationStack {
+                KnowledgeDetailView(subject: Subject(rawValue: question.subject) ?? .math,
+                                    point: item.point)
+            }
+        }
         .sheet(isPresented: $showAIResult) {
             NavigationStack {
                 ScrollView {
                     if aiLoading {
-                        VStack(spacing: 12) { ProgressView(); Text("AI 思考中…").foregroundStyle(.secondary) }
+                        VStack(spacing: 12) { ProgressView(); Text("人工智能思考中…").foregroundStyle(.secondary) }
                             .padding(.top, 60)
                     } else if let aiError {
                         Text(aiError).foregroundStyle(.red).padding()
@@ -397,7 +432,7 @@ struct QuestionView: View {
                         }
                     }
                     .padding(12)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .glassSurface(cornerRadius: 12)
                     .overlay(RoundedRectangle(cornerRadius: 12)
                         .stroke(selected.contains(i) ? Color.accentColor : .clear, lineWidth: 2))
                 }
@@ -420,37 +455,38 @@ struct QuestionView: View {
 
     private var actionButtons: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Button { showScratch = true } label: { Label("草稿板", systemImage: "pencil.and.scribble") }
-                    .buttonStyle(.bordered)
-                Button { store.toggleFavorite(id: question.id) } label: {
+            // 底部按钮组：系统原生单层液态玻璃（草稿板/收藏/人工智能讲解/人工智能批改/加入组卷）
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
+                GlassButton(action: { showScratch = true }) {
+                    Label("草稿板", systemImage: "pencil.and.scribble")
+                }
+                GlassButton(action: { store.toggleFavorite(id: question.id) }) {
                     Label(store.favorites.contains(question.id) ? "已收藏" : "收藏",
                           systemImage: store.favorites.contains(question.id) ? "star.fill" : "star")
                 }
-                .buttonStyle(.bordered)
-                Button { Task { await runAI(title: "AI 讲解") { try await GeminiClient.explain(question: question) } } } label: {
-                    Label("AI 讲解", systemImage: "sparkles")
+                GlassButton(action: {
+                    Task { await runAI(title: "人工智能讲解") { try await GeminiClient.explain(question: question) } }
+                }) { Label("人工智能讲解", systemImage: "sparkles") }
+                GlassButton(action: { showGrade = true }) {
+                    Label("人工智能批改", systemImage: "checkmark.seal")
                 }
-                .buttonStyle(.bordered)
-            }
-            if question.type == "subjective" {
-                Button {
-                    Task {
-                        await runAI(title: "AI 批改") {
-                            try await GeminiClient.grade(question: question, studentAnswer: subjectiveText)
-                        }
-                    }
-                } label: { Label("AI 批改我的作答", systemImage: "checklist") }
-                .buttonStyle(.bordered)
-                .disabled(subjectiveText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                GlassButton(action: { store.toggleBasket(id: question.id) }) {
+                    Label(store.inBasket(question.id) ? "已加入组卷" : "加入组卷",
+                          systemImage: store.inBasket(question.id) ? "tray.full.fill" : "tray.and.arrow.down")
+                }
             }
             if !submitted {
-                Button { submit() } label: {
+                GlassButton(prominent: true, action: { submit() }) {
                     Text("提交答案").font(.headline).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
                 .disabled(!canSubmit)
             }
+        }
+        .sheet(isPresented: $showGrade) {
+            AIGradeView(question: question,
+                        initialAnswer: isChoice
+                            ? selected.sorted().map { GeminiClient.letter($0) }.joined()
+                            : (question.type == "fill" ? fillText : subjectiveText))
         }
     }
 
@@ -500,24 +536,25 @@ struct QuestionView: View {
                         judgedCorrect = true
                         store.recordAnswer(id: question.id, correct: true)
                     } label: { Label("我答对了", systemImage: "checkmark") }
-                    .buttonStyle(.bordered)
+                    .glassButtonStyle()
                     Button {
                         judgedCorrect = false
                         store.recordAnswer(id: question.id, correct: false)
                     } label: { Label("我答错了", systemImage: "xmark") }
-                    .buttonStyle(.bordered)
+                    .glassButtonStyle()
                 }
             }
-            Button {
-                onNext(judgedCorrect ?? false)
-            } label: {
+            if let saved = store.gradingRecords[question.id] {
+                Text("人工智能批改（本地回看）").font(.subheadline.bold())
+                RichText(text: saved.text, size: 14)
+            }
+            GlassButton(prominent: true, action: { onNext(judgedCorrect ?? false) }) {
                 Text(isLast ? "完成本组" : "下一题").font(.headline).frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
             .disabled(question.type == "subjective" && judgedCorrect == nil)
         }
         .padding(12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .glassSurface(cornerRadius: 12)
     }
 
     private func runAI(title: String, _ work: @escaping () async throws -> String) async {
@@ -527,3 +564,5 @@ struct QuestionView: View {
         aiLoading = false
     }
 }
+
+struct KnowledgeSheetItem: Identifiable { var point: String; var id: String { point } }

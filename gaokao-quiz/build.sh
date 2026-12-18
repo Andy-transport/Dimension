@@ -10,7 +10,7 @@ rm -rf build artifacts
 mkdir -p "$APP_DIR" artifacts
 
 # 所有 .swift 文件必须列在这里（新增文件记得同步）
-SWIFT_FILES="app/GaokaoQuizApp.swift app/Models.swift app/Store.swift app/Formula.swift app/FormulasData.swift app/Gemini.swift app/ScratchPad.swift app/QuizView.swift app/Views.swift"
+SWIFT_FILES="app/GaokaoQuizApp.swift app/Models.swift app/Store.swift app/Formula.swift app/FormulasData.swift app/Gemini.swift app/ScratchPad.swift app/Glass.swift app/Paper.swift app/AIGrade.swift app/FormulaPractice.swift app/Knowledge.swift app/QuizView.swift app/Views.swift"
 for f in $SWIFT_FILES; do
   test -f "$f" || { echo "ERROR missing $f" >&2; exit 1; }
 done
@@ -25,7 +25,7 @@ done
 xcrun -sdk iphoneos swiftc -target arm64-apple-ios16.0 -O -parse-as-library \
   -module-name GaokaoQuiz \
   -framework SwiftUI -framework UIKit -framework Foundation \
-  -framework PencilKit -framework Security \
+  -framework PencilKit -framework Security -framework PDFKit -framework PhotosUI \
   $SWIFT_FILES \
   -o "$APP_DIR/GaokaoQuiz"
 
@@ -51,6 +51,27 @@ print("questions:", len(bank.get("questions", [])),
       "papers:", len(bank.get("papers", [])))
 PY
 
+# 知识点详情入包
+if [ -f data/knowledge-detail.json ]; then
+  cp data/knowledge-detail.json "$APP_DIR/knowledge-detail.json"
+  echo "knowledge-detail.json in bundle"
+else
+  echo "WARN knowledge-detail.json missing"
+fi
+# 原卷真实图入包
+mkdir -p "$APP_DIR/figures"
+if [ -d data/figures ]; then
+  cp data/figures/*.jpg "$APP_DIR/figures/" 2>/dev/null || true
+  cp data/figures/*.png "$APP_DIR/figures/" 2>/dev/null || true
+  python3 - << 'PYEOF'
+import base64, glob, os
+for src in glob.glob("data/figures/*.b64"):
+    dst = os.path.join("build/Payload/GaokaoQuiz.app/figures", os.path.basename(src)[:-4])
+    if not os.path.exists(dst):
+        open(dst, "wb").write(base64.b64decode(open(src).read()))
+PYEOF
+fi
+echo "figures in bundle: $(ls "$APP_DIR/figures" 2>/dev/null | wc -l)"
 # 图标：优先解码 .b64（推送二进制受限时），否则直接用 PNG
 python3 - << 'PY'
 import base64, os, shutil
@@ -82,8 +103,8 @@ plutil -extract CFBundleVersion raw "$APP_DIR/Info.plist"
 echo "Bundle files:"
 find "$APP_DIR" -type f | sort
 cd build
-zip -qr "../artifacts/GaokaoQuiz-1.0.1-unsigned.ipa" Payload
+zip -qr "../artifacts/GaokaoQuiz-1.0.2-unsigned.ipa" Payload
 cd ..
-ls -lh artifacts/GaokaoQuiz-1.0.1-unsigned.ipa
-unzip -l artifacts/GaokaoQuiz-1.0.1-unsigned.ipa
+ls -lh artifacts/GaokaoQuiz-1.0.2-unsigned.ipa
+unzip -l artifacts/GaokaoQuiz-1.0.2-unsigned.ipa
 echo "OK GaokaoQuiz IPA built"

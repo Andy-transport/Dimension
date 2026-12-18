@@ -11,6 +11,12 @@ final class Store: ObservableObject {
     @Published var favorites: Set<String> = []
     @Published var wrongIDs: Set<String> = []
     @Published var aiQuestions: [Question] = []
+    @Published var basketIDs: [String] = []          // 组卷篮（加入顺序）
+    @Published var savedPapers: [SavedPaper] = []    // 我的试卷
+    @Published var gradingRecords: [String: GradingRecord] = [:]  // 题目id -> 最近一次人工智能批改
+    @Published var paperReports: [String: String] = [:]           // 试卷名 -> 整卷批改报告
+    @Published var standaloneGrading: String = ""                 // 无关联题目批改（识别+结果）
+    @Published var paperProgress: [String: PaperExamProgress] = [:]  // 刷试卷进度/成绩
 
     private var byID: [String: Question] = [:]
 
@@ -25,7 +31,7 @@ final class Store: ObservableObject {
         // AI 生成题（本地文件）
         if let data = try? Data(contentsOf: docURL("ai-questions.json")),
            let decoded = try? JSONDecoder().decode([Question].self, from: data) {
-            aiQuestions = decoded
+            aiQuestions = decoded.map { var q = $0; if q.paper == "AI生成模拟题" { q.paper = "人工智能生成模拟题" }; return q }
         }
         // 进度
         if let data = try? Data(contentsOf: docURL("progress.json")),
@@ -33,6 +39,22 @@ final class Store: ObservableObject {
             records = decoded.records
             favorites = Set(decoded.favorites)
             wrongIDs = Set(decoded.wrongIDs)
+        }
+        // 组卷篮 / 我的试卷
+        if let data = try? Data(contentsOf: docURL("papers.json")),
+           let decoded = try? JSONDecoder().decode(PapersFile.self, from: data) {
+            basketIDs = decoded.basketIDs
+            savedPapers = decoded.savedPapers
+        }
+        if let data = try? Data(contentsOf: docURL("grading.json")),
+           let decoded = try? JSONDecoder().decode(GradingFile.self, from: data) {
+            gradingRecords = decoded.records
+            paperReports = decoded.paperReports
+            standaloneGrading = decoded.standalone
+        }
+        if let data = try? Data(contentsOf: docURL("paper-progress.json")),
+           let decoded = try? JSONDecoder().decode([String: PaperExamProgress].self, from: data) {
+            paperProgress = decoded
         }
         // 内置题库
         guard let url = Bundle.main.url(forResource: "questions", withExtension: "json") else {
@@ -122,7 +144,7 @@ final class Store: ObservableObject {
         var existing = Set(aiQuestions.map { $0.id })
         for var q in newOnes {
             q.kind = "mock"
-            q.paper = "AI生成模拟题"
+            q.paper = "人工智能生成模拟题"
             q.year = nil
             if existing.contains(q.id) || byID[q.id] != nil {
                 q.id = q.id + "-" + String(UUID().uuidString.prefix(6))
@@ -184,5 +206,133 @@ final class Store: ObservableObject {
             pool.swapAt(i, j)
         }
         return Array(pool.prefix(count))
+    }
+}
+
+// MARK: 组卷篮与我的试卷
+extension Store {
+    struct PapersFile: Codable {
+        var basketIDs: [String]
+        var savedPapers: [SavedPaper]
+    }
+    func savePapers() {
+        let file = PapersFile(basketIDs: basketIDs, savedPapers: savedPapers)
+        if let data = try? JSONEncoder().encode(file) {
+            try? data.write(to: docURL("papers.json"), options: .atomic)
+        }
+    }
+    func inBasket(_ id: String) -> Bool { basketIDs.contains(id) }
+    func toggleBasket(id: String) {
+        if let i = basketIDs.firstIndex(of: id) { basketIDs.remove(at: i) }
+        else { basketIDs.append(id) }
+        savePapers()
+    }
+    func addToBasket(ids: [String]) {
+        for id in ids where !basketIDs.contains(id) { basketIDs.append(id) }
+        savePapers()
+    }
+    func removeFromBasket(id: String) { basketIDs.removeAll { $0 == id }; savePapers() }
+    func moveBasket(id: String, up: Bool) {
+        guard let i = basketIDs.firstIndex(of: id) else { return }
+        let j = up ? i - 1 : i + 1
+        guard j >= 0 && j < basketIDs.count else { return }
+        basketIDs.swapAt(i, j)
+        savePapers()
+    }
+    func clearBasket() { basketIDs = []; savePapers() }
+    @discardableResult
+    func savePaper(name: String, ids: [String], orderMode: String) -> SavedPaper {
+        var ordered = ids
+        if orderMode == "type" {
+            ordered = PaperScoring.sortedByType(questions(ids: ids)).map { $0.id }
+        }
+        let paper = SavedPaper(name: name, questionIDs: ordered, orderMode: orderMode)
+        savedPapers.insert(paper, at: 0)
+        savePapers()
+        return paper
+    }
+    func updatePaper(_ paper: SavedPaper) {
+        if let i = savedPapers.firstIndex(where: { $0.id == paper.id }) {
+            savedPapers[i] = paper
+            savePapers()
+        }
+    }
+    func deletePaper(id: String) { savedPapers.removeAll { $0.id == id }; savePapers() }
+}
+
+// MARK: 人工智能批改记录（本地保存，错题本可回看）
+struct GradingRecord: Codable {
+    var text: String
+    var transcription: String = ""
+    var date: Double = Date().timeIntervalSince1970
+}
+extension Store {
+    struct GradingFile: Codable {
+        var records: [String: GradingRecord]
+        var paperReports: [String: String]
+        var standalone: String
+    }
+    func saveGrading() {
+        let file = GradingFile(records: gradingRecords, paperReports: paperReports,
+                               standalone: standaloneGrading)
+        if let data = try? JSONEncoder().encode(file) {
+            try? data.write(to: docURL("grading.json"), options: .atomic)
+        }
+    }
+    func saveGradingRecord(questionID: String, text: String, transcription: String = "") {
+        gradingRecords[questionID] = GradingRecord(text: text, transcription: transcription)
+        saveGrading()
+    }
+    func savePaperReport(title: String, report: String) {
+        paperReports[title] = report
+        saveGrading()
+    }
+}
+
+// MARK: 刷试卷进度与成绩
+struct PaperExamProgress: Codable {
+    var selected: [String: [Int]] = [:]
+    var texts: [String: String] = [:]
+    var marked: [String] = []
+    var index: Int = 0
+    var elapsed: Int = 0
+    var finished: Bool = false
+    var bestScore: Int? = nil
+    var latestScore: Int? = nil
+    var objectiveTotal: Int? = nil
+    var completedAt: Double? = nil
+    var attempts: Int = 0
+}
+extension Store {
+    func savePaperProgress() {
+        if let data = try? JSONEncoder().encode(paperProgress) {
+            try? data.write(to: docURL("paper-progress.json"), options: .atomic)
+        }
+    }
+    func setPaperProgress(key: String, _ progress: PaperExamProgress) {
+        paperProgress[key] = progress
+        savePaperProgress()
+    }
+}
+
+extension Store {
+    /// 公式练习答错进错题本（本地练习题，非真题）
+    func addPracticeQuestion(_ item: FormulaItem) {
+        let id = "formula-practice-\(item.subject)-\(item.name)"
+        if byID[id] == nil {
+            let q = Question(id: id, subject: item.subject, kind: "mock", year: nil,
+                             paper: "公式练习", number: "", type: "subjective", material: "",
+                             stem: "默写/选择：\(item.name)", options: [], answerIndex: .none,
+                             answerText: item.formula, explanation: item.note,
+                             knowledge: [], difficulty: 1, figureNote: "", source: "公式手册")
+            aiQuestions.append(q)
+            if let data = try? JSONEncoder().encode(aiQuestions) {
+                try? data.write(to: docURL("ai-questions.json"), options: .atomic)
+            }
+            let base = questions
+            rebuildIndex(base: base)
+        }
+        wrongIDs.insert(id)
+        saveProgress()
     }
 }

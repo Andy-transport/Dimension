@@ -16,6 +16,7 @@ struct Chip: View {
 struct SeatChipsView: View {
     var train: TrainInfo
     var date: Date
+    var cacheKey: String? = nil
     @State private var prices: [String: String] = [:]
     @State private var priceLoaded = false
 
@@ -39,9 +40,16 @@ struct SeatChipsView: View {
             }
         }
         .task(id: train.id) {
+            // 离线缓存里已有票价就直接显示，不联网
+            prices = train.prices
+            priceLoaded = !train.prices.isEmpty
+            if priceLoaded { return }
             let p = await TicketService.shared.prices(for: train, date: date)
             prices = p
             priceLoaded = true
+            if let cacheKey = cacheKey, !p.isEmpty {
+                OfflineCache.updatePrices(cacheKey: cacheKey, trainID: train.id, prices: p)
+            }
         }
     }
 
@@ -87,6 +95,9 @@ struct TrainQueryView: View {
     @State private var searched = false
     @State private var filter = "全部"
     @State private var onlyAvailable = false
+    @State private var cachedAt: Date? = nil
+    @State private var currentCacheKey: String? = nil
+    @State private var recent: [TrainQueryCache] = []
 
     private let filters = ["全部", "G", "D", "C", "Z", "T", "K", "普速"]
     private var filtered: [TrainInfo] {
@@ -122,21 +133,56 @@ struct TrainQueryView: View {
                         .foregroundColor(.secondary).padding()
                     Spacer()
                 } else if !searched {
-                    Spacer()
-                    VStack(spacing: 8) {
-                        Image(systemName: "tram.fill")
-                            .font(.system(size: 44)).foregroundColor(.blue.opacity(0.6))
-                        Text("选择出发站、到达站和日期查询车次")
-                            .foregroundColor(.secondary)
-                        Text("仅查询，不售票；购票请前往12306官方渠道")
-                            .font(.footnote).foregroundColor(.secondary)
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            Image(systemName: "tram.fill")
+                                .font(.system(size: 44)).foregroundColor(.blue.opacity(0.6))
+                            Text("选择出发站、到达站和日期查询车次")
+                                .foregroundColor(.secondary)
+                            Text("仅查询，不售票；购票请前往12306官方渠道")
+                                .font(.footnote).foregroundColor(.secondary)
+                            if !recent.isEmpty {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("最近查询（离线可看）").font(.headline)
+                                    ForEach(recent) { item in
+                                        Button { loadRecent(item) } label: {
+                                            HStack {
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    Text("\(item.fromName) → \(item.toName)")
+                                                        .foregroundColor(.primary)
+                                                    Text("\(item.dateText) · 共\(item.trains.count)趟 · \(OfflineCache.updatedText(item.savedAt))")
+                                                        .font(.caption).foregroundColor(.secondary)
+                                                }
+                                                Spacer()
+                                                Image(systemName: "chevron.right")
+                                                    .font(.caption).foregroundColor(.secondary)
+                                            }
+                                            .padding(10)
+                                            .background(Color(.secondarySystemBackground))
+                                            .cornerRadius(10)
+                                        }
+                                    }
+                                    Text("离线只能看上次查询的缓存，余票和票价不是实时的，以12306为准。")
+                                        .font(.caption2).foregroundColor(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 16)
+                            }
+                        }
+                        .padding()
                     }
-                    Spacer()
                 } else {
+                    if let cachedAt = cachedAt {
+                        Text("离线缓存 · \(OfflineCache.updatedText(cachedAt))，余票票价以12306为准")
+                            .font(.caption).bold().foregroundColor(.orange)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(Color.orange.opacity(0.12))
+                    }
                     filterBar
                     List(filtered) { train in
-                        NavigationLink(destination: TrainDetailView(train: train, date: date)) {
-                            TrainRowView(train: train, date: date)
+                        NavigationLink(destination: TrainDetailView(train: train, date: date, cacheKey: currentCacheKey)) {
+                            TrainRowView(train: train, date: date, cacheKey: currentCacheKey)
                         }
                     }
                     .listStyle(.plain)
@@ -149,7 +195,10 @@ struct TrainQueryView: View {
             .sheet(isPresented: $pickingTo) {
                 StationPickerView(title: "到达站") { to = $0 }
             }
-            .onAppear { stationStore.loadIfNeeded() }
+            .onAppear {
+                stationStore.loadIfNeeded()
+                recent = OfflineCache.recentTrainQueries()
+            }
         }
     }
 
@@ -241,18 +290,42 @@ struct TrainQueryView: View {
         errorText = nil
         do {
             trains = try await TicketService.shared.queryTrains(date: date, from: from, to: to)
+            OfflineCache.saveTrains(from: from, to: to, date: date, trains: trains)
+            currentCacheKey = OfflineCache.trainKey(from: from, to: to, date: date)
+            cachedAt = nil
+            recent = OfflineCache.recentTrainQueries()
             searched = true
         } catch {
-            errorText = error.localizedDescription
-            searched = true
+            // 断网/请求失败：有同条件缓存就显示缓存并标注，没有才报错
+            if let cache = OfflineCache.loadTrains(from: from, to: to, date: date) {
+                trains = cache.trains
+                currentCacheKey = cache.key
+                cachedAt = cache.savedAt
+                searched = true
+            } else {
+                errorText = error.localizedDescription + "\n（该条件还没有离线缓存，在线查过一次后断网也能看）"
+                searched = true
+            }
         }
         loading = false
+    }
+
+    private func loadRecent(_ item: TrainQueryCache) {
+        from = Station(name: item.fromName, code: item.fromCode, pinyin: "", abbr: "")
+        to = Station(name: item.toName, code: item.toCode, pinyin: "", abbr: "")
+        if let d = OfflineCache.date(fromDayText: item.dateText) { date = d }
+        trains = item.trains
+        currentCacheKey = item.key
+        cachedAt = item.savedAt
+        errorText = nil
+        searched = true
     }
 }
 
 struct TrainRowView: View {
     var train: TrainInfo
     var date: Date
+    var cacheKey: String? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -274,7 +347,7 @@ struct TrainRowView: View {
                     Text(train.toName).font(.subheadline).foregroundColor(.secondary)
                 }
             }
-            SeatChipsView(train: train, date: date)
+            SeatChipsView(train: train, date: date, cacheKey: cacheKey)
         }
         .padding(.vertical, 4)
     }
@@ -320,6 +393,7 @@ struct StationPickerView: View {
 struct TrainDetailView: View {
     var train: TrainInfo
     var date: Date
+    var cacheKey: String? = nil
 
     var body: some View {
         ScrollView {
@@ -357,7 +431,7 @@ struct TrainDetailView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("席别 · 票价 · 余票").font(.headline)
-                    SeatChipsView(train: train, date: date)
+                    SeatChipsView(train: train, date: date, cacheKey: cacheKey)
                     Text("仅查询，不售票；票价与余票以12306为准，购票请前往12306官方渠道。")
                         .font(.footnote).foregroundColor(.secondary)
                 }

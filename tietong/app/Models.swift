@@ -1,6 +1,6 @@
 import Foundation
 
-struct Station: Identifiable, Hashable {
+struct Station: Identifiable, Hashable, Codable {
     var name: String
     var code: String      // 电报码，如 VNP
     var pinyin: String
@@ -8,7 +8,7 @@ struct Station: Identifiable, Hashable {
     var id: String { code }
 }
 
-struct SeatInfo: Identifiable, Hashable {
+struct SeatInfo: Identifiable, Hashable, Codable {
     var name: String
     var availability: String   // 有 / 无 / 数字 / 候补
     var id: String { name }
@@ -26,7 +26,7 @@ struct SeatInfo: Identifiable, Hashable {
     }
 }
 
-struct TrainInfo: Identifiable, Hashable {
+struct TrainInfo: Identifiable, Hashable, Codable {
     var trainNo: String        // 12306 内部编号，查票价用
     var code: String           // 车次号，如 G1
     var fromCode: String
@@ -44,6 +44,7 @@ struct TrainInfo: Identifiable, Hashable {
     var toStationNo: String
     var seatTypes: String
     var seats: [SeatInfo]
+    var prices: [String: String] = [:]   // 席别 -> 票价，查到后随结果缓存
     var remark: String
     var id: String { trainNo + code + departure }
 
@@ -85,7 +86,7 @@ enum TrainType {
     }
 }
 
-struct Sighting: Identifiable, Hashable {
+struct Sighting: Identifiable, Hashable, Codable {
     var date: String
     var emuNo: String
     var trainNo: String
@@ -111,7 +112,7 @@ struct Sighting: Identifiable, Hashable {
     var dateText: String { String(date.prefix(16)) }
 }
 
-struct RoutingNode: Identifiable, Hashable {
+struct RoutingNode: Identifiable, Hashable, Codable {
     var code: String
     var subtitle: String
     var id: String { code + subtitle }

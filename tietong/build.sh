@@ -10,9 +10,14 @@ mkdir -p "$APP_DIR" artifacts
 xcrun -sdk iphoneos swiftc -target arm64-apple-ios16.0 -O -parse-as-library \
   -module-name Tietong \
   -framework SwiftUI -framework UIKit -framework Foundation \
-  app/TietongApp.swift app/Models.swift app/Services.swift app/Views.swift app/RoutingViews.swift \
+  app/TietongApp.swift app/Models.swift app/Services.swift app/Cache.swift app/Views.swift app/RoutingViews.swift \
   -o "$APP_DIR/Tietong"
 cp app/Info.plist "$APP_DIR/Info.plist"
+cp -R app/en.lproj app/zh-Hans.lproj "$APP_DIR/"
+plutil -lint "$APP_DIR/en.lproj/InfoPlist.strings" "$APP_DIR/zh-Hans.lproj/InfoPlist.strings"
+test -f "$APP_DIR/en.lproj/InfoPlist.strings" || { echo "ERROR en.lproj missing" >&2; exit 1; }
+test -f "$APP_DIR/zh-Hans.lproj/InfoPlist.strings" || { echo "ERROR zh-Hans.lproj missing" >&2; exit 1; }
+grep -q RailFlow "$APP_DIR/en.lproj/InfoPlist.strings" || { echo "ERROR RailFlow name missing" >&2; exit 1; }
 xcrun ibtool --compile "$APP_DIR/LaunchScreen.storyboardc" --sdk iphoneos app/LaunchScreen.storyboard
 python3 - << 'PY'
 import base64

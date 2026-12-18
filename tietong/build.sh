@@ -50,8 +50,12 @@ PY2
 test -f "$APP_DIR/SplashIcon.png" || { echo "ERROR splash icon missing" >&2; exit 1; }
 # Asset catalog app icon (App Store Connect requires Assets.car + CFBundleIconName)
 rm -rf /tmp/Assets.xcassets
-mkdir -p /tmp/Assets.xcassets/AppIcon.appiconset /tmp/Assets.xcassets/TrainTabIcon.imageset /tmp/Assets.xcassets/TrainTabIconWhite.imageset
+mkdir -p /tmp/Assets.xcassets/AppIcon.appiconset /tmp/Assets.xcassets/TrainTabIcon.imageset /tmp/Assets.xcassets/TrainTabIconWhite.imageset /tmp/Assets.xcassets/ModelTrainIcon.imageset
 python3 -c "import base64; [open(f'/tmp/Assets.xcassets/{d}.imageset/{n}@{s}x.png','wb').write(base64.b64decode(open(f'icon/{f}-{px}.png.b64').read())) for d,n,f in [('TrainTabIcon','train-tab','train-tab'),('TrainTabIconWhite','train-tab-white','train-tab-white')] for s,px in [(2,60),(3,90)]]"
+python3 -c "import base64; [open(f'/tmp/Assets.xcassets/ModelTrainIcon.imageset/model-train@{s}x.png','wb').write(base64.b64decode(open(f'icon/model-train-{px}.png.b64').read())) for s,px in [(2,72),(3,108)]]"
+cat > /tmp/Assets.xcassets/ModelTrainIcon.imageset/Contents.json <<'JSON4'
+{"images":[{"filename":"model-train@2x.png","idiom":"universal","scale":"2x"},{"filename":"model-train@3x.png","idiom":"universal","scale":"3x"}],"info":{"author":"xcode","version":1},"properties":{"template-rendering-intent":"template"}}
+JSON4
 cat > /tmp/Assets.xcassets/TrainTabIcon.imageset/Contents.json <<'JSON2'
 {"images":[{"filename":"train-tab@2x.png","idiom":"universal","scale":"2x"},{"filename":"train-tab@3x.png","idiom":"universal","scale":"3x"}],"info":{"author":"xcode","version":1},"properties":{"template-rendering-intent":"original"}}
 JSON2

@@ -1082,8 +1082,12 @@ struct RoutingQueryView: View {
                         NavigationLink {
                             TrainModelListView()
                         } label: {
-                            HStack {
-                                Label("车型检索", systemImage: "tram.fill")
+                            HStack(spacing: 12) {
+                                Image("ModelTrainIcon")
+                                    .resizable().scaledToFit()
+                                    .frame(width: 28, height: 28)
+                                    .foregroundColor(.primary)
+                                Text("车型检索")
                                 Spacer()
                                 Text("36 型 · 离线")
                                     .font(.caption).foregroundColor(.secondary)
@@ -1280,7 +1284,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (38)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (39)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

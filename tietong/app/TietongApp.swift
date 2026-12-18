@@ -91,7 +91,9 @@ enum CustomTrainIcon {
     static func image(selected: Bool) -> UIImage? {
         let url = selected ? selectedURL : unselectedURL
         guard let data = try? Data(contentsOf: url), let img = UIImage(data: data) else { return nil }
-        return img
+        // 定尺寸：无论存图多大，统一重绘为 28pt@3x，防底栏被撑爆挤压其他 tab
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28), format: UIGraphicsImageRendererFormat.default())
+        return renderer.image { _ in img.draw(in: CGRect(x: 0, y: 0, width: 28, height: 28)) }
     }
     static func save(_ source: UIImage) {
         // 中心裁方、缩到 180；选中=原图，未选中=去色提亮版
@@ -99,8 +101,9 @@ enum CustomTrainIcon {
         let crop = CGRect(x: (source.size.width - side) / 2, y: (source.size.height - side) / 2, width: side, height: side)
         guard let cg = source.cgImage?.cropping(to: crop) else { return }
         let square = UIImage(cgImage: cg)
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 90, height: 90))
-        let sel = renderer.image { _ in square.draw(in: CGRect(x: 0, y: 0, width: 90, height: 90)) }
+        let fmt = UIGraphicsImageRendererFormat.default(); fmt.scale = 3
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28), format: fmt)
+        let sel = renderer.image { _ in square.draw(in: CGRect(x: 0, y: 0, width: 28, height: 28)) }
         try? sel.pngData()?.write(to: selectedURL)
         if let gray = grayscale(sel) { try? gray.pngData()?.write(to: unselectedURL) }
         NotificationCenter.default.post(name: .ttCustomTrainIconChanged, object: nil)
@@ -138,7 +141,7 @@ struct RootTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             TrainQueryView()
-                .tabItem { Label { Text("车次") } icon: { Group { if let custom = CustomTrainIcon.image(selected: selectedTab == 0) { Image(uiImage: custom) } else { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite") } }.id(iconRefresh) } }
+                .tabItem { Label { Text("车次") } icon: { Group { if let custom = CustomTrainIcon.image(selected: selectedTab == 0) { Image(uiImage: custom).resizable().scaledToFit().frame(width: 28, height: 28).clipped() } else { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite").resizable().scaledToFit().frame(width: 28, height: 28) } }.id(iconRefresh) } }
                 .tag(0)
             RoutingQueryView()
                 .tabItem { Label { Text("交路") } icon: { Image(systemName: "arrow.triangle.branch").fontWeight(selectedTab == 1 ? .black : .regular) } }

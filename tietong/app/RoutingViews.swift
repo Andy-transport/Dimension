@@ -577,7 +577,7 @@ struct AboutView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("途行 RouteX") {
+                Section("途行 TrackGo") {
                     Text("离线列车时刻查询、调图对比，动车组交路与运用查询。")
                     Text("仅查询，不售票；购票请前往12306官方渠道。")
                         .foregroundColor(.secondary)

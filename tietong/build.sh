@@ -1,5 +1,5 @@
 #!/bin/bash
-# 途行 RouteX (Tietong): bare swiftc build (no Xcode project), unsigned IPA.
+# 途行 TrackGo (Tietong): bare swiftc build (no Xcode project), unsigned IPA.
 set -e
 cd "$(dirname "$0")"
 echo "Xcode:"; xcodebuild -version
@@ -20,7 +20,7 @@ cp -R app/en.lproj app/zh-Hans.lproj "$APP_DIR/"
 plutil -lint "$APP_DIR/en.lproj/InfoPlist.strings" "$APP_DIR/zh-Hans.lproj/InfoPlist.strings"
 test -f "$APP_DIR/en.lproj/InfoPlist.strings" || { echo "ERROR en.lproj missing" >&2; exit 1; }
 test -f "$APP_DIR/zh-Hans.lproj/InfoPlist.strings" || { echo "ERROR zh-Hans.lproj missing" >&2; exit 1; }
-grep -q RouteX "$APP_DIR/en.lproj/InfoPlist.strings" || { echo "ERROR RouteX name missing" >&2; exit 1; }
+grep -q TrackGo "$APP_DIR/en.lproj/InfoPlist.strings" || { echo "ERROR TrackGo name missing" >&2; exit 1; }
 grep -q "途行" "$APP_DIR/zh-Hans.lproj/InfoPlist.strings" || { echo "ERROR zh name missing" >&2; exit 1; }
 xcrun ibtool --compile "$APP_DIR/LaunchScreen.storyboardc" --sdk iphoneos app/LaunchScreen.storyboard
 python3 - << 'PY'

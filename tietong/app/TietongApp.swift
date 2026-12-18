@@ -13,39 +13,7 @@ struct TietongApp: App {
             // 底部 Tab 栏保持系统原生，iOS 26 自动为液态玻璃底栏
             // 数据就绪后才构建 TabView，且先在不透明开屏下构建完成再淡出开屏，
             // 不做双层交叉淡入，避免开屏闪/跳
-            TabView(selection: $selectedTab) {
-                TrainQueryView()
-                    .tabItem { Label { Text("车次") } icon: { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite") } }
-                    .tag(0)
-                RoutingQueryView()
-                    .tabItem { Label("交路", systemImage: selectedTab == 1 ? "arrow.triangle.branch.fill" : "arrow.triangle.branch") }
-                    .tag(1)
-                PlanMapView()
-                    .tabItem { Label("规划图", systemImage: selectedTab == 2 ? "map.fill" : "map") }
-                    .tag(2)
-                StationMapView()
-                    .tabItem { Label("地图", systemImage: selectedTab == 3 ? "mappin.circle.fill" : "mappin.and.ellipse") }
-                    .tag(3)
-                AboutView()
-                    .tabItem { Label("关于", systemImage: selectedTab == 4 ? "info.circle.fill" : "info.circle") }
-                    .tag(4)
-            }
-            // 底栏/iPad 顶栏选中实心、未选中空心：深色选中白、浅色选中黑（车次蓝车头例外，选中蓝/未选中白）
-            // 用动态 UIColor 按 trait 取色：App 层 @Environment(\.colorScheme) 不随界面深浅更新，
-            // 深色下 tint 恒为黑，选中文字/图标变黑（iPad 顶栏与 iPhone 底栏同此根因）
-            .tint(Color(UIColor { trait in
-                trait.userInterfaceStyle == .dark ? .white : .black
-            }))
-            .ttSidebarAdaptable()
-            .onReceive(NotificationCenter.default.publisher(for: .ttMapSetStation)) { _ in
-                selectedTab = 0
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .ttMapShowTrain)) { _ in
-                selectedTab = 3
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .ttOpenRouting)) { _ in
-                selectedTab = 1
-            }
+            RootTabView(selectedTab: $selectedTab)
             }
             if showSplash {
                 // 开屏：浅色白底 / 深色黑底（systemBackground），图标居中，下方英文名 TrackGo
@@ -105,6 +73,46 @@ struct TietongApp: App {
     }
 }
 
+
+// 底栏/iPad 顶栏选中实心、未选中空心：深色选中白、浅色选中黑，文字系统默认不变色
+// （车次蓝车头例外，选中蓝/未选中白）。
+// 根因：此前 tint 在 App 场景层用 @Environment(\.colorScheme) / 动态 UIColor 转 SwiftUI Color，
+// 两者都在场景层按浅色解析成黑，深色下选中图标与文字全黑融入底栏（真机截图）。
+// 改在 View 层读 colorScheme，环境随界面深浅实时更新，tint 随之重算。
+struct RootTabView: View {
+    @Binding var selectedTab: Int
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            TrainQueryView()
+                .tabItem { Label { Text("车次") } icon: { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite") } }
+                .tag(0)
+            RoutingQueryView()
+                .tabItem { Label("交路", systemImage: selectedTab == 1 ? "arrow.triangle.branch.fill" : "arrow.triangle.branch") }
+                .tag(1)
+            PlanMapView()
+                .tabItem { Label("规划图", systemImage: selectedTab == 2 ? "map.fill" : "map") }
+                .tag(2)
+            StationMapView()
+                .tabItem { Label("地图", systemImage: selectedTab == 3 ? "mappin.circle.fill" : "mappin.and.ellipse") }
+                .tag(3)
+            AboutView()
+                .tabItem { Label("关于", systemImage: selectedTab == 4 ? "info.circle.fill" : "info.circle") }
+                .tag(4)
+        }
+        .tint(colorScheme == .dark ? Color.white : Color.black)
+        .ttSidebarAdaptable()
+        .onReceive(NotificationCenter.default.publisher(for: .ttMapSetStation)) { _ in
+            selectedTab = 0
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .ttMapShowTrain)) { _ in
+            selectedTab = 3
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .ttOpenRouting)) { _ in
+            selectedTab = 1
+        }
+    }
+}
 
 extension View {
     // Duo 展开 / iPad 宽屏底栏转系统原生侧栏（iOS 18+），折叠外屏与 iPhone 保持底栏

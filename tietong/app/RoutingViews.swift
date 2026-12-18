@@ -499,16 +499,20 @@ struct TimeSpaceDiagramView: View {
                                         .rotationEffect(.degrees(seg.angle))
                                         .position(seg.mid)
                                 }
-                                // 到发时刻只标当前车次，其余车次不标（修时刻堆叠）
-                                if line.isCurrent && (searchQuery.isEmpty || isSearchMatch(line)) {
-                                    ForEach(Array(line.points.enumerated()), id: \.offset) { _, point in
-                                        Text(point.label)
+                                // 到发时刻标注加回并排版避碰：当前车次（及搜索高亮车次）
+                                // 沿线上下错开、到发分置点两侧，相邻标签相交时抽稀跳过，
+                                // 首末站时刻必标；其余车次不标，时间轴只标整点（(22) 规则）。
+                                if (line.isCurrent && (searchQuery.isEmpty || isSearchMatch(line)))
+                                    || isSearchMatch(line) {
+                                    ForEach(Array(timeLabels(line, x: x, y: y).enumerated()),
+                                            id: \.offset) { _, item in
+                                        Text(item.label)
                                             .font(.system(size: 9)).bold()
-                                            .foregroundColor(.blue)
-                                            .padding(.horizontal, 1)
-                                            .background(Color(UIColor.secondarySystemGroupedBackground).opacity(0.8))
-                                            .position(x: x(point.minutes) + (point.isDepart ? 16 : -16),
-                                                      y: y(point.station) - 8)
+                                            .foregroundColor(line.isCurrent ? .blue : labelColor(line))
+                                            .padding(.horizontal, 2).padding(.vertical, 1)
+                                            .background(Color(UIColor.secondarySystemGroupedBackground).opacity(0.85),
+                                                        in: RoundedRectangle(cornerRadius: 3))
+                                            .position(item.pos)
                                     }
                                 }
                             }
@@ -530,7 +534,7 @@ struct TimeSpaceDiagramView: View {
             }
             .frame(height: chartHeight)
             HStack(spacing: 12) {
-                Text("列车运行图：横轴时间（整点标时刻、半点小刻度），纵轴只列骨架区段站与主要中间站，间距按区间运行时分比例；到发时刻只标当前车次。双指可缩放，横向滑动看全天。")
+                Text("列车运行图：横轴时间（整点标时刻、半点小刻度），纵轴只列骨架区段站与主要中间站，间距按区间运行时分比例；当前/高亮车次到发时刻沿线错开标注并避碰抽稀。双指可缩放，横向滑动看全天。")
                     .font(.caption2).foregroundColor(.secondary)
                 Spacer()
                 Button { zoom = max(0.5, zoom / 1.4) } label: {
@@ -571,6 +575,30 @@ struct TimeSpaceDiagramView: View {
             return pre == "C" ? .gray : TrainTypeColor.color(forPrefix: pre)
         }
         return line.isCurrent ? .blue : .primary
+    }
+
+    /// 当前/高亮车次到发时刻标签排版：到点标左上、发点标右下错开两行，
+    /// 与已放标签矩形相交的抽稀跳过（首末必标），避免堆叠重叠。
+    private func timeLabels(_ line: Line,
+                            x: (Int) -> CGFloat,
+                            y: (String) -> CGFloat) -> [(label: String, pos: CGPoint)] {
+        var placed: [CGRect] = []
+        var out: [(label: String, pos: CGPoint)] = []
+        for (i, point) in line.points.enumerated() {
+            let isFirst = i == 0
+            let isLast = i == line.points.count - 1
+            // 到达标点左上方，出发标点右下方，天然错开；同站到发不再同行挤压
+            let dx: CGFloat = point.isDepart ? 20 : -20
+            let dy: CGFloat = point.isDepart ? 11 : -11
+            let pos = CGPoint(x: x(point.minutes) + dx, y: y(point.station) + dy)
+            let rect = CGRect(x: pos.x - 19, y: pos.y - 7, width: 38, height: 14)
+            if !isFirst && !isLast && placed.contains(where: { $0.intersects(rect) }) {
+                continue
+            }
+            placed.append(rect)
+            out.append((point.label, pos))
+        }
+        return out
     }
 
     private static func stationPositions(seq: [String], gaps: [CGFloat], scale: CGFloat)

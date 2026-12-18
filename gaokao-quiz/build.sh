@@ -10,7 +10,7 @@ rm -rf build artifacts
 mkdir -p "$APP_DIR" artifacts
 
 # 所有 .swift 文件必须列在这里（新增文件记得同步）
-SWIFT_FILES="app/GaokaoQuizApp.swift app/Models.swift app/Store.swift app/Formula.swift app/FormulasData.swift app/Gemini.swift app/ScratchPad.swift app/Glass.swift app/Paper.swift app/AIGrade.swift app/FormulaPractice.swift app/Knowledge.swift app/QuizView.swift app/Views.swift"
+SWIFT_FILES="app/GaokaoQuizApp.swift app/Models.swift app/Store.swift app/Formula.swift app/FormulasData.swift app/Gemini.swift app/ScratchPad.swift app/Glass.swift app/Paper.swift app/AIGrade.swift app/FormulaPractice.swift app/Knowledge.swift app/QuizView.swift app/Views.swift app/Usage.swift"
 for f in $SWIFT_FILES; do
   test -f "$f" || { echo "ERROR missing $f" >&2; exit 1; }
 done

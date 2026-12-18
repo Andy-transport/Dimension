@@ -261,7 +261,7 @@ aiLoading = true; aiError = nil
 do {
 let r = try await GeminiClient.generateResult(prompt: """
 你是高考\(subject.name)老师，讲解知识点「\(point)」：核心概念、解题方法/答题模板、易错易混点、一个小例子。用中文，公式用 $...$ 包裹，不要 Markdown 表格。结尾注明人工智能讲解仅供参考。
-""")
+""", feature: .explain)
 aiText = r.content; aiReasoning = r.reasoning
 } catch {
 aiError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

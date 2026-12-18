@@ -313,6 +313,7 @@ struct MineView: View {
                 }
             }
             Section {
+                NavigationLink { UsageView() } label: { Label("人工智能用量", systemImage: "chart.bar.xaxis") }
                 NavigationLink { SettingsView() } label: { Label("设置", systemImage: "gearshape") }
             }
         }
@@ -588,8 +589,13 @@ struct SettingsView: View {
                 Text("Key 由你自己在 \(provider.company) 平台申请并填入，只保存在本机 Keychain，不上传到任何自有服务器。无 Key 时刷题、公式手册等离线功能照常可用。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            Section("用量") {
+                NavigationLink { UsageView() } label: {
+                    Label("人工智能用量（本地统计与余额）", systemImage: "chart.bar.xaxis")
+                }
+            }
             Section("隐私说明") {
-                Text("本 App 无账号、无登录，不收集个人信息。刷题记录、错题、收藏、组卷、批改记录与人工智能生成题只保存在本机。仅当你主动点击「人工智能讲解 / 人工智能批改 / 人工智能出题 / 测试连接」时（测试连接只发送一句最小验证文本，不含题目），当前题目内容（批改时还包括你的作答、手写草稿图或你选择/拍摄的图片）才会发送给你所选服务商（Gemini / DeepSeek / Kimi / 豆包 / 元宝 / 千问 / ChatGPT / Claude 之一）的接口处理；不点就不联网。相机与相册只用于拍摄/选择手写解答图片供批改。API Key 只存本机 Keychain。")
+                Text("本 App 无账号、无登录，不收集个人信息。刷题记录、错题、收藏、组卷、批改记录、人工智能生成题与本地用量统计只保存在本机。仅当你主动点击「人工智能讲解 / 人工智能批改 / 人工智能出题 / 测试连接 / 刷新余额」时（测试连接只发送一句最小验证文本，不含题目；刷新余额只向 DeepSeek/Kimi 官方接口查询余额），当前题目内容（批改时还包括你的作答、手写草稿图或你选择/拍摄的图片）才会发送给你所选服务商（Gemini / DeepSeek / Kimi / 豆包 / 元宝 / 千问 / ChatGPT / Claude 之一）的接口处理；不点就不联网。相机与相册只用于拍摄/选择手写解答图片供批改。API Key 只存本机 Keychain。")
                     .font(.footnote)
             }
             Section("数据") {

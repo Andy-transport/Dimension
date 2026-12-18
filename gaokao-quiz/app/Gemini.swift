@@ -127,6 +127,10 @@ enum DeepSeekThinking {
 struct AIResult {
     var content: String
     var reasoning: String = ""
+    // 服务商响应 usage 的真实 token 数（没返回为 nil，用量统计只记次数）
+    var inputTokens: Int? = nil
+    var outputTokens: Int? = nil
+    var totalTokens: Int? = nil
 }
 
 /// 思维链折叠区（默认收起），无思维链时不显示。
@@ -311,27 +315,42 @@ struct GeminiClient {
     static var hasKey: Bool { KeychainStore.load() != nil }
 
     /// 只取最终答案（生成模拟题等结构化解析走这里，思维链不混入）。
-    static func generate(prompt: String, imageJPEGData: Data? = nil) async throws -> String {
-        try await generateResult(prompt: prompt, imageJPEGData: imageJPEGData).content
+    static func generate(prompt: String, imageJPEGData: Data? = nil,
+                         feature: UsageFeature = .other) async throws -> String {
+        try await generateResult(prompt: prompt, imageJPEGData: imageJPEGData, feature: feature).content
     }
 
-    static func generateResult(prompt: String, imageJPEGData: Data? = nil) async throws -> AIResult {
+    static func generateResult(prompt: String, imageJPEGData: Data? = nil,
+                               feature: UsageFeature = .other) async throws -> AIResult {
         guard let key = KeychainStore.load() else { throw GeminiError.noKey }
         return try await generateResult(prompt: prompt, imageJPEGData: imageJPEGData,
-                                        provider: provider, key: key, model: model)
+                                        provider: provider, key: key, model: model, feature: feature)
     }
 
     static func generateResult(prompt: String, imageJPEGData: Data?,
                                provider: AIProvider, key: String, model: String,
-                               maxTokens: Int? = nil) async throws -> AIResult {
+                               maxTokens: Int? = nil,
+                               feature: UsageFeature = .other) async throws -> AIResult {
         let key = KeyHygiene.clean(key)
-        switch provider {
-        case .gemini:
-            return AIResult(content: try await generateGemini(prompt: prompt, imageJPEGData: imageJPEGData, key: key, model: model, maxTokens: maxTokens))
-        case .claude:
-            return AIResult(content: try await generateClaude(prompt: prompt, imageJPEGData: imageJPEGData, key: key, model: model, maxTokens: maxTokens))
-        default:
-            return try await generateOpenAICompatible(prompt: prompt, imageJPEGData: imageJPEGData, provider: provider, key: key, model: model, maxTokens: maxTokens)
+        do {
+            let result: AIResult
+            switch provider {
+            case .gemini:
+                result = try await generateGemini(prompt: prompt, imageJPEGData: imageJPEGData, key: key, model: model, maxTokens: maxTokens)
+            case .claude:
+                result = try await generateClaude(prompt: prompt, imageJPEGData: imageJPEGData, key: key, model: model, maxTokens: maxTokens)
+            default:
+                result = try await generateOpenAICompatible(prompt: prompt, imageJPEGData: imageJPEGData, provider: provider, key: key, model: model, maxTokens: maxTokens)
+            }
+            // 本地用量统计（只记服务商/模型/功能/token，Key 不进记录）
+            UsageStore.shared.record(provider: provider, model: model, feature: feature,
+                                     input: result.inputTokens, output: result.outputTokens,
+                                     total: result.totalTokens, success: true)
+            return result
+        } catch {
+            UsageStore.shared.record(provider: provider, model: model, feature: feature,
+                                     input: nil, output: nil, total: nil, success: false)
+            throw error
         }
     }
 
@@ -342,7 +361,8 @@ struct GeminiClient {
         guard !key.isEmpty else { throw GeminiError.noKey }
         let m = KeyHygiene.clean(model).isEmpty ? provider.defaultModel : KeyHygiene.clean(model)
         _ = try await generateResult(prompt: "只回复两个字：可用", imageJPEGData: nil,
-                                     provider: provider, key: key, model: m, maxTokens: 32)
+                                     provider: provider, key: key, model: m, maxTokens: 32,
+                                     feature: .testConnection)
         return "\(provider.displayName) 连接可用：Key 与模型 \(m) 验证通过。"
     }
 
@@ -374,7 +394,7 @@ struct GeminiClient {
     }
 
     private static func generateGemini(prompt: String, imageJPEGData: Data?, key: String,
-                                       model: String, maxTokens: Int?) async throws -> String {
+                                       model: String, maxTokens: Int?) async throws -> AIResult {
         let modelName = model.hasPrefix("models/") ? String(model.dropFirst(7)) : model
         guard let encoded = modelName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encoded):generateContent")
@@ -397,13 +417,24 @@ struct GeminiClient {
                 var content: Content?
             }
             var candidates: [Candidate]?
+            struct Usage: Decodable {
+                var promptTokenCount: Int?
+                var candidatesTokenCount: Int?
+                var thoughtsTokenCount: Int?
+                var totalTokenCount: Int?
+            }
+            var usageMetadata: Usage?
         }
         guard let resp = try? JSONDecoder().decode(Resp.self, from: data),
               let text = resp.candidates?.first?.content?.parts?
                 .compactMap({ $0.text }).joined(), !text.isEmpty else {
             throw GeminiError.emptyResponse
         }
-        return text
+        let u = resp.usageMetadata
+        // 输出 token 含思考 token（计费口径）
+        let output = (u?.candidatesTokenCount).map { $0 + (u?.thoughtsTokenCount ?? 0) }
+        return AIResult(content: text, inputTokens: u?.promptTokenCount,
+                        outputTokens: output, totalTokens: u?.totalTokenCount)
     }
 
     /// DeepSeek / Kimi / 豆包 / 元宝(混元) / 千问(百炼) / ChatGPT 均为 OpenAI 兼容 Chat Completions。
@@ -455,18 +486,30 @@ struct GeminiClient {
                 var message: Message?
             }
             var choices: [Choice]?
+            struct Usage: Decodable {
+                var prompt_tokens: Int?
+                var completion_tokens: Int?
+                var input_tokens: Int?
+                var output_tokens: Int?
+                var total_tokens: Int?
+            }
+            var usage: Usage?
         }
         guard let resp = try? JSONDecoder().decode(Resp.self, from: data),
               let msg = resp.choices?.first?.message,
               let text = msg.content, !text.isEmpty else {
             throw GeminiError.emptyResponse
         }
-        return AIResult(content: text, reasoning: msg.reasoning_content ?? "")
+        let u = resp.usage
+        return AIResult(content: text, reasoning: msg.reasoning_content ?? "",
+                        inputTokens: u?.prompt_tokens ?? u?.input_tokens,
+                        outputTokens: u?.completion_tokens ?? u?.output_tokens,
+                        totalTokens: u?.total_tokens)
     }
 
     /// Claude Messages API：x-api-key + anthropic-version，图片为 base64 source 块。
     private static func generateClaude(prompt: String, imageJPEGData: Data?, key: String,
-                                       model: String, maxTokens: Int?) async throws -> String {
+                                       model: String, maxTokens: Int?) async throws -> AIResult {
         guard let url = URL(string: "https://api.anthropic.com/v1/messages") else {
             throw GeminiError.network("接口地址不合法")
         }
@@ -488,13 +531,19 @@ struct GeminiClient {
         struct Resp: Decodable {
             struct Block: Decodable { var type: String?; var text: String? }
             var content: [Block]?
+            struct Usage: Decodable {
+                var input_tokens: Int?
+                var output_tokens: Int?
+            }
+            var usage: Usage?
         }
         guard let resp = try? JSONDecoder().decode(Resp.self, from: data),
               let text = resp.content?.filter({ $0.type == "text" })
                 .compactMap({ $0.text }).joined(), !text.isEmpty else {
             throw GeminiError.emptyResponse
         }
-        return text
+        return AIResult(content: text, inputTokens: resp.usage?.input_tokens,
+                        outputTokens: resp.usage?.output_tokens, totalTokens: nil)
     }
 
     // MARK: 三个功能
@@ -506,7 +555,7 @@ struct GeminiClient {
         \(q.material.isEmpty ? "" : "材料：\(q.material)\n")题干：\(q.stem)
         \(opts.isEmpty ? "" : "选项：\n\(opts)\n")参考答案：\(q.answerText)
         """
-        return try await generateResult(prompt: prompt)
+        return try await generateResult(prompt: prompt, feature: .explain)
     }
 
     /// 逐点批改：客观题对错+错因；填空/主观按要点给得分、扣分点、订正写法、知识点。
@@ -525,7 +574,7 @@ struct GeminiClient {
         \(opts.isEmpty ? "" : "选项：\n\(opts)\n")参考答案：\(q.answerText)
         学生作答：\(studentAnswer.isEmpty ? "（未作答）" : studentAnswer)
         """
-        return try await generateResult(prompt: prompt)
+        return try await generateResult(prompt: prompt, feature: .grade)
     }
 
     /// 手写识别：图片经所选服务商多模态转写，公式转可读 TeX 文本，供用户核对修改后再批改。
@@ -538,7 +587,7 @@ struct GeminiClient {
         if let q = question {
             prompt += "\n关联题目（仅供识别时参考语境，不要抄题目）：\(q.stem)"
         }
-        return try await generate(prompt: prompt, imageJPEGData: imageJPEGData)
+        return try await generate(prompt: prompt, imageJPEGData: imageJPEGData, feature: .handwriting)
     }
 
     /// 按转写文本批改（可无关联题目）。
@@ -555,7 +604,7 @@ struct GeminiClient {
             prompt += "\n注意：没有关联原题，只能按解答本身的逻辑与计算批改，请在开头说明这一局限，不要臆测原题条件。"
         }
         prompt += "\n学生解答（手写转写）：\n\(transcription)"
-        return try await generateResult(prompt: prompt)
+        return try await generateResult(prompt: prompt, feature: .grade)
     }
 
     /// 整卷批改报告
@@ -571,7 +620,7 @@ struct GeminiClient {
         用中文，公式用 $...$ 包裹，不要 Markdown 表格。结尾注明：人工智能批改仅供参考。
         \(lines.joined(separator: "\n"))
         """
-        return try await generateResult(prompt: prompt)
+        return try await generateResult(prompt: prompt, feature: .paperReport)
     }
 
     static func generateMockQuestions(subject: Subject, knowledge: String, count: Int) async throws -> [Question] {
@@ -580,7 +629,7 @@ struct GeminiClient {
         {"id":"ai-\(subject.rawValue)-序号","subject":"\(subject.rawValue)","kind":"mock","year":null,"paper":"人工智能生成模拟题","number":"序号","type":"single 或 multiple 或 fill 或 subjective","material":"","stem":"题干，公式用 $...$ TeX","options":["选项文本",...],"answerIndex":单选为整数下标、多选为下标数组、填空主观为 null,"answerText":"选择题填字母如 B 或 AC，填空主观填答案要点","explanation":"解析","knowledge":["\(knowledge)"],"difficulty":3,"figureNote":"","source":"人工智能生成"}
         选择题 options 给 4 个且不要带 A. B. 前缀；填空/主观 options 为 []。不要出依赖图片的题。
         """
-        let text = try await generate(prompt: prompt)
+        let text = try await generate(prompt: prompt, feature: .generate)
         let json = extractJSONArray(text)
         guard let data = json.data(using: .utf8),
               let decoded = try? JSONDecoder().decode([Question].self, from: data),

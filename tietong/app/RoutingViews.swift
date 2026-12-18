@@ -111,7 +111,8 @@ struct RoutingDiagramView: View {
                                 .font(.headline)
                                 .foregroundColor(isCurrent ? .blue : .primary)
                             Chip(text: TrainType.name(for: node.code),
-                                 highlighted: isCurrent)
+                                 highlighted: true,
+                                 typePrefix: String(node.code.prefix(while: { $0.isLetter })))
                             if isCurrent {
                                 Text("当前车次").font(.caption).foregroundColor(.blue)
                             }
@@ -480,9 +481,10 @@ struct TimeSpaceDiagramView: View {
             // 斜率按参考图下限校准：太陡/太挤的轨迹降低斜率——
             // 纵向比例 2.6–3.8pt/运行时分（原 3.4–5 太陡），
             // 沉浸页纵向同样封顶不为铺满屏高而拉陡
+            let isRoutingDiagram = backboneStations == nil
             let scale = immersive && immersiveHeight > 0
-                ? min(3.8, max(0.15, (immersiveHeight - topPad - bottomPad) / rawTotal))
-                : min(3.8, max(2.6, 620 / rawTotal))
+                ? min(isRoutingDiagram ? 5.2 : 3.8, max(0.15, (immersiveHeight - topPad - bottomPad) / rawTotal))
+                : (isRoutingDiagram ? min(5.2, max(3.6, 860 / rawTotal)) : min(3.8, max(2.6, 620 / rawTotal)))
             let (stationY, cursor) = Self.stationPositions(seq: seq, gaps: gaps, scale: scale)
             let chartHeight = topPad + cursor + bottomPad
             let minMinute = max(0, ((allLines.flatMap { $0.points.map(\.minutes) }.min() ?? 0) / 60) * 60)
@@ -505,7 +507,7 @@ struct TimeSpaceDiagramView: View {
                 let available = max(0, geo.size.width - 80)
                 // 横向比例放大降斜率：约 1.6pt/分钟（一小时约 96pt，
                 // 原 1.35 太挤太陡）；双指缩放乘 zoom 可再放大
-                let base: CGFloat = min(2.1, max(1.6, available / max(span, 1)))
+                let base: CGFloat = backboneStations == nil ? min(1.7, max(1.25, available / max(span, 1))) : min(2.1, max(1.6, available / max(span, 1)))
                 let pxPerMinute = base * zoom * pinch
                 let chartWidth = max(560, span * pxPerMinute)
                 let x: (Int) -> CGFloat = { CGFloat($0 - minMinute) * pxPerMinute }
@@ -1284,7 +1286,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (39)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (40)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

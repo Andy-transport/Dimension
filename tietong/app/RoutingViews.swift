@@ -474,7 +474,7 @@ struct TimeSpaceDiagramView: View {
                 return CGFloat(runtimes[key] ?? 12)
             }
             let rawTotal = max(gaps.reduce(0, +), 1)
-            let topPad: CGFloat = immersive ? 140 : 72
+            let topPad: CGFloat = immersive ? 164 : 96
             let bottomPad: CGFloat = immersive ? 26 : 30
             // 斜率靠拢参考图：站间距拉大（纵向比例约 3.4–5pt/运行时分），
             // 轨迹陡峭近竖直；沉浸页按屏高铺满
@@ -557,7 +557,7 @@ struct TimeSpaceDiagramView: View {
                                 if isHour {
                                     Text("\((t / 60) % 24):00")
                                         .font(.caption2).bold().foregroundColor(.secondary)
-                                        .position(x: x(t), y: topPad - 56)
+                                        .position(x: x(t), y: topPad - 68)
                                     Text("\((t / 60) % 24):00")
                                         .font(.caption2).bold().foregroundColor(.secondary)
                                         .position(x: x(t), y: chartHeight - 12)
@@ -601,17 +601,18 @@ struct TimeSpaceDiagramView: View {
                                 }
                                 // 车次号：当前车次必标，其余稀疏抽样避碰（见 codeLabels）
                                 if let seg = codeLabels[line.code] {
-                                    // 车次号标到图最上面，标签（胶囊）形式顶部一列排开，
-                                    // 横坐标对齐其轨迹段中点，避碰抽稀沿用 codeLabels
+                                    // 车次号竖排斜挂顶部：沿轨迹在顶部站的斜率方向
+                                    // 向图外延伸，文字自下而上读，无胶囊底（参考图式样）
+                                    let labelLen = CGFloat(line.code.count) * 6 + 8
+                                    let rad = seg.angle * Double.pi / 180
                                     Text(line.code)
                                         .font(.system(size: 8)).bold()
                                         .foregroundColor(labelColor(line))
                                         .opacity(searchQuery.isEmpty || isSearchMatch(line) ? 1 : 0.25)
-                                        .padding(.horizontal, 5).padding(.vertical, 2)
-                                        .background(Color(UIColor.secondarySystemGroupedBackground).opacity(0.9),
-                                                    in: Capsule())
-                                        .overlay(Capsule().stroke(labelColor(line).opacity(0.5), lineWidth: 0.7))
-                                        .position(x: seg.mid.x, y: topPad - 14 - CGFloat(seg.row) * 20)
+                                        .fixedSize()
+                                        .rotationEffect(.degrees(seg.angle))
+                                        .position(x: seg.mid.x + CGFloat(cos(rad)) * (labelLen / 2 + 4),
+                                                  y: seg.mid.y + CGFloat(sin(rad)) * (labelLen / 2 + 4))
                                 }
                                 // 到发时刻标注加回并排版避碰：当前车次（及搜索高亮车次）
                                 // 沿线上下错开、到发分置点两侧，相邻标签相交时抽稀跳过，
@@ -756,7 +757,19 @@ struct TimeSpaceDiagramView: View {
         -> [String: (mid: CGPoint, angle: Double, row: Int)] {
         var candidates: [(line: Line, seg: (mid: CGPoint, angle: Double), len: CGFloat)] = []
         for line in drawLines {
-            guard let seg = longest(line) else { continue }
+            guard longest(line) != nil else { continue }
+            // 顶部锚点：轨迹最靠上一点（下行始发/上行终到），
+            // 标签沿轨迹斜率向图外斜挂，角度钳在竖排可读范围
+            let pts = line.points.map { CGPoint(x: x($0.minutes), y: y($0.station)) }
+            guard let topIdx = pts.indices.min(by: { pts[$0].y < pts[$1].y }) else { continue }
+            let anchor = pts[topIdx]
+            let neighbor = topIdx == 0 ? pts[min(1, pts.count - 1)]
+                                       : pts[max(0, topIdx - 1)]
+            var away = CGPoint(x: anchor.x - neighbor.x, y: anchor.y - neighbor.y)
+            if away.y > -1 { away = CGPoint(x: away.x, y: -abs(away.y) - 1) }
+            var angle = atan2(Double(away.y), Double(away.x)) * 180 / Double.pi
+            angle = min(-50, max(-110, angle))
+            let seg = (mid: anchor, angle: angle)
             // 区间段像素长度近似：取相邻点最大距离
             var len: CGFloat = 0
             for i in 0..<(line.points.count - 1) {
@@ -775,25 +788,15 @@ struct TimeSpaceDiagramView: View {
         var placed: [CGRect] = []
         var out: [String: (mid: CGPoint, angle: Double, row: Int)] = [:]
         for cand in candidates {
-            if out.count >= 40 && !cand.line.isCurrent && !priority.contains(cand.line.code) { break }
-            // 顶部标签两行错开排（参考图顶部车次号密集），按横坐标+行避碰
-            let w = CGFloat(cand.line.code.count) * 6 + 18
-            var chosenRow: Int? = nil
-            for row in 0...1 {
-                let rect = CGRect(x: cand.seg.mid.x - w / 2, y: CGFloat(row) * 20,
-                                  width: w, height: 18)
-                if !placed.contains(where: { $0.intersects(rect) }) {
-                    placed.append(rect)
-                    chosenRow = row
-                    break
-                }
+            if out.count >= 60 && !cand.line.isCurrent && !priority.contains(cand.line.code) { break }
+            // 竖排标签窄而高：按锚点横坐标避碰（宽 13），密集处抽稀
+            let rect = CGRect(x: cand.seg.mid.x - 6.5, y: 0, width: 13, height: 52)
+            if placed.contains(where: { $0.intersects(rect) })
+                && !cand.line.isCurrent && !priority.contains(cand.line.code) {
+                continue
             }
-            if chosenRow == nil {
-                if cand.line.isCurrent || priority.contains(cand.line.code) {
-                    chosenRow = 0
-                } else { continue }
-            }
-            out[cand.line.code] = (mid: cand.seg.mid, angle: cand.seg.angle, row: chosenRow ?? 0)
+            placed.append(rect)
+            out[cand.line.code] = (mid: cand.seg.mid, angle: cand.seg.angle, row: 0)
         }
         return out
     }
@@ -1267,7 +1270,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (34)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (35)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

@@ -297,21 +297,21 @@ font:.systemFont(ofSize: 12), spacingAfter: 14)
 var lastMaterial = ""
 var currentType = ""
 for (i, q) in questions.enumerated() {
-if q.type!= currentType {
+if q.type != currentType {
 currentType = q.type
 ensure(30)
 y += 6
 block(typeSectionTitle(q.type), font:.boldSystemFont(ofSize: 14), spacingAfter: 8)
 lastMaterial = ""
 }
-if!q.material.isEmpty && q.material!= lastMaterial {
+if !q.material.isEmpty && q.material != lastMaterial {
 block("\n" + q.material, font:.systemFont(ofSize: 11.5), spacingAfter: 8)
 lastMaterial = q.material
 }
 let score = PaperScoring.score(q)
 block("\(i + 1). （\(score)分）" + q.stem,
 font:.systemFont(ofSize: 12.5), spacingAfter: 4)
-if!q.figureNote.isEmpty {
+if !q.figureNote.isEmpty {
 block("（图示说明：\(q.figureNote)）", font:.italicSystemFont(ofSize: 10.5),
 color:.darkGray, spacingAfter: 4)
 }
@@ -338,7 +338,7 @@ y += 8
 if mode == .withAnswers {
 block("\(q.answerText)", font:.systemFont(ofSize: 11.5),
 color: UIColor(red: 0.1, green: 0.45, blue: 0.15, alpha: 1), spacingAfter: 3)
-if!q.explanation.isEmpty {
+if !q.explanation.isEmpty {
 block("\(q.explanation)", font:.systemFont(ofSize: 11.5),
 color:.darkGray, spacingAfter: 10)
 }
@@ -351,7 +351,7 @@ block(title + " · 参考答案与解析", font:.boldSystemFont(ofSize: 17),
 align:.center, spacingAfter: 14)
 for (i, q) in questions.enumerated() {
 block("\(i + 1). \(q.answerText)", font:.systemFont(ofSize: 12), spacingAfter: 3)
-if!q.explanation.isEmpty {
+if !q.explanation.isEmpty {
 block("\(q.explanation)", font:.systemFont(ofSize: 11.5),
 color:.darkGray, spacingAfter: 8)
 }

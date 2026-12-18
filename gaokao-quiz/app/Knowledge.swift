@@ -67,7 +67,7 @@ Label("手册 PDF", systemImage: "printer")
 }
 }
 }
-if!favorites.isEmpty {
+if !favorites.isEmpty {
 Section("收藏的知识点") {
 ForEach(Array(favorites).sorted(), id: \.self) { key in
 let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
@@ -81,7 +81,7 @@ KnowledgeDetailView(subject: s, point: parts[1])
 }
 ForEach(groups) { g in
 let points = g.points.filter { matches($0)}
-if!points.isEmpty {
+if !points.isEmpty {
 Section(g.category) {
 ForEach(points, id: \.self) { point in
 let m = store.mastery(point: point)
@@ -146,7 +146,7 @@ let point: String
 var detail: KnowledgeDetail? { KnowledgeDetailLoader.detail(subject: subject.rawValue, point: point)}
 var examples: [Question] {
 let qs = store.questions.filter { $0.subject == subject.rawValue && $0.knowledge.contains(point)}
-return Array(qs.filter { $0.kind == "real"}.prefix(5) + qs.filter { $0.kind!= "real"}.prefix(2))
+return Array(qs.filter { $0.kind == "real"}.prefix(5) + qs.filter { $0.kind != "real"}.prefix(2))
 }
 var relatedFormulas: [FormulaItem] {
 FormulaHandbook.items.filter { $0.subject == subject.rawValue
@@ -176,7 +176,7 @@ if let d = detail {
 sectionCard("核心概念", d.concept)
 sectionCard("解题方法 / 答题模板", d.method)
 sectionCard("易错易混点", d.pitfalls)
-if!d.formulas.isEmpty {
+if !d.formulas.isEmpty {
 VStack(alignment:.leading, spacing: 8) {
 Text("相关公式").font(.headline)
 ForEach(d.formulas, id: \.self) { f in RichText(text: f, size: 17)}
@@ -203,7 +203,7 @@ if let aiError { Text(aiError).font(.footnote).foregroundStyle(.red)}
 if let aiText {
 sectionCard("人工智能讲解（仅供参考）", aiText)
 }
-if!examples.isEmpty {
+if !examples.isEmpty {
 VStack(alignment:.leading, spacing: 10) {
 Text("典型例题（优先真题）").font(.headline)
 ForEach(examples) { q in
@@ -308,7 +308,7 @@ if let d = KnowledgeDetailLoader.detail(subject: subject.rawValue, point: point)
 lines.append("概念：\(d.concept)")
 lines.append("方法：\(d.method)")
 lines.append("易错：\(d.pitfalls)")
-if!d.formulas.isEmpty { lines.append("公式：\(d.formulas.joined(separator: "；"))")}
+if !d.formulas.isEmpty { lines.append("公式：\(d.formulas.joined(separator: "；"))")}
 } else {
 lines.append("（讲解补写中）")
 }

@@ -40,11 +40,14 @@ PY
 test -f "$APP_DIR/SplashIcon.png" || { echo "ERROR splash icon missing" >&2; exit 1; }
 # Asset catalog app icon (App Store Connect requires Assets.car + CFBundleIconName)
 rm -rf /tmp/Assets.xcassets
-mkdir -p /tmp/Assets.xcassets/AppIcon.appiconset /tmp/Assets.xcassets/TrainTabIcon.imageset
-python3 -c "import base64; open('/tmp/Assets.xcassets/TrainTabIcon.imageset/train-tab@2x.png','wb').write(base64.b64decode(open('icon/train-tab-60.png.b64').read())); open('/tmp/Assets.xcassets/TrainTabIcon.imageset/train-tab@3x.png','wb').write(base64.b64decode(open('icon/train-tab-90.png.b64').read()))"
+mkdir -p /tmp/Assets.xcassets/AppIcon.appiconset /tmp/Assets.xcassets/TrainTabIcon.imageset /tmp/Assets.xcassets/TrainTabIconGray.imageset
+python3 -c "import base64; [open(f'/tmp/Assets.xcassets/{d}.imageset/{n}@{s}x.png','wb').write(base64.b64decode(open(f'icon/{f}-{px}.png.b64').read())) for d,n,f in [('TrainTabIcon','train-tab','train-tab'),('TrainTabIconGray','train-tab-gray','train-tab-gray')] for s,px in [(2,60),(3,90)]]"
 cat > /tmp/Assets.xcassets/TrainTabIcon.imageset/Contents.json <<'JSON2'
-{"images":[{"filename":"train-tab@2x.png","idiom":"universal","scale":"2x"},{"filename":"train-tab@3x.png","idiom":"universal","scale":"3x"}],"info":{"author":"xcode","version":1},"properties":{"template-rendering-intent":"template"}}
+{"images":[{"filename":"train-tab@2x.png","idiom":"universal","scale":"2x"},{"filename":"train-tab@3x.png","idiom":"universal","scale":"3x"}],"info":{"author":"xcode","version":1},"properties":{"template-rendering-intent":"original"}}
 JSON2
+cat > /tmp/Assets.xcassets/TrainTabIconGray.imageset/Contents.json <<'JSON3'
+{"images":[{"filename":"train-tab-gray@2x.png","idiom":"universal","scale":"2x"},{"filename":"train-tab-gray@3x.png","idiom":"universal","scale":"3x"}],"info":{"author":"xcode","version":1},"properties":{"template-rendering-intent":"original"}}
+JSON3
 cp "$APP_DIR/AppIcon60x60@2x.png" "$APP_DIR/AppIcon60x60@3x.png" "$APP_DIR/AppIcon76x76@2x.png" "$APP_DIR/AppIcon83.5x83.5@2x.png" "$APP_DIR/AppIcon1024.png" /tmp/Assets.xcassets/AppIcon.appiconset/
 cat > /tmp/Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
 {"images":[
@@ -66,5 +69,5 @@ cd build
 zip -qr "../artifacts/Tuxing-1.0.0-unsigned.ipa" Payload
 cd ..
 ls -lh artifacts/Tuxing-1.0.0-unsigned.ipa
-unzip -l artifacts/Tuxing-1.0.0-unsigned.ipa
+unzip -l artifacts/Tuxing-1.0.0-unsigned.ipa | head -30 || true
 echo "OK Tietong IPA built"

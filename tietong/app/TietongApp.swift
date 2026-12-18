@@ -2,7 +2,6 @@ import SwiftUI
 
 @main
 struct TietongApp: App {
-    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab = 0
     @State private var showSplash = true
     @State private var splashOpacity = 1.0
@@ -16,7 +15,7 @@ struct TietongApp: App {
             // 不做双层交叉淡入，避免开屏闪/跳
             TabView(selection: $selectedTab) {
                 TrainQueryView()
-                    .tabItem { Label { Text("车次").foregroundStyle(selectedTab == 0 ? Color.blue : Color.white) } icon: { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite") } }
+                    .tabItem { Label { Text("车次") } icon: { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite") } }
                     .tag(0)
                 RoutingQueryView()
                     .tabItem { Label("交路", systemImage: selectedTab == 1 ? "arrow.triangle.branch.fill" : "arrow.triangle.branch") }
@@ -31,8 +30,12 @@ struct TietongApp: App {
                     .tabItem { Label("关于", systemImage: selectedTab == 4 ? "info.circle.fill" : "info.circle") }
                     .tag(4)
             }
-            // 底栏选中实心、未选中空心：深色选中白、浅色选中黑（车次蓝车头例外，选中蓝/未选中白）
-            .tint(colorScheme == .dark ? .white : .black)
+            // 底栏/iPad 顶栏选中实心、未选中空心：深色选中白、浅色选中黑（车次蓝车头例外，选中蓝/未选中白）
+            // 用动态 UIColor 按 trait 取色：App 层 @Environment(\.colorScheme) 不随界面深浅更新，
+            // 深色下 tint 恒为黑，选中文字/图标变黑（iPad 顶栏与 iPhone 底栏同此根因）
+            .tint(Color(UIColor { trait in
+                trait.userInterfaceStyle == .dark ? .white : .black
+            }))
             .ttSidebarAdaptable()
             .onReceive(NotificationCenter.default.publisher(for: .ttMapSetStation)) { _ in
                 selectedTab = 0

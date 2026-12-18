@@ -209,6 +209,13 @@ struct TimeSpaceDiagramView: View {
         }
     }
 
+    /// 骨架站（粗站名线）：线路骨架或当前/最长车次停站
+    private func backboneList(_ allLines: [Line]) -> [String] {
+        if let given = backboneStations, given.count >= 2 { return given }
+        if let current = allLines.first(where: { $0.isCurrent }) { return current.stationOrder }
+        return allLines.max(by: { $0.stationOrder.count < $1.stationOrder.count })?.stationOrder ?? []
+    }
+
     /// 站名线顺序：只保留骨架区段站；支线/中间插入站只收「夹在两个骨架站之间」
     /// 且停靠车次较多的，上限封顶，区段外站不进图（修站名线塞满支线站）。
     private func stationSequence(_ allLines: [Line]) -> [String] {
@@ -445,6 +452,7 @@ struct TimeSpaceDiagramView: View {
     private var diagramBody: some View {
         let allLines = lines
         let seq = stationSequence(allLines)
+        let backboneSet = Set(backboneList(allLines))
         if allLines.isEmpty || seq.isEmpty {
             Text("时刻数据没拿到，暂显示下方顺序链图。")
                 .font(.caption).foregroundColor(.secondary)
@@ -509,7 +517,8 @@ struct TimeSpaceDiagramView: View {
                         Color.clear.frame(width: 68, height: chartHeight)
                         ForEach(seq, id: \.self) { station in
                             Text(station)
-                                .font(.caption2).lineLimit(1)
+                                .font(backboneSet.contains(station) ? .caption2.bold() : .caption2)
+                                .lineLimit(1)
                                 .position(x: 34, y: y(station))
                         }
                     }
@@ -530,7 +539,8 @@ struct TimeSpaceDiagramView: View {
                                     path.addLine(to: CGPoint(x: x(t), y: chartHeight - bottomPad + 6))
                                 }
                                 .stroke(Color.gray.opacity(isHour ? 0.45 : (isHalf ? 0.22 : 0.10)),
-                                        lineWidth: isHour ? 1.2 : 0.6)
+                                        style: StrokeStyle(lineWidth: isHour ? 1.2 : 0.6,
+                                                           dash: isHour ? [] : [1, 4]))
                                 if isHour {
                                     Text("\((t / 60) % 24):00")
                                         .font(.caption2).bold().foregroundColor(.secondary)
@@ -540,13 +550,14 @@ struct TimeSpaceDiagramView: View {
                                         .position(x: x(t), y: chartHeight - 12)
                                 }
                             }
-                            // 站名线（水平不等分线）
+                            // 站名线（水平不等分线）：骨架站粗线、插入站细线（学用户图形状，颜色不变）
                             ForEach(seq, id: \.self) { station in
                                 Path { path in
                                     path.move(to: CGPoint(x: 0, y: y(station)))
                                     path.addLine(to: CGPoint(x: chartWidth, y: y(station)))
                                 }
-                                .stroke(Color.gray.opacity(0.30), lineWidth: 0.8)
+                                .stroke(Color.gray.opacity(0.30),
+                                        lineWidth: backboneSet.contains(station) ? 2.4 : 0.7)
                             }
                             // 列车运行线（斜线 + 停站水平段）
                             ForEach(Array(drawLines.enumerated()), id: \.offset) { _, line in
@@ -557,15 +568,30 @@ struct TimeSpaceDiagramView: View {
                                     }
                                 }
                                 .stroke(strokeColor(line),
-                                        lineWidth: (line.isCurrent || isSearchMatch(line)) ? 3.2 : 1.2)
+                                        lineWidth: (line.isCurrent || isSearchMatch(line)) ? 2.4 : 1.0)
+                                // 停站圆点：到/发点落在站名线上（学用户图形状，颜色随轨迹不变）
+                                ForEach(Array(line.points.enumerated()), id: \.offset) { _, point in
+                                    Circle()
+                                        .fill(strokeColor(line))
+                                        .frame(width: (line.isCurrent || isSearchMatch(line)) ? 5 : 3.6,
+                                               height: (line.isCurrent || isSearchMatch(line)) ? 5 : 3.6)
+                                        .position(x: x(point.minutes), y: y(point.station))
+                                }
+                                // 停站分钟小字：同站到→发水平段上方标停站分钟数
+                                ForEach(Array(dwellLabels(line, x: x, y: y).enumerated()),
+                                        id: \.offset) { _, item in
+                                    Text(item.label)
+                                        .font(.system(size: 7))
+                                        .foregroundColor(labelColor(line))
+                                        .opacity(searchQuery.isEmpty || isSearchMatch(line) ? 0.9 : 0.2)
+                                        .position(item.pos)
+                                }
                                 // 车次号：当前车次必标，其余稀疏抽样避碰（见 codeLabels）
                                 if let seg = codeLabels[line.code] {
                                     Text(line.code)
-                                        .font(.caption2).bold()
+                                        .font(.system(size: 8)).bold()
                                         .foregroundColor(labelColor(line))
                                         .opacity(searchQuery.isEmpty || isSearchMatch(line) ? 1 : 0.25)
-                                        .padding(.horizontal, 2)
-                                        .background(Color(UIColor.secondarySystemGroupedBackground).opacity(0.85))
                                         .rotationEffect(.degrees(seg.angle))
                                         .position(seg.mid)
                                 }
@@ -577,11 +603,8 @@ struct TimeSpaceDiagramView: View {
                                     ForEach(Array(timeLabels(line, x: x, y: y).enumerated()),
                                             id: \.offset) { _, item in
                                         Text(item.label)
-                                            .font(.system(size: 9)).bold()
+                                            .font(.system(size: 8))
                                             .foregroundColor(line.isCurrent ? .blue : labelColor(line))
-                                            .padding(.horizontal, 2).padding(.vertical, 1)
-                                            .background(Color(UIColor.secondarySystemGroupedBackground).opacity(0.85),
-                                                        in: RoundedRectangle(cornerRadius: 3))
                                             .position(item.pos)
                                     }
                                 }
@@ -649,6 +672,23 @@ struct TimeSpaceDiagramView: View {
             return pre == "C" ? .gray : TrainTypeColor.color(forPrefix: pre)
         }
         return line.isCurrent ? .blue : .primary
+    }
+
+    /// 停站分钟：同站到达→出发水平段，段宽够才标小字，避免挤堆
+    private func dwellLabels(_ line: Line,
+                             x: (Int) -> CGFloat,
+                             y: (String) -> CGFloat) -> [(label: String, pos: CGPoint)] {
+        var out: [(label: String, pos: CGPoint)] = []
+        for i in 0..<(line.points.count - 1) {
+            let a = line.points[i], b = line.points[i + 1]
+            guard a.station == b.station, !a.isDepart, b.isDepart else { continue }
+            let dwell = b.minutes - a.minutes
+            guard dwell > 0, dwell < 180 else { continue }
+            let x0 = x(a.minutes), x1 = x(b.minutes)
+            guard x1 - x0 >= 10 else { continue }
+            out.append(("\(dwell)", CGPoint(x: (x0 + x1) / 2, y: y(a.station) - 6)))
+        }
+        return out
     }
 
     /// 当前/高亮车次到发时刻标签排版：到点标左上、发点标右下错开两行，
@@ -1195,7 +1235,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (31)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (32)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

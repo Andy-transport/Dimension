@@ -27,7 +27,7 @@ struct TietongApp: App {
                 GeometryReader { geo in
                     ZStack {
                         Color(.systemBackground)
-                        if let icon = UIImage(named: "SplashIcon") {
+                        if let icon = UIImage(named: UIApplication.shared.alternateIconName.map { "Splash" + String($0.dropFirst(7)) } ?? "SplashIcon") ?? UIImage(named: "SplashIcon") {
                             Image(uiImage: icon)
                                 .resizable()
                                 .frame(width: 96, height: 96)

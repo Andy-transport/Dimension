@@ -1270,8 +1270,13 @@ struct AboutView: View {
                         .foregroundColor(.secondary)
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+
+                Section("App 图标") {
+                    AppIconPickerView()
+                }
+                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (36)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (37)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }
@@ -1280,5 +1285,44 @@ struct AboutView: View {
             .ttPageBackground()
             .navigationTitle("关于")
         }
+    }
+}
+
+
+struct AppIconPickerView: View {
+    @State private var current: String? = UIApplication.shared.alternateIconName
+    private let options: [(name: String?, title: String, preview: String)] = [
+        (nil, "经典深色", "SplashIcon"),
+        ("AppIconBlue", "深蓝", "SplashBlue"),
+        ("AppIconGold", "金色", "SplashGold"),
+        ("AppIconRed", "红色", "SplashRed"),
+        ("AppIconLight", "浅色", "SplashLight"),
+    ]
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 16) {
+                ForEach(options, id: \.title) { opt in
+                    Button {
+                        guard UIApplication.shared.supportsAlternateIcons else { return }
+                        UIApplication.shared.setAlternateIconName(opt.name) { _ in
+                            DispatchQueue.main.async { current = UIApplication.shared.alternateIconName }
+                        }
+                    } label: {
+                        VStack(spacing: 6) {
+                            if let img = UIImage(named: opt.preview) {
+                                Image(uiImage: img).resizable().frame(width: 60, height: 60)
+                            }
+                            Text(opt.title).font(.caption).foregroundColor(.primary)
+                            Image(systemName: current == opt.name ? "checkmark.circle.fill" : "circle")
+                                .foregroundColor(current == opt.name ? .accentColor : .secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        Text("点选即更换桌面图标，开屏图标同步更换。")
+            .font(.caption).foregroundColor(.secondary)
     }
 }

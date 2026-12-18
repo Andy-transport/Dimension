@@ -37,6 +37,16 @@ for src, dst in pairs:
     open(dst, "wb").write(base64.b64decode(open(src).read()))
 print("icons decoded")
 PY
+
+python3 - << 'PY2'
+import base64
+for name in ["Blue","Gold","Red","Light"]:
+    low=name.lower()
+    for px,suffix in [(120,"60x60@2x"),(180,"60x60@3x"),(152,"76x76@2x"),(167,"83.5x83.5@2x")]:
+        open(f"build/Payload/Tietong.app/AppIcon{name}{suffix}.png","wb").write(base64.b64decode(open(f"icon/alt/alt-{low}-{px}.png.b64").read()))
+    open(f"build/Payload/Tietong.app/Splash{name}.png","wb").write(base64.b64decode(open(f"icon/alt/splash-{low}-288.png.b64").read()))
+print("alt icons decoded")
+PY2
 test -f "$APP_DIR/SplashIcon.png" || { echo "ERROR splash icon missing" >&2; exit 1; }
 # Asset catalog app icon (App Store Connect requires Assets.car + CFBundleIconName)
 rm -rf /tmp/Assets.xcassets

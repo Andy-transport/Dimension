@@ -35,6 +35,12 @@ all.first { $0.subject == subject && $0.point == point}
 }
 }
 
+private func masteryLine(_ m: (attempts: Int, correct: Int, total: Int)) -> String {
+    let a = m.total == 0 ? "暂无题目" : "\(m.total) 题"
+    let b = m.attempts > 0 ? " · 已做 \(m.attempts) 次" : " · 未练习"
+    return a + b
+}
+
 struct KnowledgeHomeView: View {
 @EnvironmentObject var store: Store
 @State private var subject: Subject = .math
@@ -91,8 +97,7 @@ KnowledgeDetailView(subject: subject, point: point)
 HStack {
 VStack(alignment:.leading, spacing: 3) {
 Text(point)
-Text(m.total == 0 ? "暂无题目": "\(m.total) 题"
-+ (m.attempts > 0 ? " · 已做 \(m.attempts) 次": " · 未练习"))
+Text(masteryLine(m))
 .font(.caption).foregroundStyle(.secondary)
 }
 Spacer()
@@ -102,7 +107,7 @@ Image(systemName: "star.fill").foregroundStyle(.orange)
 if m.attempts > 0 {
 let pct = Int(Double(m.correct) / Double(m.attempts) * 100)
 Text("掌握度 \(pct)%").font(.caption.bold())
-.foregroundStyle(pct >= 80?.green: (pct >= 50?.orange:.red))
+.foregroundStyle(pct >= 80 ? .green : (pct >= 50 ? .orange : .red))
 }
 }
 }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# 铁通 Tietong: bare swiftc build (no Xcode project), unsigned IPA.
+# 途行 RouteX (Tietong): bare swiftc build (no Xcode project), unsigned IPA.
 set -e
 cd "$(dirname "$0")"
 echo "Xcode:"; xcodebuild -version
@@ -17,7 +17,8 @@ cp -R app/en.lproj app/zh-Hans.lproj "$APP_DIR/"
 plutil -lint "$APP_DIR/en.lproj/InfoPlist.strings" "$APP_DIR/zh-Hans.lproj/InfoPlist.strings"
 test -f "$APP_DIR/en.lproj/InfoPlist.strings" || { echo "ERROR en.lproj missing" >&2; exit 1; }
 test -f "$APP_DIR/zh-Hans.lproj/InfoPlist.strings" || { echo "ERROR zh-Hans.lproj missing" >&2; exit 1; }
-grep -q RailFlow "$APP_DIR/en.lproj/InfoPlist.strings" || { echo "ERROR RailFlow name missing" >&2; exit 1; }
+grep -q RouteX "$APP_DIR/en.lproj/InfoPlist.strings" || { echo "ERROR RouteX name missing" >&2; exit 1; }
+grep -q "途行" "$APP_DIR/zh-Hans.lproj/InfoPlist.strings" || { echo "ERROR zh name missing" >&2; exit 1; }
 xcrun ibtool --compile "$APP_DIR/LaunchScreen.storyboardc" --sdk iphoneos app/LaunchScreen.storyboard
 python3 - << 'PY'
 import base64
@@ -38,8 +39,8 @@ plutil -extract CFBundleIdentifier raw "$APP_DIR/Info.plist"
 plutil -extract CFBundleDisplayName raw "$APP_DIR/Info.plist"
 find "$APP_DIR" -type f | sort
 cd build
-zip -qr "../artifacts/Tietong-1.0.0-unsigned.ipa" Payload
+zip -qr "../artifacts/Tuxing-1.0.0-unsigned.ipa" Payload
 cd ..
-ls -lh artifacts/Tietong-1.0.0-unsigned.ipa
-unzip -l artifacts/Tietong-1.0.0-unsigned.ipa
+ls -lh artifacts/Tuxing-1.0.0-unsigned.ipa
+unzip -l artifacts/Tuxing-1.0.0-unsigned.ipa
 echo "OK Tietong IPA built"

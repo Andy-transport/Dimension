@@ -230,7 +230,7 @@ struct TrainQueryView: View {
                 }
                 .padding()
             }
-            .navigationTitle("铁通 · 车次")
+            .navigationTitle("途行 · 车次")
             .navigationDestination(for: TrainRoute.self) { route in
                 switch route {
                 case .results(let f, let t, let d, let key):
@@ -671,8 +671,7 @@ struct CompareView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("调图前").font(.caption).foregroundColor(.secondary)
                             DatePicker("调图前", selection: $dateBefore,
-                                       in: Date().addingTimeInterval(-30 * 24 * 3600)
-                                           ...Date().addingTimeInterval(30 * 24 * 3600),
+                                       in: Date().addingTimeInterval(-2592000)...Date().addingTimeInterval(2592000),
                                        displayedComponents: .date)
                                 .labelsHidden()
                         }
@@ -680,8 +679,7 @@ struct CompareView: View {
                         VStack(alignment: .trailing, spacing: 4) {
                             Text("调图后").font(.caption).foregroundColor(.secondary)
                             DatePicker("调图后", selection: $dateAfter,
-                                       in: Date().addingTimeInterval(-30 * 24 * 3600)
-                                           ...Date().addingTimeInterval(30 * 24 * 3600),
+                                       in: Date().addingTimeInterval(-2592000)...Date().addingTimeInterval(2592000),
                                        displayedComponents: .date)
                                 .labelsHidden()
                         }

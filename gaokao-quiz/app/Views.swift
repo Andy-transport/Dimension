@@ -533,6 +533,13 @@ struct SettingsView: View {
                     message = "\(provider.displayName) 模型名已保存：\(provider.model)"
                 }
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                if let url = URL(string: provider.keyURL) {
+                    Link(destination: url) {
+                        Label("获取 \(provider.displayName) Key（官方控制台）", systemImage: "arrow.up.right.square")
+                    }
+                }
+                Text(provider.keySteps)
+                    .font(.footnote).foregroundStyle(.secondary)
                 Text(provider.setupHint)
                     .font(.footnote).foregroundStyle(.secondary)
                 Text("Key 由你自己在 \(provider.company) 平台申请并填入，只保存在本机 Keychain，不上传到任何自有服务器。无 Key 时刷题、公式手册等离线功能照常可用。")

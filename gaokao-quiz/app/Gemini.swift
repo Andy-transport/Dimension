@@ -77,6 +77,32 @@ enum AIProvider: String, CaseIterable, Identifiable {
         case .claude: return "Key 在 Anthropic Console 申请。默认模型支持图片，手写识别可用；注意网络可达性。"
         }
     }
+
+    // 获取 Key 官方入口（2026-12-18 核实官方控制台地址；外链仅限这八个）
+    var keyURL: String {
+        switch self {
+        case .gemini: return "https://aistudio.google.com/apikey"
+        case .deepseek: return "https://platform.deepseek.com/api_keys"
+        case .kimi: return "https://platform.moonshot.cn/console/api-keys"
+        case .doubao: return "https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey"
+        case .yuanbao: return "https://cloud.tencent.com/product/tokenhub"
+        case .qwen: return "https://bailian.console.aliyun.com/"
+        case .chatgpt: return "https://platform.openai.com/api-keys"
+        case .claude: return "https://console.anthropic.com/settings/keys"
+        }
+    }
+    var keySteps: String {
+        switch self {
+        case .gemini: return "获取步骤：用 Google 账号登录人工智能工作室，点「创建 API Key」，复制后回来粘贴。有免费额度档；国内网络可能打不开，需自备网络条件。未成年账号可能受限，可请家长账号申请。"
+        case .deepseek: return "获取步骤：注册并实名认证后，在开放平台「API Keys」页创建，复制后回来粘贴。按量付费，需先充值小额；新用户可能有赠送额度，以平台为准。"
+        case .kimi: return "获取步骤：注册并实名认证后，在开放平台控制台「API Key 管理」创建，复制后回来粘贴。按量付费，需充值；有免费试用额度档位以平台为准。"
+        case .doubao: return "获取步骤：注册火山引擎并实名认证，开通方舟大模型服务，在「API Key 管理」创建 Key；模型可直接用默认模型 ID，也可在「在线推理」建接入点后复制 ep- 开头的接入点 ID 填到模型名栏。按量付费，开通时留意免费体验额度与计费确认。"
+        case .yuanbao: return "获取步骤：注册腾讯云并实名认证，进入 TokenHub 开通服务，在「API Key 管理」创建 sk- 开头的 Key（创建后立即复制），回来粘贴。不要填 CAM 的 SecretId/SecretKey。新用户有免费试用包可领，超额按量付费，可在创建 Key 时设额度上限。"
+        case .qwen: return "获取步骤：注册阿里云并实名认证，开通百炼（地域选华北2北京），先到「免费额度」页开启「免费额度用完即停」（批量开启所有模型），再到密钥管理创建 sk- 开头的通用 Key，复制后回来粘贴。新用户有免费额度，90天有效；不开用完即停，额度耗尽会转按量扣费。"
+        case .chatgpt: return "获取步骤：注册 OpenAI 平台账号，在 API Keys 页创建，复制后回来粘贴。需绑定付费方式并预充值；国内网络可能打不开，需自备网络条件。"
+        case .claude: return "获取步骤：注册 Anthropic Console，在 API Keys 页创建，复制后回来粘贴。需绑定付费方式并购买额度；国内网络可能打不开，需自备网络条件。"
+        }
+    }
     static var current: AIProvider {
         AIProvider(rawValue: UserDefaults.standard.string(forKey: "aiProvider") ?? "") ?? .gemini
     }

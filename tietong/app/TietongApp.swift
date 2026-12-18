@@ -76,9 +76,11 @@ struct TietongApp: App {
 
 // 底栏/iPad 顶栏选中实心、未选中空心：深色选中白、浅色选中黑，文字系统默认不变色
 // （车次蓝车头例外，选中蓝/未选中白）。
-// 根因：此前 tint 在 App 场景层用 @Environment(\.colorScheme) / 动态 UIColor 转 SwiftUI Color，
-// 两者都在场景层按浅色解析成黑，深色下选中图标与文字全黑融入底栏（真机截图）。
-// 改在 View 层读 colorScheme，环境随界面深浅实时更新，tint 随之重算。
+// (27) 在 View 层读 colorScheme 后文字已随深浅变白/变黑，但交路选中图标仍看不见：
+// 真根因是交路符号的 .fill 变体不存在（arrow.triangle.branch 无填充版），
+// Image(systemName:) 静默渲染为空，选中格只剩黑底。其余 tab 的 .fill 符号均存在。
+// 修法：交路选中/未选中都用存在的 arrow.triangle.branch，选中加粗（.black 字重）
+// 区分实心感，颜色由 tint 深白/浅黑控制，与文字一致。
 struct RootTabView: View {
     @Binding var selectedTab: Int
     @Environment(\.colorScheme) private var colorScheme
@@ -88,7 +90,7 @@ struct RootTabView: View {
                 .tabItem { Label { Text("车次") } icon: { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite") } }
                 .tag(0)
             RoutingQueryView()
-                .tabItem { Label("交路", systemImage: selectedTab == 1 ? "arrow.triangle.branch.fill" : "arrow.triangle.branch") }
+                .tabItem { Label { Text("交路") } icon: { Image(systemName: "arrow.triangle.branch").fontWeight(selectedTab == 1 ? .black : .regular) } }
                 .tag(1)
             PlanMapView()
                 .tabItem { Label("规划图", systemImage: selectedTab == 2 ? "map.fill" : "map") }

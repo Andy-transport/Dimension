@@ -22,7 +22,8 @@ enum RailNetwork {
         var set = Set<Int>()
         var out: [(Int, Int)] = []
         for train in OfflineData.shared.trains {
-            let idx = train.stops.map { $0.stationIdx }
+            // 同名站两个电报码归一到规范下标，避免同一线段画两遍
+            let idx = train.stops.map { OfflineData.shared.canonicalStationIdx($0.stationIdx) }
             for (a, b) in zip(idx, idx.dropFirst()) where a != b {
                 let lo = min(a, b), hi = max(a, b)
                 let key = lo * 100000 + hi

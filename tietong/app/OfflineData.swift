@@ -38,7 +38,9 @@ final class OfflineData {
 
     private(set) var meta: [String: Any] = [:]
     private(set) var stations: [Station] = []          // 下标即 stationIdx
-    private var stationIndexByName: [String: Int] = [:]
+    // 同名站一对多：离线包有 25 个站名各有两个电报码下标（坐标相同、同一车站），
+    // 查询须对全部同名下标取并集，只取一个会漏掉停在另一个码下的车次。
+    private var stationIndicesByName: [String: [Int]] = [:]
     private var services: [String: [Bool]] = [:]
     private(set) var trains: [OfflineTrain] = []
     private var trainByCode: [String: OfflineTrain] = [:]
@@ -79,20 +81,33 @@ final class OfflineData {
         return days[off]
     }
 
-    /// 离线查询：出发站到到达站、按开行日历过滤
+    /// 离线查询：出发站到到达站、按开行日历过滤。
+    /// 同名站（两个电报码）全部下标取并集、按车次去重，避免漏车。
     func query(from: Station, to: Station, date: Date) -> [TrainResult] {
-        guard let fi = stationIndexByName[from.name], let ti = stationIndexByName[to.name] else { return [] }
+        guard let fis = stationIndicesByName[from.name],
+              let tis = stationIndicesByName[to.name] else { return [] }
+        let fiSet = Set(fis), tiSet = Set(tis)
+        var candidateIdx = Set<Int>()
+        for fi in fis { candidateIdx.formUnion(trainsByStation[fi] ?? []) }
         var out: [TrainResult] = []
-        for idx in trainsByStation[fi] ?? [] {
+        for idx in candidateIdx {
             let t = trains[idx]
             guard runs(t, on: date) else { continue }
-            guard let fs = t.stops.first(where: { $0.stationIdx == fi }),
-                  let ts = t.stops.first(where: { $0.stationIdx == ti }),
-                  fs.departMin < ts.arriveMin || (t.stops.firstIndex(where: { $0.stationIdx == fi }) ?? 99) < (t.stops.firstIndex(where: { $0.stationIdx == ti }) ?? -1)
+            guard let fs = t.stops.first(where: { fiSet.contains($0.stationIdx) }),
+                  let ts = t.stops.first(where: { tiSet.contains($0.stationIdx) }),
+                  fs.departMin < ts.arriveMin
+                    || (t.stops.firstIndex(where: { fiSet.contains($0.stationIdx) }) ?? 99)
+                        < (t.stops.firstIndex(where: { tiSet.contains($0.stationIdx) }) ?? -1)
             else { continue }
             out.append(TrainResult(train: t, fromStop: fs, toStop: ts))
         }
         return out.sorted { $0.departMin < $1.departMin }
+    }
+
+    /// 同名站的规范下标（第一个），供地图线网去重用
+    func canonicalStationIdx(_ idx: Int) -> Int {
+        guard stations.indices.contains(idx) else { return idx }
+        return stationIndicesByName[stations[idx].name]?.first ?? idx
     }
 
     func stationName(_ idx: Int) -> String {
@@ -101,11 +116,16 @@ final class OfflineData {
 
     func searchStations(_ keyword: String) -> [Station] {
         let k = keyword.trimmingCharacters(in: .whitespaces)
-        if k.isEmpty { return Array(stations.prefix(80)) }
+        // 同名站只显示一个（两个电报码是同一车站，查询已合并）
+        func dedupByName(_ list: [Station]) -> [Station] {
+            var seen = Set<String>()
+            return list.filter { seen.insert($0.name).inserted }
+        }
+        if k.isEmpty { return Array(dedupByName(stations).prefix(80)) }
         let up = k.uppercased()
-        return stations.filter { $0.name.contains(k) || $0.code == up || $0.code.hasPrefix(up) }
+        let matched = stations.filter { $0.name.contains(k) || $0.code == up || $0.code.hasPrefix(up) }
             .sorted { ($0.name == k ? 0 : 1) < ($1.name == k ? 0 : 1) }
-            .prefix(120).map { $0 }
+        return Array(dedupByName(matched).prefix(120))
     }
 
     /// 交路时空图用：按车次号取离线停站时刻（本地，不联网）
@@ -164,7 +184,7 @@ final class OfflineData {
     }
 
     func station(named name: String) -> Station? {
-        stationIndexByName[name].map { stations[$0] }
+        stationIndicesByName[name]?.first.map { stations[$0] }
     }
 
     /// 整趟车的结果（始发站 -> 终到站），供车次号查询进详情
@@ -182,10 +202,10 @@ final class OfflineData {
 
     private static let manualCityExtras: [String: [String]] = [
         "北京": ["清河", "大兴机场", "亦庄"],
-        "武汉": ["汉口", "武昌"],
+        "武汉": ["汉口", "武昌", "天河机场"],
         "深圳": ["福田", "光明城"],
         "成都": ["天府机场", "双流机场", "犀浦"],
-        "重庆": ["沙坪坝"],
+        "重庆": ["沙坪坝", "江北机场"],
         "南京": ["仙林", "江宁"],
         "天津": ["滨海", "滨海北", "军粮城北"],
         "上海": ["南翔北", "安亭北"],
@@ -195,6 +215,13 @@ final class OfflineData {
         "福州": ["长乐东"],
         "济南": ["大明湖"],
         "石家庄": ["正定机场"],
+        // 机场站（站名不带城市名，2026-12-18 审计补入；均已逐字核对离线包站表）
+        "广州": ["白云机场北", "白云机场东"],
+        "三亚": ["凤凰机场"],
+        "徐州": ["观音机场"],
+        "银川": ["河东机场"],
+        "南宁": ["吴圩机场"],
+        "兰州": ["中川机场东"],
     ]
 
     /// 该站所属城市名（推断不到返回站名本身）
@@ -288,7 +315,8 @@ final class OfflineData {
     func renumberCandidates(for old: OfflineTrain, before: Date, after: Date,
                             limit: Int = 3) -> [RenumberCandidate] {
         guard let oldFirst = old.stops.first, let oldLast = old.stops.last else { return [] }
-        let oldStopSet = Set(old.stops.map(\.stationIdx))
+        // 共同停站按站名算：同名站两个电报码下标是同一车站
+        let oldStopSet = Set(old.stops.map { stationName($0.stationIdx) })
         var scored: [(score: Double, cand: RenumberCandidate)] = []
         for t in trains where t.code != old.code
             && t.fromName == old.fromName && t.toName == old.toName
@@ -297,7 +325,7 @@ final class OfflineData {
             let depDiff = abs(f.departMin - oldFirst.departMin)
             let arrDiff = abs(l.arriveMin - oldLast.arriveMin)
             guard depDiff <= 60, arrDiff <= 60 else { continue }
-            let common = oldStopSet.intersection(Set(t.stops.map(\.stationIdx))).count
+            let common = oldStopSet.intersection(Set(t.stops.map { stationName($0.stationIdx) })).count
             let sim = Double(common) / Double(max(old.stops.count, t.stops.count, 1))
             // 综合分越小越像：时刻差 + 停站不重合惩罚
             let score = Double(depDiff + arrDiff) + (1 - sim) * 120
@@ -322,7 +350,7 @@ final class OfflineData {
         meta = (obj["meta"] as? [String: Any]) ?? [:]
         let stArr = (obj["stations"] as? [[String]]) ?? []
         stations = stArr.map { Station(name: $0.count > 1 ? $0[1] : "", code: $0.first ?? "", pinyin: "", abbr: "") }
-        for (i, s) in stations.enumerated() { stationIndexByName[s.name] = i }
+        for (i, s) in stations.enumerated() { stationIndicesByName[s.name, default: []].append(i) }
         if let svc = obj["services"] as? [String: String] {
             services = svc.mapValues { $0.map { $0 == "1" } }
         }

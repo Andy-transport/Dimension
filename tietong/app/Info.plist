@@ -24,7 +24,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>7</string>
+	<string>8</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>从相册选择规划图，图片只存到 App 本机，不上传。</string>
 	<key>CFBundleIcons</key>

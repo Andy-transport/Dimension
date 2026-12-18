@@ -87,7 +87,7 @@ struct RoutingDiagramView: View {
                     VStack(spacing: 0) {
                         ZStack {
                             Circle()
-                                .fill(isCurrent ? Color.blue : Color(.systemBackground))
+                                .fill(isCurrent ? Color.blue : Color(UIColor.secondarySystemGroupedBackground))
                                 .frame(width: 18, height: 18)
                             Circle()
                                 .stroke(Color.blue, lineWidth: 2.5)
@@ -530,6 +530,7 @@ struct RoutingQueryView: View {
                 }
                 .padding()
             }
+            .ttPageBackground()
             .navigationTitle("交路")
         }
     }
@@ -609,11 +610,12 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (7)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (8)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }
             .scrollContentBackground(.hidden)
+            .ttPageBackground()
             .navigationTitle("关于")
         }
     }

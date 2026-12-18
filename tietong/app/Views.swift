@@ -4,17 +4,19 @@ import SwiftUI
 // 卡片实色底（浅色白 / 深色深灰）；玻璃只保留：筛选胶囊、查询主按钮、
 // 交换/收藏圆钮、重置/展开小按钮，底栏为系统原生。
 extension View {
+    // Page background like iOS Settings: systemGroupedBackground (light #F2F2F7 / dark black)
+    func ttPageBackground() -> some View {
+        self.background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
+    }
     // 实色底卡片（不用液态玻璃）：浅色白、深色深灰，带系统分隔线细边
     func ttSolidCard(cornerRadius: CGFloat = 14) -> some View {
         self.background(Color(UIColor.secondarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: cornerRadius))
-            .overlay(RoundedRectangle(cornerRadius: cornerRadius)
-                .stroke(Color(UIColor.separator).opacity(0.5), lineWidth: 0.5))
     }
 
     // 卡内控件实色底（站名钮/日期行/输入框/图容器）：浅灰 / 深灰，与外卡区分
     func ttInnerCard(cornerRadius: CGFloat = 12) -> some View {
-        self.background(Color(UIColor.systemGroupedBackground),
+        self.background(Color(UIColor.tertiarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: cornerRadius))
     }
 
@@ -165,6 +167,7 @@ struct TrainQueryView: View {
                 }
                 .padding()
             }
+            .ttPageBackground()
             .navigationTitle("车次")
             .navigationDestination(for: TrainRoute.self) { route in
                 switch route {
@@ -365,6 +368,7 @@ struct TrainResultsView: View {
             }
             .padding()
         }
+        .ttPageBackground()
         .navigationTitle("\(from.name) → \(to.name)")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -499,7 +503,9 @@ struct StationPickerView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }
+            .scrollContentBackground(.hidden)
             .searchable(text: $keyword, prompt: "站名或电报码")
+            .ttPageBackground()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -582,6 +588,7 @@ struct TrainDetailView: View {
             }
             .padding()
         }
+        .ttPageBackground()
         .navigationTitle(train.code)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -632,6 +639,7 @@ struct CompareView: View {
             }
             .padding()
         }
+        .ttPageBackground()
         .navigationTitle("调图对比")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $pickingFrom) {
@@ -852,6 +860,7 @@ struct CompareResultsView: View {
             }
             .padding()
         }
+        .ttPageBackground()
         .navigationTitle("对比结果")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -935,6 +944,7 @@ struct CompareResultsView: View {
             }
             .padding()
         }
+        .ttPageBackground()
         .navigationTitle("对比结果")
         .navigationBarTitleDisplayMode(.inline)
     }

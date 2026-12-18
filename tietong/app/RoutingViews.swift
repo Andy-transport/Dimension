@@ -137,6 +137,8 @@ struct TimeSpaceDiagramView: View {
     var nodes: [RoutingNode]
     var timetables: [String: [TrainStop]]
     var highlight: String
+    /// 骨架区段站（线路运行图传入线路骨架；交路图不传则用当前车次停站）
+    var backboneStations: [String]? = nil
     @State private var zoom: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
 
@@ -194,39 +196,53 @@ struct TimeSpaceDiagramView: View {
         }
     }
 
-    /// 站名线顺序：以停站最多的一趟为骨架，其余车次的站按相邻关系插入
+    /// 站名线顺序：只保留骨架区段站；支线/中间插入站只收「夹在两个骨架站之间」
+    /// 且停靠车次较多的，上限封顶，区段外站不进图（修站名线塞满支线站）。
     private func stationSequence(_ allLines: [Line]) -> [String] {
-        guard let backbone = allLines.max(by: { $0.stationOrder.count < $1.stationOrder.count })
-        else { return [] }
-        var seq = backbone.stationOrder
+        let backbone: [String]
+        if let given = backboneStations, given.count >= 2 {
+            backbone = given
+        } else if let current = allLines.first(where: { $0.isCurrent }) {
+            backbone = current.stationOrder
+        } else if let longest = allLines.max(by: { $0.stationOrder.count < $1.stationOrder.count }) {
+            backbone = longest.stationOrder
+        } else { return [] }
+        var seq: [String] = []
+        for st in backbone where !seq.contains(st) { seq.append(st) }
+        let backboneSet = Set(seq)
+        // 候选插入站：某趟车上位于两个骨架站之间（前后都有骨架站），按停靠趟数排序
+        var freq: [String: Int] = [:]
         for line in allLines {
-            for (i, station) in line.stationOrder.enumerated() where !seq.contains(station) {
-                // 找已在序列中的相邻站，按行进方向插入其前/后
-                var inserted = false
-                if i > 0, let idx = seq.firstIndex(of: line.stationOrder[i - 1]) {
-                    // 前一站在序列中：本站应在它之后（下行）或之前（上行骨架反向）
-                    let nextKnown = line.stationOrder.dropFirst(i + 1).first { seq.contains($0) }
-                    if let nk = nextKnown, let nIdx = seq.firstIndex(of: nk), nIdx < idx {
-                        seq.insert(station, at: idx)
-                    } else if let nk = nextKnown, let nIdx = seq.firstIndex(of: nk), nIdx > idx + 1,
-                              let t0 = line.points.first(where: { $0.station == line.stationOrder[i - 1] })?.minutes,
-                              let t1 = line.points.first(where: { $0.station == station })?.minutes,
-                              let t2 = line.points.first(where: { $0.station == nk })?.minutes,
-                              t2 > t0 {
-                        // 按运行时分比例在已知站之间找插入位（如常州北在镇江南/无锡东之间）
-                        let frac = Double(t1 - t0) / Double(t2 - t0)
-                        let pos = idx + max(1, min(nIdx - idx, Int((frac * Double(nIdx - idx)).rounded())))
-                        seq.insert(station, at: pos)
-                    } else {
-                        seq.insert(station, at: idx + 1)
-                    }
-                    inserted = true
-                } else if i + 1 < line.stationOrder.count,
-                          let idx = seq.firstIndex(of: line.stationOrder[i + 1]) {
+            let order = line.stationOrder
+            guard let firstB = order.firstIndex(where: { backboneSet.contains($0) }),
+                  let lastB = order.lastIndex(where: { backboneSet.contains($0) }),
+                  lastB > firstB else { continue }
+            for st in order[firstB...lastB] where !backboneSet.contains(st) {
+                freq[st, default: 0] += 1
+            }
+        }
+        let cap = backboneStations != nil ? 20 : 12
+        let allowed = Set(freq.sorted { $0.value > $1.value }.prefix(cap).map(\.key))
+        // 插入站必须夹在两个已入图站之间（前后都有已知站），区段外/支线尾巴站不进图
+        for line in allLines {
+            for (i, station) in line.stationOrder.enumerated()
+            where allowed.contains(station) && !seq.contains(station) && i > 0 {
+                guard let idx = seq.firstIndex(of: line.stationOrder[i - 1]),
+                      let nk = line.stationOrder.dropFirst(i + 1).first(where: { seq.contains($0) }),
+                      let nIdx = seq.firstIndex(of: nk), nIdx != idx else { continue }
+                if nIdx < idx {
                     seq.insert(station, at: idx)
-                    inserted = true
+                } else if nIdx > idx + 1,
+                          let t0 = line.points.first(where: { $0.station == line.stationOrder[i - 1] })?.minutes,
+                          let t1 = line.points.first(where: { $0.station == station })?.minutes,
+                          let t2 = line.points.first(where: { $0.station == nk })?.minutes,
+                          t2 > t0 {
+                    let frac = Double(t1 - t0) / Double(t2 - t0)
+                    let pos = idx + max(1, min(nIdx - idx, Int((frac * Double(nIdx - idx)).rounded())))
+                    seq.insert(station, at: pos)
+                } else {
+                    seq.insert(station, at: idx + 1)
                 }
-                if !inserted { seq.append(station) }
             }
         }
         return seq
@@ -292,12 +308,27 @@ struct TimeSpaceDiagramView: View {
             GeometryReader { geo in
                 let span = CGFloat(maxMinute - minMinute)
                 let available = max(0, geo.size.width - 80)
-                // Duo/iPad 宽屏按容器放大；双指缩放再乘 zoom
-                let base: CGFloat = min(4, max(1.6, available / max(span, 1)))
+                // 默认横向比例放大：至少 3.2pt/分钟（一小时约 192pt），横滚看全天；
+                // Duo/iPad 宽屏按容器再放大，双指缩放乘 zoom
+                let base: CGFloat = min(6, max(3.2, available / max(span, 1)))
                 let pxPerMinute = base * zoom * pinch
                 let chartWidth = max(560, span * pxPerMinute)
                 let x: (Int) -> CGFloat = { CGFloat($0 - minMinute) * pxPerMinute }
                 let y: (String) -> CGFloat = { topPad + (stationY[$0] ?? 0) }
+                let seqSet = Set(seq)
+                // 只画骨架/入选站名线上的点，区段外与未入选支线站的点不进图
+                let drawLines: [Line] = allLines.compactMap { line in
+                    var l = line
+                    l.points = line.points.filter { seqSet.contains($0.station) }
+                    return l.points.count >= 2 ? l : nil
+                }
+                // 车次号标注：当前车次必标，其余按最长区间段优先稀疏抽样并避碰，
+                // 放不下就不标（修车次号堆叠）
+                let codeLabels = Self.codeLabels(drawLines, x: x, y: y,
+                                                 longest: { self.longestSegment($0, x: x, y: y) })
+                // 初始定位到当前车次时段（无当前车次则定位最早一趟）
+                let focusMinute = (drawLines.first(where: { $0.isCurrent }) ?? drawLines.first)?
+                    .points.first?.minutes ?? minMinute
                 HStack(alignment: .top, spacing: 6) {
                     // 左侧站名（站名线左端标注）
                     ZStack(alignment: .topTrailing) {
@@ -309,8 +340,12 @@ struct TimeSpaceDiagramView: View {
                         }
                     }
                     .frame(width: 68, height: chartHeight)
+                    ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: true) {
                         ZStack(alignment: .topLeading) {
+                            Color.clear.frame(width: 1, height: 1)
+                                .position(x: max(0, x(focusMinute) - 30), y: 1)
+                                .id("diagramFocus")
                             // 时间等分垂直线：10 分钟细线、半点中线、整点粗线
                             ForEach(Array(stride(from: minMinute, through: maxMinute, by: 10)),
                                     id: \.self) { t in
@@ -340,7 +375,7 @@ struct TimeSpaceDiagramView: View {
                                 .stroke(Color.gray.opacity(0.30), lineWidth: 0.8)
                             }
                             // 列车运行线（斜线 + 停站水平段）
-                            ForEach(Array(allLines.enumerated()), id: \.offset) { _, line in
+                            ForEach(Array(drawLines.enumerated()), id: \.offset) { _, line in
                                 Path { path in
                                     for (i, point) in line.points.enumerated() {
                                         let p = CGPoint(x: x(point.minutes), y: y(point.station))
@@ -349,8 +384,8 @@ struct TimeSpaceDiagramView: View {
                                 }
                                 .stroke(line.isCurrent ? Color.blue : Color.primary.opacity(0.55),
                                         lineWidth: line.isCurrent ? 3 : 1.2)
-                                // 车次号标在运行线最长区间段上，沿线倾斜
-                                if let seg = longestSegment(line, x: x, y: y) {
+                                // 车次号：当前车次必标，其余稀疏抽样避碰（见 codeLabels）
+                                if let seg = codeLabels[line.code] {
                                     Text(line.code)
                                         .font(.caption2).bold()
                                         .foregroundColor(line.isCurrent ? .blue : .primary)
@@ -359,30 +394,38 @@ struct TimeSpaceDiagramView: View {
                                         .rotationEffect(.degrees(seg.angle))
                                         .position(seg.mid)
                                 }
-                                // 到发时刻：始发/终到全标，当前车次逐站标
-                                ForEach(Array(line.points.enumerated()), id: \.offset) { idx, point in
-                                    if line.isCurrent || idx == 0 || idx == line.points.count - 1 {
+                                // 到发时刻只标当前车次，其余车次不标（修时刻堆叠）
+                                if line.isCurrent {
+                                    ForEach(Array(line.points.enumerated()), id: \.offset) { _, point in
                                         Text(point.label)
-                                            .font(.system(size: 8))
-                                            .foregroundColor(line.isCurrent ? .blue : .secondary)
-                                            .position(x: x(point.minutes) + (point.isDepart ? 13 : -13),
-                                                      y: y(point.station) - 7)
+                                            .font(.system(size: 9)).bold()
+                                            .foregroundColor(.blue)
+                                            .padding(.horizontal, 1)
+                                            .background(Color(UIColor.secondarySystemGroupedBackground).opacity(0.8))
+                                            .position(x: x(point.minutes) + (point.isDepart ? 16 : -16),
+                                                      y: y(point.station) - 8)
                                     }
                                 }
                             }
                         }
                         .frame(width: chartWidth, height: chartHeight, alignment: .topLeading)
+                        .onAppear {
+                            DispatchQueue.main.async {
+                                proxy.scrollTo("diagramFocus", anchor: .leading)
+                            }
+                        }
                         .gesture(MagnificationGesture()
                             .updating($pinch) { value, state, _ in state = value }
                             .onEnded { value in
                                 zoom = min(4, max(0.5, zoom * value))
                             })
                     }
+                    }
                 }
             }
             .frame(height: chartHeight)
             HStack(spacing: 12) {
-                Text("列车运行图：横轴时间（10 分钟等分、整点粗线），纵轴站名线间距按区间运行时分比例；斜线为运行线，水平段为停站。双指可缩放，横向滑动看全图。")
+                Text("列车运行图：横轴时间（整点标时刻、半点小刻度），纵轴只列骨架区段站与主要中间站，间距按区间运行时分比例；到发时刻只标当前车次。双指可缩放，横向滑动看全天。")
                     .font(.caption2).foregroundColor(.secondary)
                 Spacer()
                 Button { zoom = max(0.5, zoom / 1.4) } label: {
@@ -412,6 +455,45 @@ struct TimeSpaceDiagramView: View {
         return (stationY, cursor)
     }
 
+    /// 车次号标注位置：当前车次优先，其余按最长区间段长度降序贪心放置，
+    /// 与已放标签矩形相交的跳过，总数封顶。
+    private static func codeLabels(_ drawLines: [Line],
+                                   x: (Int) -> CGFloat,
+                                   y: (String) -> CGFloat,
+                                   longest: (Line) -> (mid: CGPoint, angle: Double)?)
+        -> [String: (mid: CGPoint, angle: Double)] {
+        var candidates: [(line: Line, seg: (mid: CGPoint, angle: Double), len: CGFloat)] = []
+        for line in drawLines {
+            guard let seg = longest(line) else { continue }
+            // 区间段像素长度近似：取相邻点最大距离
+            var len: CGFloat = 0
+            for i in 0..<(line.points.count - 1) {
+                let a = CGPoint(x: x(line.points[i].minutes), y: y(line.points[i].station))
+                let b = CGPoint(x: x(line.points[i + 1].minutes), y: y(line.points[i + 1].station))
+                len = max(len, hypot(b.x - a.x, b.y - a.y))
+            }
+            candidates.append((line, seg, len))
+        }
+        candidates.sort {
+            if $0.line.isCurrent != $1.line.isCurrent { return $0.line.isCurrent }
+            return $0.len > $1.len
+        }
+        var placed: [CGRect] = []
+        var out: [String: (mid: CGPoint, angle: Double)] = [:]
+        for cand in candidates {
+            if out.count >= 28 && !cand.line.isCurrent { break }
+            let w = CGFloat(cand.line.code.count) * 8 + 10
+            let rect = CGRect(x: cand.seg.mid.x - w / 2, y: cand.seg.mid.y - 9,
+                              width: w, height: 18)
+            if !cand.line.isCurrent && placed.contains(where: { $0.intersects(rect) }) {
+                continue
+            }
+            placed.append(rect)
+            out[cand.line.code] = cand.seg
+        }
+        return out
+    }
+
     private func longestSegment(_ line: Line,
                                 x: (Int) -> CGFloat,
                                 y: (String) -> CGFloat) -> (mid: CGPoint, angle: Double)? {
@@ -436,26 +518,30 @@ struct TimeSpaceDiagramView: View {
 
 struct LineDiagramPage: View {
     var trainCode: String
+    /// 高速线路搜索直达：线路名 + 骨架站（trainCode 可为空，无当前车次高亮）
+    var lineTitle: String? = nil
+    var lineBackbone: [String]? = nil
     @State private var date = Date()
     @State private var fromStation: String? = nil
     @State private var toStation: String? = nil
 
     private var fullBackbone: [String] {
-        OfflineData.shared.train(code: trainCode)?.stops.map {
+        if let lineBackbone { return lineBackbone }
+        return OfflineData.shared.train(code: trainCode)?.stops.map {
             OfflineData.shared.stationName($0.stationIdx)
         } ?? []
     }
 
     var body: some View {
         let result = OfflineData.shared.corridorDiagram(
-            trainCode: trainCode, date: date,
+            backboneStations: fullBackbone, date: date,
             fromStation: fromStation, toStation: toStation)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("\(result.backbone.first ?? "") — \(result.backbone.last ?? "") 区段运行图")
+                    Text(lineTitle.map { "\($0)运行图" } ?? "\(result.backbone.first ?? "") — \(result.backbone.last ?? "") 区段运行图")
                         .font(.headline)
-                    Text("区段由 \(trainCode) 停站序列推导（非官方线路划分）；当日停靠本区段至少 2 站的全部车次同图，上下行斜线方向相反，当前车次蓝色高亮。")
+                    Text(lineTitle != nil ? "骨架站为该线路主要车站，区段由离线停站走廊推导（非官方线路划分）；当日停靠骨架站至少 2 站的全部车次同图。" : "区段由 \(trainCode) 停站序列推导（非官方线路划分）；当日停靠本区段至少 2 站的全部车次同图，上下行斜线方向相反，当前车次蓝色高亮。")
                         .font(.caption2).foregroundColor(.secondary)
                     DatePicker("日期", selection: $date, in: OfflineData.shared.packDateRange,
                                displayedComponents: .date)
@@ -495,7 +581,8 @@ struct LineDiagramPage: View {
                 } else {
                     TimeSpaceDiagramView(nodes: result.nodes,
                                          timetables: result.timetables,
-                                         highlight: trainCode)
+                                         highlight: trainCode,
+                                         backboneStations: result.backbone)
                         .padding(10)
                         .ttSolidCard()
                 }
@@ -873,7 +960,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (20)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (22)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

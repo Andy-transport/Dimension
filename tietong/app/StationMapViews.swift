@@ -10,6 +10,7 @@ import CoreLocation
 extension Notification.Name {
     static let ttMapSetStation = Notification.Name("ttMapSetStation")
     static let ttMapShowTrain = Notification.Name("ttMapShowTrain")
+    static let ttOpenRouting = Notification.Name("ttOpenRouting")
 }
 
 enum RailNetwork {

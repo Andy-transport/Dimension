@@ -89,6 +89,7 @@ enum TrainRoute: Hashable {
     case detail(result: TrainResult, from: Station, to: Station, date: Date)
     case compare(from: Station, to: Station)
     case compareResults(from: Station, to: Station, before: Date, after: Date, trainCode: String?)
+    case lineDiagram(name: String, backbone: [String])
 }
 
 struct TrainQueryView: View {
@@ -123,6 +124,7 @@ struct TrainQueryView: View {
     @State private var pickingTo = false
     @State private var trainCodeInput = ""
     @State private var trainCodeMessage: String?
+    @State private var lineKeyword = ""
 
     private var pack: OfflineData { OfflineData.shared }
     private var dateInPack: Bool { pack.dayOffset(for: date) != nil }
@@ -166,6 +168,26 @@ struct TrainQueryView: View {
                     .ttSolidCard()
 
                     trainCodeCard
+
+                    highSpeedLineCard
+
+                    Button {
+                        NotificationCenter.default.post(name: .ttOpenRouting, object: nil)
+                    } label: {
+                        HStack {
+                            Image(systemName: "arrow.triangle.branch")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("交路查询").bold().foregroundColor(.primary)
+                                Text("查车次交路与车组运用（联网）")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundColor(.secondary)
+                        }
+                        .padding()
+                        .ttSolidCard()
+                    }
+                    .buttonStyle(.plain)
 
                     Button {
                         path.append(.compare(from: from, to: to))
@@ -214,6 +236,8 @@ struct TrainQueryView: View {
                     CompareView(from: f, to: t) { before, after, code in
                         path.append(.compareResults(from: f, to: t, before: before, after: after, trainCode: code))
                     }
+                case .lineDiagram(let name, let backbone):
+                    LineDiagramPage(trainCode: "", lineTitle: name, lineBackbone: backbone)
                 case .compareResults(let f, let t, let b, let a, let code):
                     CompareResultsView(from: f, to: t, before: b, after: a, trainCode: code) { result, rf, rt, d in
                         path.append(.detail(result: result, from: rf, to: rt, date: d))
@@ -293,6 +317,60 @@ struct TrainQueryView: View {
                 Text(msg).font(.caption).foregroundColor(.orange)
             }
             trainCodeCandidates
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .ttSolidCard()
+    }
+
+    // MARK: 搜索高速线路 -> 直接进该线路运行图
+    private var highSpeedLineCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("搜索高速线路").bold()
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+                TextField("输入线路名，如 京沪、京广、沪昆", text: $lineKeyword)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .ttInnerCard(cornerRadius: 12)
+            let lines = pack.searchHighSpeedLines(lineKeyword)
+            if lines.isEmpty {
+                Text("没搜到「\(lineKeyword)」这条线路。已收录 \(OfflineData.highSpeedLines.count) 条常用高速线路，可换个关键词（如京沪、沪昆）或站名试试。")
+                    .font(.caption).foregroundColor(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(lines.prefix(8))) { line in
+                        Button {
+                            path.append(.lineDiagram(name: line.name, backbone: line.backbone))
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "chart.xyaxis.line")
+                                    .foregroundColor(.blue)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(line.name).bold().foregroundColor(.primary)
+                                    Text("\(line.routeText) · 点开看线路运行图")
+                                        .font(.caption).foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if line.id != lines.prefix(8).last?.id { Divider() }
+                    }
+                    if lines.count > 8 {
+                        Text("共 \(lines.count) 条，输入关键词可缩小范围。")
+                            .font(.caption2).foregroundColor(.secondary)
+                            .padding(.top, 4)
+                    }
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
@@ -677,6 +755,7 @@ struct CompareView: View {
     @State private var pickingTo = false
     @State private var trainCodeInput = ""
     @State private var trainCodeMessage: String?
+    @State private var lineKeyword = ""
 
     private var pack: OfflineData { OfflineData.shared }
 

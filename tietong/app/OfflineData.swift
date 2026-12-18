@@ -158,7 +158,17 @@ final class OfflineData {
                          fromStation: String? = nil, toStation: String? = nil)
         -> (backbone: [String], nodes: [RoutingNode], timetables: [String: [TrainStop]], total: Int) {
         guard let base = train(code: trainCode) else { return ([], [], [:], 0) }
-        var backbone = base.stops.map { stationName($0.stationIdx) }
+        return corridorDiagram(backboneStations: base.stops.map { stationName($0.stationIdx) },
+                               date: date, fromStation: fromStation, toStation: toStation)
+    }
+
+    /// 以给定骨架站为区段（高速线路搜索直达运行图用）：当日停靠骨架站至少 2 站的
+    /// 全部车次同图。骨架站须为离线包真实站名，查不到的站直接剔除不编造。
+    func corridorDiagram(backboneStations: [String], date: Date,
+                         fromStation: String? = nil, toStation: String? = nil)
+        -> (backbone: [String], nodes: [RoutingNode], timetables: [String: [TrainStop]], total: Int) {
+        var backbone = backboneStations.filter { stationIndicesByName[$0] != nil }
+        guard backbone.count >= 2 else { return ([], [], [:], 0) }
         // 区段裁剪：按骨架站序取起终点之间
         if let f = fromStation, let t = toStation,
            let fi = backbone.firstIndex(of: f), let ti = backbone.firstIndex(of: t), fi != ti {
@@ -342,6 +352,62 @@ final class OfflineData {
             }
         }
         return Array(out.sorted { $0.result.departMin < $1.result.departMin }.prefix(limit))
+    }
+
+    // MARK: - 高速线路搜索（常用线路名表 + 离线停站走廊推导）
+    // 骨架站为各线路主要车站（均已逐字核对离线包站表存在）；运行图车次由
+    // corridorDiagram 按停靠骨架站推导，非官方线路划分，界面注明。查不到如实提示。
+
+    struct HighSpeedLine: Identifiable, Hashable {
+        var name: String          // 如 京沪高铁
+        var keywords: [String]    // 搜索别名，如 京沪 / 京沪线
+        var backbone: [String]    // 骨架站（主要车站）
+        var id: String { name }
+        var routeText: String { "\(backbone.first ?? "") — \(backbone.last ?? "")" }
+    }
+
+    static let highSpeedLines: [HighSpeedLine] = [
+        .init(name: "京沪高铁", keywords: ["京沪", "京沪线"], backbone: ["北京南", "天津南", "济南西", "徐州东", "南京南", "上海虹桥"]),
+        .init(name: "京广高铁", keywords: ["京广", "京广线", "京港"], backbone: ["北京西", "石家庄", "郑州东", "武汉", "长沙南", "广州南"]),
+        .init(name: "沪昆高铁", keywords: ["沪昆", "沪昆线"], backbone: ["上海虹桥", "杭州东", "南昌西", "长沙南", "贵阳北", "昆明南"]),
+        .init(name: "哈大高铁", keywords: ["哈大", "哈大线"], backbone: ["哈尔滨西", "长春西", "沈阳北", "大连北"]),
+        .init(name: "京沈高铁", keywords: ["京沈", "京哈"], backbone: ["北京朝阳", "承德南", "辽宁朝阳", "沈阳北"]),
+        .init(name: "沪宁城际", keywords: ["沪宁", "沪宁线"], backbone: ["上海", "苏州", "无锡", "常州", "镇江", "南京"]),
+        .init(name: "广深港高铁", keywords: ["广深港", "广深"], backbone: ["广州南", "虎门", "深圳北", "香港西九龙"]),
+        .init(name: "杭深高铁", keywords: ["杭深", "杭福深", "东南沿海"], backbone: ["杭州东", "宁波", "温州南", "福州南", "厦门北", "深圳北"]),
+        .init(name: "徐兰高铁", keywords: ["徐兰", "郑西", "西宝", "宝兰"], backbone: ["徐州东", "郑州东", "西安北", "兰州西"]),
+        .init(name: "京津城际", keywords: ["京津", "京津线"], backbone: ["北京南", "武清", "天津"]),
+        .init(name: "西成高铁", keywords: ["西成", "西成线"], backbone: ["西安北", "汉中", "广元", "成都东"]),
+        .init(name: "成渝高铁", keywords: ["成渝", "成渝线"], backbone: ["成都东", "内江北", "重庆西"]),
+        .init(name: "贵广高铁", keywords: ["贵广", "贵广线"], backbone: ["贵阳北", "桂林北", "贺州", "广州南"]),
+        .init(name: "南广铁路", keywords: ["南广", "南广线"], backbone: ["南宁东", "梧州南", "广州南"]),
+        .init(name: "合福高铁", keywords: ["合福", "合福线"], backbone: ["合肥南", "黄山北", "武夷山北", "福州"]),
+        .init(name: "宁杭高铁", keywords: ["宁杭", "宁杭线"], backbone: ["南京南", "宜兴", "湖州", "杭州东"]),
+        .init(name: "济青高铁", keywords: ["济青", "济青线"], backbone: ["济南东", "淄博北", "潍坊北", "青岛北"]),
+        .init(name: "青盐铁路", keywords: ["青盐", "青连", "盐通"], backbone: ["青岛北", "日照西", "连云港", "盐城", "南通西", "上海虹桥"]),
+        .init(name: "京雄城际", keywords: ["京雄", "京雄线"], backbone: ["北京西", "大兴机场", "雄安"]),
+        .init(name: "津秦高铁", keywords: ["津秦", "津秦线"], backbone: ["天津西", "唐山", "秦皇岛"]),
+        .init(name: "沈丹高铁", keywords: ["沈丹", "沈丹线"], backbone: ["沈阳", "本溪", "丹东"]),
+        .init(name: "长珲城际", keywords: ["长珲", "吉珲"], backbone: ["长春", "吉林", "延吉西", "珲春"]),
+        .init(name: "沪苏通铁路", keywords: ["沪苏通"], backbone: ["上海", "太仓", "南通西", "盐城"]),
+        .init(name: "银兰高铁", keywords: ["银兰", "银中"], backbone: ["银川", "中卫南", "兰州西"]),
+        .init(name: "兰新高铁", keywords: ["兰新", "兰新线"], backbone: ["兰州西", "西宁", "张掖西", "乌鲁木齐"]),
+        .init(name: "南昆高铁", keywords: ["南昆", "云桂"], backbone: ["南宁东", "百色", "昆明南"]),
+        .init(name: "渝贵铁路", keywords: ["渝贵", "渝贵线"], backbone: ["重庆西", "遵义", "贵阳北"]),
+        .init(name: "成贵高铁", keywords: ["成贵", "成贵线"], backbone: ["成都东", "宜宾西", "毕节", "贵阳北"]),
+        .init(name: "郑渝高铁", keywords: ["郑渝", "郑万", "万州"], backbone: ["郑州东", "襄阳东", "万州北", "重庆北"]),
+        .init(name: "京张高铁", keywords: ["京张", "京张线"], backbone: ["北京北", "清河", "八达岭长城", "张家口"]),
+    ]
+
+    /// 按线路名/别名/骨架站名搜高速线路；空关键词返回全部，查不到返回空（界面如实提示）
+    func searchHighSpeedLines(_ keyword: String) -> [HighSpeedLine] {
+        let k = keyword.trimmingCharacters(in: .whitespaces)
+        if k.isEmpty { return Self.highSpeedLines }
+        return Self.highSpeedLines.filter { line in
+            line.name.contains(k)
+                || line.keywords.contains { $0.contains(k) || k.contains($0) }
+                || line.backbone.contains { $0.contains(k) }
+        }
     }
 
     // MARK: - 疑似改号候选（调图对比，离线包推测，不写死）

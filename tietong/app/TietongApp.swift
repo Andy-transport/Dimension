@@ -37,6 +37,9 @@ struct TietongApp: App {
             .onReceive(NotificationCenter.default.publisher(for: .ttMapShowTrain)) { _ in
                 selectedTab = 3
             }
+            .onReceive(NotificationCenter.default.publisher(for: .ttOpenRouting)) { _ in
+                selectedTab = 1
+            }
             }
             if showSplash {
                 // 开屏：浅色白底 / 深色黑底（systemBackground），图标居中，下方英文名 TrackGo

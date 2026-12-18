@@ -464,11 +464,13 @@ struct TimeSpaceDiagramView: View {
                 return CGFloat(runtimes[key] ?? 12)
             }
             let rawTotal = max(gaps.reduce(0, +), 1)
-            let topPad: CGFloat = immersive ? 124 : 54
+            let topPad: CGFloat = immersive ? 140 : 72
             let bottomPad: CGFloat = immersive ? 26 : 30
+            // 斜率靠拢参考图：站间距拉大（纵向比例约 3.4–5pt/运行时分），
+            // 轨迹陡峭近竖直；沉浸页按屏高铺满
             let scale = immersive && immersiveHeight > 0
                 ? max(0.15, (immersiveHeight - topPad - bottomPad) / rawTotal)
-                : min(2.2, max(0.45, 430 / rawTotal))
+                : min(5.0, max(3.4, 760 / rawTotal))
             let (stationY, cursor) = Self.stationPositions(seq: seq, gaps: gaps, scale: scale)
             let chartHeight = topPad + cursor + bottomPad
             let minMinute = max(0, ((allLines.flatMap { $0.points.map(\.minutes) }.min() ?? 0) / 60) * 60)
@@ -488,9 +490,9 @@ struct TimeSpaceDiagramView: View {
             GeometryReader { geo in
                 let span = CGFloat(maxMinute - minMinute)
                 let available = max(0, geo.size.width - 80)
-                // 默认横向比例放大：至少 3.2pt/分钟（一小时约 192pt），横滚看全天；
-                // Duo/iPad 宽屏按容器再放大，双指缩放乘 zoom
-                let base: CGFloat = min(6, max(3.2, available / max(span, 1)))
+                // 横向比例压小靠拢参考图斜率：约 1.35pt/分钟（一小时约 81pt），
+                // 与纵向大站距配合使轨迹陡峭；双指缩放乘 zoom 可再放大
+                let base: CGFloat = min(1.8, max(1.35, available / max(span, 1)))
                 let pxPerMinute = base * zoom * pinch
                 let chartWidth = max(560, span * pxPerMinute)
                 let x: (Int) -> CGFloat = { CGFloat($0 - minMinute) * pxPerMinute }
@@ -544,7 +546,7 @@ struct TimeSpaceDiagramView: View {
                                 if isHour {
                                     Text("\((t / 60) % 24):00")
                                         .font(.caption2).bold().foregroundColor(.secondary)
-                                        .position(x: x(t), y: topPad - 34)
+                                        .position(x: x(t), y: topPad - 56)
                                     Text("\((t / 60) % 24):00")
                                         .font(.caption2).bold().foregroundColor(.secondary)
                                         .position(x: x(t), y: chartHeight - 12)
@@ -598,7 +600,7 @@ struct TimeSpaceDiagramView: View {
                                         .background(Color(UIColor.secondarySystemGroupedBackground).opacity(0.9),
                                                     in: Capsule())
                                         .overlay(Capsule().stroke(labelColor(line).opacity(0.5), lineWidth: 0.7))
-                                        .position(x: seg.mid.x, y: topPad - 14)
+                                        .position(x: seg.mid.x, y: topPad - 14 - CGFloat(seg.row) * 20)
                                 }
                                 // 到发时刻标注加回并排版避碰：当前车次（及搜索高亮车次）
                                 // 沿线上下错开、到发分置点两侧，相邻标签相交时抽稀跳过，
@@ -690,7 +692,7 @@ struct TimeSpaceDiagramView: View {
             let dwell = b.minutes - a.minutes
             guard dwell > 0, dwell < 180 else { continue }
             let x0 = x(a.minutes), x1 = x(b.minutes)
-            guard x1 - x0 >= 10 else { continue }
+            guard x1 - x0 >= 3 else { continue }
             out.append(("\(dwell)", CGPoint(x: (x0 + x1) / 2, y: y(a.station) - 6)))
         }
         return out
@@ -726,7 +728,7 @@ struct TimeSpaceDiagramView: View {
         var cursor: CGFloat = 0
         for (i, station) in seq.enumerated() {
             stationY[station] = cursor
-            if i < gaps.count { cursor += max(15, gaps[i] * scale) }
+            if i < gaps.count { cursor += max(38, gaps[i] * scale) }
         }
         return (stationY, cursor)
     }
@@ -738,7 +740,7 @@ struct TimeSpaceDiagramView: View {
                                    y: (String) -> CGFloat,
                                    priority: Set<String> = [],
                                    longest: (Line) -> (mid: CGPoint, angle: Double)?)
-        -> [String: (mid: CGPoint, angle: Double)] {
+        -> [String: (mid: CGPoint, angle: Double, row: Int)] {
         var candidates: [(line: Line, seg: (mid: CGPoint, angle: Double), len: CGFloat)] = []
         for line in drawLines {
             guard let seg = longest(line) else { continue }
@@ -758,18 +760,27 @@ struct TimeSpaceDiagramView: View {
             return $0.len > $1.len
         }
         var placed: [CGRect] = []
-        var out: [String: (mid: CGPoint, angle: Double)] = [:]
+        var out: [String: (mid: CGPoint, angle: Double, row: Int)] = [:]
         for cand in candidates {
             if out.count >= 40 && !cand.line.isCurrent && !priority.contains(cand.line.code) { break }
-            // 顶部标签列：只按横坐标避碰（标签都在图最上面同一行）
+            // 顶部标签两行错开排（参考图顶部车次号密集），按横坐标+行避碰
             let w = CGFloat(cand.line.code.count) * 6 + 18
-            let rect = CGRect(x: cand.seg.mid.x - w / 2, y: 0,
-                              width: w, height: 18)
-            if !cand.line.isCurrent && !priority.contains(cand.line.code) && placed.contains(where: { $0.intersects(rect) }) {
-                continue
+            var chosenRow: Int? = nil
+            for row in 0...1 {
+                let rect = CGRect(x: cand.seg.mid.x - w / 2, y: CGFloat(row) * 20,
+                                  width: w, height: 18)
+                if !placed.contains(where: { $0.intersects(rect) }) {
+                    placed.append(rect)
+                    chosenRow = row
+                    break
+                }
             }
-            placed.append(rect)
-            out[cand.line.code] = cand.seg
+            if chosenRow == nil {
+                if cand.line.isCurrent || priority.contains(cand.line.code) {
+                    chosenRow = 0
+                } else { continue }
+            }
+            out[cand.line.code] = (mid: cand.seg.mid, angle: cand.seg.angle, row: chosenRow ?? 0)
         }
         return out
     }
@@ -1241,7 +1252,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (32)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (33)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

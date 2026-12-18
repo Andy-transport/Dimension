@@ -399,6 +399,8 @@ struct TimeSpaceDiagramView: View {
             ZStack(alignment: .topLeading) {
                 Color(UIColor.systemGroupedBackground).ignoresSafeArea()
                 diagramBody
+                // 沉浸页只留图全屏 + 返回/缩放小钮悬浮，不带筛选/搜索栏；
+                // 按钮行避开状态栏/灵动岛（安全区内缩，横屏同样避让）
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
                         Button { dismiss() } label: {
@@ -420,11 +422,9 @@ struct TimeSpaceDiagramView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    filterBar(allLines: lines)
-                        .padding(10)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
                 }
-                .padding(.horizontal, 12).padding(.top, 10)
+                .padding(.horizontal, 16)
+                .padding(.top, 54)
             }
         } else {
             diagramBody
@@ -456,7 +456,7 @@ struct TimeSpaceDiagramView: View {
                 return CGFloat(runtimes[key] ?? 12)
             }
             let rawTotal = max(gaps.reduce(0, +), 1)
-            let topPad: CGFloat = immersive ? 118 : 30
+            let topPad: CGFloat = immersive ? 100 : 30
             let bottomPad: CGFloat = immersive ? 26 : 30
             let scale = immersive && immersiveHeight > 0
                 ? max(0.15, (immersiveHeight - topPad - bottomPad) / rawTotal)
@@ -1195,7 +1195,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (30)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (31)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

@@ -95,6 +95,33 @@ for src, dst in pairs:
 print("icons ok")
 PY
 
+
+# Assets.car: actool 编译 AppIcon（TestFlight 校验要求 CFBundleIconName + 资产目录图标）
+python3 - << 'PYEOF'
+import json, os, shutil
+base = "build/Assets.xcassets/AppIcon.appiconset"
+os.makedirs(base, exist_ok=True)
+images = [
+    ("icon-120.png", "iphone", "60x60", "2x"),
+    ("icon-180.png", "iphone", "60x60", "3x"),
+    ("icon-152.png", "ipad", "76x76", "2x"),
+    ("icon-167.png", "ipad", "83.5x83.5", "2x"),
+    ("icon-1024.png", "ios-marketing", "1024x1024", "1x"),
+]
+entries = []
+for fn, idiom, size, scale in images:
+    shutil.copyfile(os.path.join("icon", fn), os.path.join(base, fn))
+    entries.append({"filename": fn, "idiom": idiom, "scale": scale, "size": size})
+json.dump({"images": entries, "info": {"author": "xcode", "version": 1}}, open(os.path.join(base, "Contents.json"), "w"))
+json.dump({"info": {"author": "xcode", "version": 1}}, open("build/Assets.xcassets/Contents.json", "w"))
+print("xcassets ok")
+PYEOF
+xcrun actool build/Assets.xcassets --compile "$APP_DIR" --platform iphoneos \
+  --minimum-deployment-target 16.0 --app-icon AppIcon \
+  --output-partial-info-plist build/assetcatalog-info.plist
+test -f "$APP_DIR/Assets.car" || { echo "ERROR Assets.car missing" >&2; exit 1; }
+echo "Assets.car ok"
+
 # 包内自检
 test -f "$APP_DIR/GaokaoQuiz" || { echo "ERROR binary missing" >&2; exit 1; }
 test -f "$APP_DIR/questions.json" || { echo "ERROR questions.json missing in bundle" >&2; exit 1; }

@@ -3,8 +3,8 @@ import PhotosUI
 import UIKit
 
 // MARK: - 人工智能批改（文字作答 / 草稿板手写 / 相册选图 / 拍照）
-// 流程：图片先经 Gemini 多模态识别转写（公式转可读文本）→ 用户核对可改 → 确认后批改。
-// 图片只在用户主动点识别/批改时发送给 Google；大图先压缩。
+// 流程：图片先经所选服务商多模态识别转写（公式转可读文本）→ 用户核对可改 → 确认后批改。
+// 图片只在用户主动点识别/批改时发送给所选服务商；大图先压缩。八家默认模型均支持图片（DeepSeek 需用 deepseek-flash）。
 
 struct AIGradeView: View {
 @EnvironmentObject var store: Store
@@ -47,7 +47,7 @@ Text("没关联原题时按图片/文字内容本身批改，会说明局限。�
 }
 if !GeminiClient.hasKey {
 Section {
-Label("还没填 Gemini API Key：到「我的 → 设置」填入你自己的 Key 后才能批改。按钮保留，离线刷题不受影响。",
+Label("还没填 \(AIProvider.current.displayName) 的 API Key：到「我的 → 设置」填入你自己的 Key 后才能批改（也可在设置里换服务商）。按钮保留，离线刷题不受影响。",
 systemImage: "key").foregroundStyle(.orange)
 }
 }
@@ -85,7 +85,7 @@ Button(role:.destructive) { self.image = nil; transcription = ""} label: {
 Label("移除图片", systemImage: "trash")
 }
 }
-Text("点「识别」后图片会压缩并发送给 Google Gemini 识别；不点不发送。")
+Text("点「识别」后图片会压缩并发送给 \(AIProvider.current.displayName) 识别；不点不发送。")
 .font(.footnote).foregroundStyle(.secondary)
 }
 }
@@ -152,7 +152,7 @@ error = "读取相册图片失败，请换一张试试。"
 }
 }
 }
-.confirmationDialog("把这张手写图片发送给 Google Gemini 识别？",
+.confirmationDialog("把这张手写图片发送给 \(AIProvider.current.displayName) 识别？",
 isPresented: $confirmSendImage, titleVisibility:.visible) {
 Button("发送识别") { Task { await recognize()}}
 Button("取消", role:.cancel) {}

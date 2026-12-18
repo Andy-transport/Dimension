@@ -9,26 +9,102 @@ import Security
 // 默认模型 gemini-3.8-flash（官方模型页列为 Stable），设置里可改。
 // Key 只存 Keychain，绝不写死在代码里。
 
+
+// 人工智能服务商（2026-12-18 官方文档核实）：
+// Gemini: generativelanguage.googleapis.com v1beta generateContent, x-goog-api-key, gemini-3.8-flash, 支持图片
+// DeepSeek: api.deepseek.com/chat/completions, Bearer, deepseek-flash(支持图片; deepseek-v4-pro不支持), OpenAI兼容
+// Kimi: api.moonshot.cn/v1/chat/completions, Bearer, kimi-k3.1-pro, 支持图片(base64 data URL)
+// 豆包: ark.cn-beijing.volces.com/api/v3/chat/completions, Bearer, doubao-seed-2-1-pro-260915或ep-接入点, 支持图片
+// 元宝(腾讯混元TokenHub): api.hunyuan.cloud.tencent.com/v1/chat/completions, Bearer TokenHub API Key(非CAM SecretId/SecretKey), hy4-flash, 支持图片
+// 千问(阿里云百炼): dashscope.aliyuncs.com/compatible-mode/v1/chat/completions, Bearer, qwen3.7-plus, 支持图片
+// ChatGPT(OpenAI): api.openai.com/v1/chat/completions, Bearer, gpt-6.3-astra, 支持图片
+// Claude(Anthropic): api.anthropic.com/v1/messages, x-api-key+anthropic-version, claude-opus-5-5, 支持图片(base64 source)
+enum AIProvider: String, CaseIterable, Identifiable {
+    case gemini, deepseek, kimi, doubao, yuanbao, qwen, chatgpt, claude
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .gemini: return "Gemini"
+        case .deepseek: return "DeepSeek"
+        case .kimi: return "Kimi"
+        case .doubao: return "豆包"
+        case .yuanbao: return "元宝"
+        case .qwen: return "千问"
+        case .chatgpt: return "ChatGPT"
+        case .claude: return "Claude"
+        }
+    }
+    var company: String {
+        switch self {
+        case .gemini: return "Google"
+        case .deepseek: return "DeepSeek"
+        case .kimi: return "Moonshot（月之暗面）"
+        case .doubao: return "字节跳动火山方舟"
+        case .yuanbao: return "腾讯混元"
+        case .qwen: return "阿里云百炼"
+        case .chatgpt: return "OpenAI"
+        case .claude: return "Anthropic"
+        }
+    }
+    var defaultModel: String {
+        switch self {
+        case .gemini: return "gemini-3.8-flash"
+        case .deepseek: return "deepseek-flash"
+        case .kimi: return "kimi-k3.1-pro"
+        case .doubao: return "doubao-seed-2-1-pro-260915"
+        case .yuanbao: return "hy4-flash"
+        case .qwen: return "qwen3.7-plus"
+        case .chatgpt: return "gpt-6.3-astra"
+        case .claude: return "claude-opus-5-5"
+        }
+    }
+    var modelDefaultsKey: String { rawValue + "Model" }
+    var model: String {
+        // Gemini 旧版键名 geminiModel 与此一致，老用户模型设置不丢
+        let m = (UserDefaults.standard.string(forKey: modelDefaultsKey) ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        return m.isEmpty ? defaultModel : m
+    }
+    var setupHint: String {
+        switch self {
+        case .gemini: return "Key 在 Google 人工智能工作室申请后填入。默认模型支持图片，手写识别可用。"
+        case .deepseek: return "Key 在 DeepSeek 开放平台申请。默认模型 deepseek-flash 支持图片；若改成 deepseek-v4-pro，该模型不支持图片，手写识别将不可用。"
+        case .kimi: return "Key 在 Kimi 开放平台（Moonshot）申请。默认模型支持图片，手写识别可用。"
+        case .doubao: return "Key 在火山方舟控制台的 API Key 管理里创建。模型名可填模型 ID，也可填你在方舟「在线推理」里创建的推理接入点 ID（ep- 开头，在接入点详情页复制）。默认模型支持图片。"
+        case .yuanbao: return "元宝对应腾讯混元：Key 要在腾讯云 TokenHub 控制台开通后创建 API Key（sk- 开头），不要填腾讯云 CAM 的 SecretId/SecretKey，那套鉴权不通用。默认模型支持图片。"
+        case .qwen: return "Key 在阿里云百炼控制台的密钥管理里创建（需先开通百炼）。默认模型支持图片，手写识别可用。"
+        case .chatgpt: return "Key 在 OpenAI 平台申请。默认模型支持图片，手写识别可用；注意网络可达性。"
+        case .claude: return "Key 在 Anthropic Console 申请。默认模型支持图片，手写识别可用；注意网络可达性。"
+        }
+    }
+    static var current: AIProvider {
+        AIProvider(rawValue: UserDefaults.standard.string(forKey: "aiProvider") ?? "") ?? .gemini
+    }
+}
+
 enum KeychainStore {
-    private static let service = "com.andytransport.gaokaoquiz.gemini"
+    // Gemini 沿用旧 service，老用户已存 Key 不丢；其余服务商各自独立，切换不丢
+    private static func service(for provider: AIProvider) -> String {
+        "com.andytransport.gaokaoquiz." + provider.rawValue
+    }
     private static let account = "api-key"
 
-    static func save(_ value: String) -> Bool {
-        delete()
+    static func save(_ value: String, provider: AIProvider = .current) -> Bool {
+        delete(provider: provider)
         guard !value.isEmpty, let data = value.data(using: .utf8) else { return false }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: service(for: provider),
             kSecAttrAccount as String: account,
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ]
         return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
     }
-    static func load() -> String? {
+    static func load(provider: AIProvider = .current) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: service(for: provider),
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
@@ -39,10 +115,10 @@ enum KeychainStore {
               let s = String(data: data, encoding: .utf8), !s.isEmpty else { return nil }
         return s
     }
-    static func delete() {
+    static func delete(provider: AIProvider = .current) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: service(for: provider),
             kSecAttrAccount as String: account,
         ]
         SecItemDelete(query as CFDictionary)
@@ -56,12 +132,13 @@ enum GeminiError: LocalizedError {
     case emptyResponse
     var errorDescription: String? {
         switch self {
-        case .noKey: return "还没填 Gemini API Key。请到「我的 → 设置」里填入你自己的 Key 后再用人工智能功能；刷题等离线功能不受影响。"
+        case .noKey: return "还没填 \(AIProvider.current.displayName) 的 API Key。请到「我的 → 设置」里填入你自己的 Key 后再用人工智能功能；刷题等离线功能不受影响。"
         case .http(let code, let msg):
             if code == 400 { return "请求被拒绝（400）：\(msg)。可能是模型名不对，请在设置里检查模型名。" }
             if code == 401 || code == 403 { return "API Key 无效或无权限（\(code)），请在设置里检查 Key。" }
+            if code == 402 { return "账户余额不足（402），请到 \(AIProvider.current.displayName) 平台充值后再试。" }
             if code == 429 { return "请求太频繁或额度用尽（429），请稍后再试。" }
-            return "Google 服务返回错误（\(code)）：\(msg)"
+            return "\(AIProvider.current.displayName) 服务返回错误（\(code)）：\(msg)"
         case .network(let m): return "网络请求失败：\(m)。请检查网络后重试，离线刷题不受影响。"
         case .emptyResponse: return "人工智能没有返回内容，请重试。"
         }
@@ -69,30 +146,29 @@ enum GeminiError: LocalizedError {
 }
 
 struct GeminiClient {
-    static let defaultModel = "gemini-3.8-flash"
-    static var model: String {
-        let m = UserDefaults.standard.string(forKey: "geminiModel") ?? ""
-        return m.trimmingCharacters(in: .whitespaces).isEmpty ? defaultModel : m.trimmingCharacters(in: .whitespaces)
-    }
+    static var provider: AIProvider { .current }
+    static var defaultModel: String { provider.defaultModel }
+    static var model: String { provider.model }
     static var hasKey: Bool { KeychainStore.load() != nil }
 
     static func generate(prompt: String, imageJPEGData: Data? = nil) async throws -> String {
         guard let key = KeychainStore.load() else { throw GeminiError.noKey }
-        let modelName = model.hasPrefix("models/") ? String(model.dropFirst(7)) : model
-        guard let encoded = modelName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-              let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encoded):generateContent")
-        else { throw GeminiError.network("模型名不合法") }
+        switch provider {
+        case .gemini:
+            return try await generateGemini(prompt: prompt, imageJPEGData: imageJPEGData, key: key)
+        case .claude:
+            return try await generateClaude(prompt: prompt, imageJPEGData: imageJPEGData, key: key)
+        default:
+            return try await generateOpenAICompatible(prompt: prompt, imageJPEGData: imageJPEGData, key: key)
+        }
+    }
+
+    private static func postJSON(url: URL, headers: [String: String], body: [String: Any]) async throws -> Data {
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
-        req.timeoutInterval = 60
-        var parts: [[String: Any]] = [["text": prompt]]
-        if let imageJPEGData {
-            parts.append(["inline_data": ["mime_type": "image/jpeg",
-                                           "data": imageJPEGData.base64EncodedString()]])
-        }
-        let body: [String: Any] = ["contents": [["parts": parts]]]
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        req.timeoutInterval = 90
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         let data: Data
         let response: URLResponse
@@ -103,11 +179,28 @@ struct GeminiClient {
         }
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             var msg = ""
-            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let err = obj["error"] as? [String: Any],
-               let m = err["message"] as? String { msg = m }
+            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if let err = obj["error"] as? [String: Any] {
+                    msg = (err["message"] as? String) ?? (err["code"] as? String) ?? ""
+                } else if let m = obj["message"] as? String { msg = m }
+            }
             throw GeminiError.http(http.statusCode, msg.isEmpty ? "无详细信息" : msg)
         }
+        return data
+    }
+
+    private static func generateGemini(prompt: String, imageJPEGData: Data?, key: String) async throws -> String {
+        let modelName = model.hasPrefix("models/") ? String(model.dropFirst(7)) : model
+        guard let encoded = modelName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encoded):generateContent")
+        else { throw GeminiError.network("模型名不合法") }
+        var parts: [[String: Any]] = [["text": prompt]]
+        if let imageJPEGData {
+            parts.append(["inline_data": ["mime_type": "image/jpeg",
+                                           "data": imageJPEGData.base64EncodedString()]])
+        }
+        let data = try await postJSON(url: url, headers: ["x-goog-api-key": key],
+                                      body: ["contents": [["parts": parts]]])
         struct Resp: Decodable {
             struct Candidate: Decodable {
                 struct Content: Decodable {
@@ -120,6 +213,76 @@ struct GeminiClient {
         }
         guard let resp = try? JSONDecoder().decode(Resp.self, from: data),
               let text = resp.candidates?.first?.content?.parts?
+                .compactMap({ $0.text }).joined(), !text.isEmpty else {
+            throw GeminiError.emptyResponse
+        }
+        return text
+    }
+
+    /// DeepSeek / Kimi / 豆包 / 元宝(混元) / 千问(百炼) / ChatGPT 均为 OpenAI 兼容 Chat Completions。
+    private static func generateOpenAICompatible(prompt: String, imageJPEGData: Data?, key: String) async throws -> String {
+        let endpoint: String
+        switch provider {
+        case .deepseek: endpoint = "https://api.deepseek.com/chat/completions"
+        case .kimi: endpoint = "https://api.moonshot.cn/v1/chat/completions"
+        case .doubao: endpoint = "https://ark.cn-beijing.volces.com/api/v3/chat/completions"
+        case .yuanbao: endpoint = "https://api.hunyuan.cloud.tencent.com/v1/chat/completions"
+        case .qwen: endpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+        case .chatgpt: endpoint = "https://api.openai.com/v1/chat/completions"
+        default: endpoint = ""
+        }
+        guard let url = URL(string: endpoint) else { throw GeminiError.network("接口地址不合法") }
+        var content: [[String: Any]] = [["type": "text", "text": prompt]]
+        if let imageJPEGData {
+            content.append(["type": "image_url",
+                            "image_url": ["url": "data:image/jpeg;base64," + imageJPEGData.base64EncodedString()]])
+        }
+        let body: [String: Any] = [
+            "model": model,
+            "messages": [["role": "user", "content": content]],
+            "stream": false,
+        ]
+        let data = try await postJSON(url: url, headers: ["Authorization": "Bearer \(key)"], body: body)
+        struct Resp: Decodable {
+            struct Choice: Decodable {
+                struct Message: Decodable { var content: String? }
+                var message: Message?
+            }
+            var choices: [Choice]?
+        }
+        guard let resp = try? JSONDecoder().decode(Resp.self, from: data),
+              let text = resp.choices?.first?.message?.content, !text.isEmpty else {
+            throw GeminiError.emptyResponse
+        }
+        return text
+    }
+
+    /// Claude Messages API：x-api-key + anthropic-version，图片为 base64 source 块。
+    private static func generateClaude(prompt: String, imageJPEGData: Data?, key: String) async throws -> String {
+        guard let url = URL(string: "https://api.anthropic.com/v1/messages") else {
+            throw GeminiError.network("接口地址不合法")
+        }
+        var content: [[String: Any]] = []
+        if let imageJPEGData {
+            content.append(["type": "image",
+                            "source": ["type": "base64", "media_type": "image/jpeg",
+                                       "data": imageJPEGData.base64EncodedString()]])
+        }
+        content.append(["type": "text", "text": prompt])
+        let body: [String: Any] = [
+            "model": model,
+            "max_tokens": 8192,
+            "messages": [["role": "user", "content": content]],
+        ]
+        let data = try await postJSON(url: url,
+                                      headers: ["x-api-key": key, "anthropic-version": "2023-06-01"],
+                                      body: body)
+        struct Resp: Decodable {
+            struct Block: Decodable { var type: String?; var text: String? }
+            var content: [Block]?
+        }
+        guard let resp = try? JSONDecoder().decode(Resp.self, from: data),
+              let text = resp.content?.filter({ $0.type == "text" })
                 .compactMap({ $0.text }).joined(), !text.isEmpty else {
             throw GeminiError.emptyResponse
         }
@@ -157,7 +320,7 @@ struct GeminiClient {
         return try await generate(prompt: prompt)
     }
 
-    /// 手写识别：图片经 Gemini 多模态转写，公式转可读 TeX 文本，供用户核对修改后再批改。
+    /// 手写识别：图片经所选服务商多模态转写，公式转可读 TeX 文本，供用户核对修改后再批改。
     static func recognizeHandwriting(imageJPEGData: Data, subjectName: String,
                                      question: Question?) async throws -> String {
         var prompt = """

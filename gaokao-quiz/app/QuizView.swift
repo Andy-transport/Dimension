@@ -117,7 +117,7 @@ struct PracticeView: View {
                 }
             }
             Section("人工智能生成模拟题") {
-                Text("按科目与知识点用 Gemini 生成模拟题，预览确认后加入题库（标注为人工智能生成模拟题）。")
+                Text("按科目与知识点用所选服务商生成模拟题，预览确认后加入题库（标注为人工智能生成模拟题）。")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button { showAI = true } label: { Label("人工智能出题", systemImage: "sparkles") }
             }
@@ -164,7 +164,7 @@ struct AIGenerateView: View {
                 }
                 if !GeminiClient.hasKey {
                     Section {
-                        Label("还没填 Gemini API Key，请先到「我的 → 设置」填入你自己的 Key。", systemImage: "key")
+                        Label("还没填 \(AIProvider.current.displayName) 的 API Key，请先到「我的 → 设置」填入你自己的 Key。", systemImage: "key")
                             .foregroundStyle(.orange)
                     }
                 }

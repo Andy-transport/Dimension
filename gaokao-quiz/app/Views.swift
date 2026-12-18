@@ -476,27 +476,38 @@ struct FormulaHandbookView: View {
 // MARK: 设置
 struct SettingsView: View {
     @EnvironmentObject var store: Store
+    @State private var provider: AIProvider = .current
     @State private var keyInput = ""
-    @State private var hasKey = GeminiClient.hasKey
-    @State private var modelInput = GeminiClient.model
+    @State private var hasKey = KeychainStore.load() != nil
+    @State private var modelInput = AIProvider.current.model
     @State private var message: String? = nil
     @State private var confirmClear = false
 
     var body: some View {
         Form {
-            Section("Gemini 人工智能（可选）") {
+            Section("人工智能服务商（可选，八选一）") {
+                Picker("服务商", selection: $provider) {
+                    ForEach(AIProvider.allCases) { p in Text(p.displayName).tag(p) }
+                }
+                .onChange(of: provider) { p in
+                    UserDefaults.standard.set(p.rawValue, forKey: "aiProvider")
+                    keyInput = ""
+                    hasKey = KeychainStore.load(provider: p) != nil
+                    modelInput = p.model
+                    message = "已切换到 \(p.displayName)，各家 Key 分开保存，切换不丢。"
+                }
                 if hasKey {
-                    Label("已保存 API Key（存于本机 Keychain）", systemImage: "checkmark.shield")
+                    Label("已保存 \(provider.displayName) 的 API Key（存于本机 Keychain）", systemImage: "checkmark.shield")
                         .foregroundStyle(.green)
                 }
-                SecureField(hasKey ? "输入新 Key 可替换" : "粘贴你的 Gemini API Key", text: $keyInput)
+                SecureField(hasKey ? "输入新 Key 可替换" : "粘贴你的 \(provider.displayName) API Key", text: $keyInput)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 HStack {
                     Button("保存 Key") {
                         let k = keyInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if KeychainStore.save(k) {
-                            hasKey = true; keyInput = ""; message = "Key 已保存到 Keychain。"
+                        if KeychainStore.save(k, provider: provider) {
+                            hasKey = true; keyInput = ""; message = "\(provider.displayName) 的 Key 已保存到 Keychain。"
                         } else {
                             message = "保存失败：Key 为空或 Keychain 不可用。"
                         }
@@ -504,27 +515,31 @@ struct SettingsView: View {
                     .disabled(keyInput.trimmingCharacters(in: .whitespaces).isEmpty)
                     if hasKey {
                         Button("删除 Key", role: .destructive) {
-                            KeychainStore.delete(); hasKey = false; message = "Key 已删除，人工智能功能关闭，离线刷题不受影响。"
+                            KeychainStore.delete(provider: provider); hasKey = false
+                            message = "\(provider.displayName) 的 Key 已删除，其余服务商的 Key 不受影响，离线刷题不受影响。"
                         }
                     }
                 }
                 HStack {
-                    Text("模型名")
-                    TextField(GeminiClient.defaultModel, text: $modelInput)
+                    Text(provider == .doubao ? "模型名/接入点" : "模型名")
+                    TextField(provider.defaultModel, text: $modelInput)
                         .multilineTextAlignment(.trailing)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
                 Button("保存模型名") {
-                    UserDefaults.standard.set(modelInput.trimmingCharacters(in: .whitespaces), forKey: "geminiModel")
-                    message = "模型名已保存：\(GeminiClient.model)"
+                    UserDefaults.standard.set(modelInput.trimmingCharacters(in: .whitespaces),
+                                              forKey: provider.modelDefaultsKey)
+                    message = "\(provider.displayName) 模型名已保存：\(provider.model)"
                 }
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-                Text("Key 由你自己在 Google 人工智能工作室 申请并填入，只保存在本机 Keychain，不上传到任何自有服务器。无 Key 时刷题、公式手册等离线功能照常可用。")
+                Text(provider.setupHint)
+                    .font(.footnote).foregroundStyle(.secondary)
+                Text("Key 由你自己在 \(provider.company) 平台申请并填入，只保存在本机 Keychain，不上传到任何自有服务器。无 Key 时刷题、公式手册等离线功能照常可用。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("隐私说明") {
-                Text("本 App 无账号、无登录，不收集个人信息。刷题记录、错题、收藏、组卷、批改记录与人工智能生成题只保存在本机。仅当你主动点击「人工智能讲解 / 人工智能批改 / 人工智能出题」时，当前题目内容（批改时还包括你的作答、手写草稿图或你选择/拍摄的图片）才会发送给 Google 的 Gemini API 处理；不点就不联网。相机与相册只用于拍摄/选择手写解答图片供批改。API Key 只存本机 Keychain。")
+                Text("本 App 无账号、无登录，不收集个人信息。刷题记录、错题、收藏、组卷、批改记录与人工智能生成题只保存在本机。仅当你主动点击「人工智能讲解 / 人工智能批改 / 人工智能出题」时，当前题目内容（批改时还包括你的作答、手写草稿图或你选择/拍摄的图片）才会发送给你所选服务商（Gemini / DeepSeek / Kimi / 豆包 / 元宝 / 千问 / ChatGPT / Claude 之一）的接口处理；不点就不联网。相机与相册只用于拍摄/选择手写解答图片供批改。API Key 只存本机 Keychain。")
                     .font(.footnote)
             }
             Section("数据") {
@@ -537,8 +552,8 @@ struct SettingsView: View {
             }
             Section("关于") {
                 LabeledContent("名称", value: "高考刷题")
-                LabeledContent("版本", value: "1.0.2 (3)")
-                Text("题库：2024–2026 年全国各卷高考真题（分批收录中，覆盖情况见学习统计，未收全）与原创模拟题，真题与模拟题分开标注；人工智能生成题单独标注为「人工智能生成模拟题」。每道真题标注年份、试卷与题号，答案核对来源见题目页。公式手册为自编整理。人工智能功能由 Google Gemini API 提供（需自填 Key）。本 App 为个人学习工具，与教育考试机构及 Google 无隶属关系。")
+                LabeledContent("版本", value: "1.0.3 (4)")
+                Text("题库：2024–2026 年全国各卷高考真题（分批收录中，覆盖情况见学习统计，未收全）与原创模拟题，真题与模拟题分开标注；人工智能生成题单独标注为「人工智能生成模拟题」。每道真题标注年份、试卷与题号，答案核对来源见题目页。公式手册为自编整理。人工智能功能由你所选服务商的接口提供（需自填 Key）。本 App 为个人学习工具，与教育考试机构及各服务商无隶属关系。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

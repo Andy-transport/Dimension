@@ -68,7 +68,7 @@ final class Store: ObservableObject {
             knowledgeGroups = bank.knowledge
             papers = bank.papers
             if bank.questions.isEmpty {
-                loadError = "题库为空，暂无题目可刷。可以先看公式手册，或在设置里填 Gemini Key 生成模拟题。"
+                loadError = "题库为空，暂无题目可刷。可以先看公式手册，或在设置里填人工智能服务商 Key 生成模拟题。"
             }
             rebuildIndex(base: bank.questions)
         } catch {

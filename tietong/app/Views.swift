@@ -152,6 +152,7 @@ struct FlowLayout<Item: Identifiable, Content: View>: View {
 
 enum TrainRoute: Hashable {
     case results(from: Station, to: Station, date: Date, cachedKey: String?)
+    case compare(from: Station, to: Station)
 }
 
 struct TrainQueryView: View {
@@ -169,6 +170,24 @@ struct TrainQueryView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     queryCard
+                    Button {
+                        path.append(.compare(from: from, to: to))
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "arrow.left.arrow.right.square")
+                                .foregroundColor(.blue)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("调图对比").bold().foregroundColor(.primary)
+                                Text("对比调图前后两个日期的新增、取消与时刻变更")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
+                        .padding(14)
+                        .ttGlassCard()
+                    }
                     VStack(spacing: 8) {
                         Image(systemName: "tram.fill")
                             .font(.system(size: 44)).foregroundColor(.blue.opacity(0.6))
@@ -216,6 +235,8 @@ struct TrainQueryView: View {
                 switch route {
                 case .results(let f, let t, let d, let key):
                     TrainResultsView(from: f, to: t, date: d, cachedKey: key)
+                case .compare(let f, let t):
+                    CompareView(from: f, to: t)
                 }
             }
             .sheet(isPresented: $pickingFrom) {
@@ -342,13 +363,25 @@ struct TrainResultsView: View {
                 .padding(.horizontal)
                 Spacer()
             } else if filtered.isEmpty {
+                filterBar
                 Spacer()
-                Text(trains.isEmpty ? "该日期没有查到车次，返回换个日期或车站试试"
-                                    : "当前筛选下没有车次")
-                    .foregroundColor(.secondary)
-                    .padding(20)
-                    .ttGlassCard()
-                    .padding(.horizontal)
+                VStack(spacing: 10) {
+                    Text(trains.isEmpty ? "该日期没有查到车次，返回换个日期或车站试试"
+                                        : "当前筛选下没有车次")
+                        .foregroundColor(.secondary)
+                    Text("原始返回 \(trains.count) 趟 · 筛选：\(filterLabel(filter))\(onlyAvailable ? " · 只看有票" : "")")
+                        .font(.caption).foregroundColor(.secondary)
+                    if filter != "全部" || onlyAvailable {
+                        Button("重置筛选（显示全部）") {
+                            filter = "全部"
+                            onlyAvailable = false
+                        }
+                        .ttGlassButton()
+                    }
+                }
+                .padding(20)
+                .ttGlassCard()
+                .padding(.horizontal)
                 Spacer()
             } else {
                 filterBar
@@ -594,5 +627,352 @@ struct TrainDetailView: View {
         }
         .navigationTitle("\(train.code)次")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - 调图对比（调图前后新旧车次对比）
+
+struct CompareView: View {
+    @State var from: Station
+    @State var to: Station
+    @State private var dateBefore = Date()
+    @State private var dateAfter = Date().addingTimeInterval(7 * 24 * 3600)
+    @State private var pickingFrom = false
+    @State private var pickingTo = false
+    @State private var showResult = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                VStack(spacing: 12) {
+                    HStack {
+                        Button { pickingFrom = true } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("出发").font(.caption).foregroundColor(.secondary)
+                                Text(from.name).font(.title3).bold().foregroundColor(.primary)
+                            }
+                        }
+                        Spacer()
+                        Button { swap(&from, &to) } label: {
+                            Image(systemName: "arrow.left.arrow.right")
+                                .font(.body).bold().foregroundColor(.blue)
+                                .padding(2)
+                        }
+                        .ttGlassCircleButton()
+                        Spacer()
+                        Button { pickingTo = true } label: {
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text("到达").font(.caption).foregroundColor(.secondary)
+                                Text(to.name).font(.title3).bold().foregroundColor(.primary)
+                            }
+                        }
+                    }
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("调图前").font(.caption).foregroundColor(.secondary)
+                            DatePicker("调图前", selection: $dateBefore,
+                                       in: Date().addingTimeInterval(-30 * 24 * 3600)
+                                           ...Date().addingTimeInterval(30 * 24 * 3600),
+                                       displayedComponents: .date)
+                                .labelsHidden()
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text("调图后").font(.caption).foregroundColor(.secondary)
+                            DatePicker("调图后", selection: $dateAfter,
+                                       in: Date().addingTimeInterval(-30 * 24 * 3600)
+                                           ...Date().addingTimeInterval(30 * 24 * 3600),
+                                       displayedComponents: .date)
+                                .labelsHidden()
+                        }
+                    }
+                    Button {
+                        showResult = true
+                    } label: {
+                        Text("开始对比").bold()
+                            .padding(.horizontal, 22).padding(.vertical, 8)
+                    }
+                    .ttProminentButton()
+                }
+                .padding()
+                .ttGlassCard()
+
+                Text("说明：12306 预售期约 15 天，超出预售期的日期查不到车次，那是预售期限制、不是没车；过去的日期 12306 也查不到，只能用之前查过的离线缓存。全部类型列车（G/D/C/Z/T/K/普速）都参与对比。仅查询，不售票。")
+                    .font(.footnote).foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .ttGlassCard(cornerRadius: 12)
+
+                NavigationLink(destination: CompareResultsView(from: from, to: to,
+                                                              dateBefore: dateBefore,
+                                                              dateAfter: dateAfter),
+                               isActive: $showResult) { EmptyView() }
+                    .hidden()
+            }
+            .padding()
+        }
+        .navigationTitle("调图对比")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $pickingFrom) {
+            StationPickerView(title: "出发站") { from = $0 }
+        }
+        .sheet(isPresented: $pickingTo) {
+            StationPickerView(title: "到达站") { to = $0 }
+        }
+    }
+}
+
+struct CompareResultsView: View {
+    var from: Station
+    var to: Station
+    var dateBefore: Date
+    var dateAfter: Date
+
+    @State private var before: [TrainInfo]? = nil
+    @State private var after: [TrainInfo]? = nil
+    @State private var errorBefore: String? = nil
+    @State private var errorAfter: String? = nil
+    @State private var cachedNote: String? = nil
+    @State private var loading = true
+    @State private var started = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if loading {
+                    VStack(spacing: 12) {
+                        ProgressView("正在查询两个日期的车次…")
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(24)
+                    .ttGlassCard()
+                } else if let errorBefore = errorBefore {
+                    errorCard(title: "调图前（\(OfflineCache.dayText(dateBefore))）查询失败",
+                              message: errorBefore)
+                } else if let errorAfter = errorAfter {
+                    errorCard(title: "调图后（\(OfflineCache.dayText(dateAfter))）查询失败",
+                              message: errorAfter + "\n若日期超出 12306 约 15 天预售期，这是预售期限制，不是没车。")
+                } else if let before = before, let after = after {
+                    if let cachedNote = cachedNote {
+                        Text(cachedNote)
+                            .font(.caption).bold().foregroundColor(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .ttGlassCard(cornerRadius: 10)
+                    }
+                    summaryCard(before: before, after: after)
+                    groupSections(before: before, after: after)
+                    Text("仅查询，不售票；车次与时刻以12306为准。")
+                        .font(.caption2).foregroundColor(.secondary)
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("\(from.name) → \(to.name) 对比")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if started { return }
+            started = true
+            await load()
+        }
+    }
+
+    private func errorCard(title: String, message: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).bold().foregroundColor(.orange)
+            Text(message).font(.subheadline).foregroundColor(.secondary)
+            Text("一侧查不到就不做对比，避免把空列表算成全是新增/取消。")
+                .font(.caption).foregroundColor(.secondary)
+            Button("重试") { Task { await load() } }
+                .ttProminentButton()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .ttGlassCard()
+    }
+
+    // MARK: 分组计算
+
+    private struct Groups {
+        var added: [TrainInfo] = []
+        var removed: [TrainInfo] = []
+        var changed: [(old: TrainInfo, new: TrainInfo)] = []
+        var renamed: [(old: TrainInfo, new: TrainInfo)] = []
+        var unchanged: [TrainInfo] = []
+    }
+
+    private func groups(before: [TrainInfo], after: [TrainInfo]) -> Groups {
+        var g = Groups()
+        let beforeByCode = Dictionary(before.map { ($0.code, $0) },
+                                      uniquingKeysWith: { first, _ in first })
+        let afterByCode = Dictionary(after.map { ($0.code, $0) },
+                                     uniquingKeysWith: { first, _ in first })
+        var removed = before.filter { afterByCode[$0.code] == nil }
+        var added = after.filter { beforeByCode[$0.code] == nil }
+        for train in after {
+            guard let old = beforeByCode[train.code] else { continue }
+            if old.departure != train.departure || old.arrival != train.arrival
+                || old.duration != train.duration {
+                g.changed.append((old, train))
+            } else {
+                g.unchanged.append(train)
+            }
+        }
+        // 疑似改号：发到时刻相同、车次号不同
+        var stillRemoved: [TrainInfo] = []
+        for old in removed {
+            if let idx = added.firstIndex(where: {
+                $0.departure == old.departure && $0.arrival == old.arrival
+            }) {
+                g.renamed.append((old, added.remove(at: idx)))
+            } else {
+                stillRemoved.append(old)
+            }
+        }
+        removed = stillRemoved
+        g.added = added.sorted { $0.departure < $1.departure }
+        g.removed = removed.sorted { $0.departure < $1.departure }
+        g.changed.sort { $0.new.departure < $1.new.departure }
+        g.renamed.sort { $0.new.departure < $1.new.departure }
+        g.unchanged.sort { $0.departure < $1.departure }
+        return g
+    }
+
+    private func summaryCard(before: [TrainInfo], after: [TrainInfo]) -> some View {
+        let g = groups(before: before, after: after)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("调图前 \(before.count) 趟 · 调图后 \(after.count) 趟").bold()
+            Text("新增 \(g.added.count) · 取消 \(g.removed.count) · 时刻变更 \(g.changed.count) · 疑似改号 \(g.renamed.count) · 未变化 \(g.unchanged.count)")
+                .font(.subheadline).foregroundColor(.secondary)
+            Text("\(OfflineCache.dayText(dateBefore)) → \(OfflineCache.dayText(dateAfter))")
+                .font(.caption).foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .ttGlassCard()
+    }
+
+    @ViewBuilder
+    private func groupSections(before: [TrainInfo], after: [TrainInfo]) -> some View {
+        let g = groups(before: before, after: after)
+        if !g.added.isEmpty {
+            sectionCard(title: "新增车次（\(g.added.count)）", color: .green) {
+                ForEach(g.added) { train in trainLine(train) }
+            }
+        }
+        if !g.removed.isEmpty {
+            sectionCard(title: "取消车次（\(g.removed.count)）", color: .red) {
+                ForEach(g.removed) { train in trainLine(train) }
+            }
+        }
+        if !g.changed.isEmpty {
+            sectionCard(title: "时刻变更（\(g.changed.count)）", color: .orange) {
+                ForEach(Array(g.changed.enumerated()), id: \.offset) { _, pair in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            Text(pair.new.code).bold()
+                            Chip(text: pair.new.typeName)
+                        }
+                        Text("\(pair.old.departure) → \(pair.old.arrival)（\(pair.old.durationText)）  变为  \(pair.new.departure) → \(pair.new.arrival)（\(pair.new.durationText)）")
+                            .font(.subheadline).foregroundColor(.secondary)
+                    }
+                }
+            }
+        }
+        if !g.renamed.isEmpty {
+            sectionCard(title: "疑似改号（\(g.renamed.count)）", color: .purple) {
+                ForEach(Array(g.renamed.enumerated()), id: \.offset) { _, pair in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("疑似改号 \(pair.old.code) -> \(pair.new.code)").bold()
+                        Text("\(pair.new.departure) → \(pair.new.arrival) · \(pair.new.durationText) · \(pair.new.typeName)")
+                            .font(.subheadline).foregroundColor(.secondary)
+                    }
+                }
+            }
+        }
+        if !g.unchanged.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                DisclosureGroup("未变化（\(g.unchanged.count) 趟）") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(g.unchanged) { train in trainLine(train) }
+                    }
+                    .padding(.top, 8)
+                }
+                .font(.headline)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .ttGlassCard()
+        }
+        if g.added.isEmpty && g.removed.isEmpty && g.changed.isEmpty && g.renamed.isEmpty {
+            Text("两个日期车次没有变化。")
+                .foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .ttGlassCard()
+        }
+    }
+
+    private func sectionCard<Content: View>(title: String, color: Color,
+                                            @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline).foregroundColor(color)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .ttGlassCard()
+    }
+
+    private func trainLine(_ train: TrainInfo) -> some View {
+        HStack(spacing: 8) {
+            Text(train.code).bold()
+            Chip(text: train.typeName)
+            Spacer()
+            Text("\(train.departure) → \(train.arrival)")
+                .font(.subheadline)
+            Text(train.durationText)
+                .font(.caption).foregroundColor(.secondary)
+        }
+    }
+
+    // MARK: 查询（复用车次查询 + 离线缓存）
+
+    private func load() async {
+        loading = true
+        errorBefore = nil
+        errorAfter = nil
+        cachedNote = nil
+        var notes: [String] = []
+        do {
+            before = try await query(date: dateBefore, label: "调图前", notes: &notes)
+        } catch {
+            errorBefore = error.localizedDescription
+        }
+        if errorBefore == nil {
+            do {
+                after = try await query(date: dateAfter, label: "调图后", notes: &notes)
+            } catch {
+                errorAfter = error.localizedDescription
+            }
+        }
+        if !notes.isEmpty {
+            cachedNote = "离线缓存：" + notes.joined(separator: "；") + "，余票票价以12306为准"
+        }
+        loading = false
+    }
+
+    private func query(date: Date, label: String, notes: inout [String]) async throws -> [TrainInfo] {
+        do {
+            let trains = try await TicketService.shared.queryTrains(date: date, from: from, to: to)
+            OfflineCache.saveTrains(from: from, to: to, date: date, trains: trains)
+            return trains
+        } catch {
+            if let cache = OfflineCache.loadTrains(from: from, to: to, date: date) {
+                notes.append("\(label) \(OfflineCache.updatedText(cache.savedAt))")
+                return cache.trains
+            }
+            throw error
+        }
     }
 }

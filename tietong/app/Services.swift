@@ -23,6 +23,7 @@ enum HTTP {
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
         req.setValue("application/json, text/javascript, */*; q=0.01", forHTTPHeaderField: "Accept")
         req.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
+        req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         if let referer = referer { req.setValue(referer, forHTTPHeaderField: "Referer") }
         let (data, response) = try await session.data(for: req)
         if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
@@ -66,6 +67,8 @@ final class StationStore: ObservableObject {
         Station(name: "哈尔滨西", code: "VAB", pinyin: "haerbinxi", abbr: "heb"),
         Station(name: "昆明南", code: "KOM", pinyin: "kunmingnan", abbr: "kmn"),
         Station(name: "厦门北", code: "XKS", pinyin: "xiamenbei", abbr: "xmb"),
+        Station(name: "锦州北", code: "JFT", pinyin: "jinzhoubei", abbr: "jzb"),
+        Station(name: "北京朝阳", code: "IFP", pinyin: "beijingchaoyang", abbr: "bjcy"),
     ]
 
     func loadIfNeeded() {
@@ -138,7 +141,7 @@ final class TicketService {
     private var cookieReady = false
 
     private func ensureCookie() async {
-        if cookieReady { return }
+        // 每次查询前都刷一次会话，避免 cookie 过期后接口返回空结果
         _ = try? await HTTP.get("https://kyfw.12306.cn/otn/leftTicket/init",
                                 referer: "https://www.12306.cn/index/")
         cookieReady = true
@@ -152,8 +155,8 @@ final class TicketService {
         let day = fmt.string(from: date)
         let query = "leftTicketDTO.train_date=\(day)&leftTicketDTO.from_station=\(from.code)&leftTicketDTO.to_station=\(to.code)&purpose_codes=ADULT"
         // 接口名会变：先试常用后缀，响应里带 c_url 时跟随 c_url
-        var paths = ["leftTicket/queryO", "leftTicket/queryZ", "leftTicket/queryA",
-                     "leftTicket/queryE", "leftTicket/query"]
+        var paths = ["leftTicket/queryO", "leftTicket/queryG", "leftTicket/queryZ",
+                     "leftTicket/queryA", "leftTicket/queryE", "leftTicket/query"]
         var tried = Set<String>()
         var lastError = "12306 暂时没有返回数据，请稍后重试"
         while !paths.isEmpty {
@@ -180,9 +183,19 @@ final class TicketService {
                     }
                     continue
                 }
+                if rows.isEmpty {
+                    // 空数组不算成功：可能是接口名/会话问题，继续试下一后缀
+                    lastError = "12306 返回空（\(from.name)→\(to.name) \(day)），已换接口重试仍无数据"
+                    continue
+                }
                 let map = (d["map"] as? [String: String]) ?? [:]
-                return rows.compactMap { Self.parseRow($0, map: map) }
+                let parsed = rows.compactMap { Self.parseRow($0, map: map) }
                     .sorted { $0.departure < $1.departure }
+                if parsed.isEmpty {
+                    lastError = "12306 返回了 \(rows.count) 行但没解析出车次（\(from.name)→\(to.name) \(day)）"
+                    continue
+                }
+                return parsed
             } catch let e as TTError {
                 lastError = e.localizedDescription
             } catch {
@@ -284,7 +297,7 @@ final class RailService {
     private func fetch(_ url: String) async throws -> [Sighting] {
         let data = try await HTTP.get(url, referer: "https://rail.re/")
         guard let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-            throw TTError.message("rail.re 没有返回可识别的数据")
+            throw TTError.message("交路数据没有返回可识别的内容")
         }
         return arr.compactMap { item in
             guard let date = item["date"] as? String,
@@ -294,8 +307,95 @@ final class RailService {
         }.sorted { $0.date > $1.date }
     }
 
-    static func routeGraphURL(train code: String) -> URL? {
-        // rail.re 前端源码（Arnie97/moerail）showTrainRouteGraph: /img/{车次}.png
-        URL(string: "https://rail.re/img/\(code.uppercased()).png")
+}
+
+// MARK: - 12306 经停时刻（原生交路时空图数据）
+
+extension TicketService {
+    /// 按车次号查经停站时刻：search 接口拿内部编号，再 czxx/queryByTrainNo。
+    /// 拿不到返回空数组，上层退化为顺序链图，不编造时刻。
+    func timetable(trainCode code: String) async -> [TrainStop] {
+        await ensureCookie()
+        let fmt = DateFormatter()
+        fmt.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        for offset in [0, 1] {
+            let day = Date().addingTimeInterval(Double(offset) * 24 * 3600)
+            fmt.dateFormat = "yyyyMMdd"
+            let searchDay = fmt.string(from: day)
+            fmt.dateFormat = "yyyy-MM-dd"
+            let departDay = fmt.string(from: day)
+            guard let info = await searchTrain(code: code, day: searchDay) else { continue }
+            let url = "https://kyfw.12306.cn/otn/czxx/queryByTrainNo?train_no=\(info.trainNo)&from_station_telecode=\(info.fromCode)&to_station_telecode=\(info.toCode)&depart_date=\(departDay)"
+            guard let data = try? await HTTP.get(url, referer: "https://kyfw.12306.cn/otn/leftTicket/init"),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else { continue }
+            let stops = Self.parseStops(obj)
+            if !stops.isEmpty { return stops }
+        }
+        return []
+    }
+
+    private func searchTrain(code: String, day: String)
+        async -> (trainNo: String, fromCode: String, toCode: String)? {
+        let url = "https://search.12306.cn/search/v1/train/search?keyword=\(code)&date=\(day)"
+        guard let data = try? await HTTP.get(url, referer: "https://www.12306.cn/index/"),
+              let obj = try? JSONSerialization.jsonObject(with: data)
+        else { return nil }
+        var dicts: [[String: Any]] = []
+        func collect(_ value: Any) {
+            if let d = value as? [String: Any] {
+                dicts.append(d)
+                d.values.forEach(collect)
+            } else if let arr = value as? [Any] {
+                arr.forEach(collect)
+            }
+        }
+        collect(obj)
+        for d in dicts {
+            let stationCode = (d["station_train_code"] as? String)
+                ?? (d["train_code"] as? String) ?? ""
+            guard stationCode.uppercased() == code.uppercased(),
+                  let trainNo = d["train_no"] as? String, !trainNo.isEmpty
+            else { continue }
+            func telecode(_ keys: [String]) -> String {
+                for k in keys {
+                    if let v = d[k] as? String, v.count == 3 { return v }
+                }
+                return ""
+            }
+            let from = telecode(["from_station_telecode", "from_telecode",
+                                 "start_station_telecode", "from_station_code"])
+            let to = telecode(["to_station_telecode", "to_telecode",
+                               "end_station_telecode", "to_station_code"])
+            if !from.isEmpty && !to.isEmpty {
+                return (trainNo, from, to)
+            }
+        }
+        return nil
+    }
+
+    static func parseStops(_ obj: [String: Any]) -> [TrainStop] {
+        var rows: [[String: Any]] = []
+        func collect(_ value: Any) {
+            if let d = value as? [String: Any] {
+                if d["station_name"] != nil { rows.append(d) }
+                d.values.forEach(collect)
+            } else if let arr = value as? [Any] {
+                arr.forEach(collect)
+            }
+        }
+        collect(obj)
+        let stops = rows.compactMap { d -> TrainStop? in
+            guard let name = d["station_name"] as? String, !name.isEmpty else { return nil }
+            let arrive = (d["arrive_time"] as? String) ?? "--"
+            let depart = (d["start_time"] as? String) ?? "--"
+            let noText = (d["station_no"] as? String) ?? ""
+            return TrainStop(stationName: name, arrive: arrive, depart: depart,
+                             stationNo: Int(noText) ?? 0)
+        }
+        // 去重并按站序
+        var seen = Set<String>()
+        return stops.filter { seen.insert("\($0.stationNo)|\($0.stationName)").inserted }
+            .sorted { $0.stationNo < $1.stationNo }
     }
 }

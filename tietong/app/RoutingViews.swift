@@ -1,5 +1,81 @@
 import SwiftUI
-import UIKit
+
+// MARK: - 交路链工具
+
+enum RoutingChain {
+    /// G692/3 -> [G692, G693]；G693 -> [G693]
+    static func expand(_ code: String) -> [String] {
+        let parts = code.uppercased().split(separator: "/").map(String.init)
+        guard let first = parts.first else { return [code.uppercased()] }
+        var result = [first]
+        let prefix = String(first.prefix(while: { $0.isLetter }))
+        for part in parts.dropFirst() {
+            if part.allSatisfy({ $0.isNumber }), let n = Int(part) {
+                // G692/3：末位替换；G694/1 -> G691
+                let digits = String(first.dropFirst(prefix.count))
+                if digits.count > part.count {
+                    result.append(prefix + String(digits.dropLast(part.count)) + part)
+                } else {
+                    result.append(prefix + String(n))
+                }
+            } else {
+                result.append(part)
+            }
+        }
+        return result
+    }
+
+    static func contains(_ nodeCode: String, target: String) -> Bool {
+        expand(nodeCode).contains(target.uppercased())
+    }
+
+    /// 从车组运用记录里挑一天的全部担当车次（收录全部，不只挂一趟）。
+    /// 有目标车次时：取最近一个包含该车次的完整日；找不到返回空。
+    /// 无目标时：取最近一个至少 2 趟的日子，没有则取最近一天。
+    static func pickDay(_ emuSightings: [Sighting], target: String?)
+        -> (day: String, nodes: [RoutingNode])? {
+        let byDay = Dictionary(grouping: emuSightings) { String($0.date.prefix(10)) }
+        let days = byDay.keys.sorted(by: >)
+        func nodes(for day: String) -> [RoutingNode] {
+            var seen = Set<String>()
+            return (byDay[day] ?? []).sorted { $0.date < $1.date }.compactMap { s in
+                let code = s.trainNo.uppercased()
+                if code.isEmpty || seen.contains(code + s.date) { return nil }
+                seen.insert(code + s.date)
+                return RoutingNode(code: code, subtitle: "\(s.dateText) · \(s.emuDisplay)")
+            }
+        }
+        if let target = target {
+            for day in days {
+                let dayNodes = nodes(for: day)
+                if dayNodes.contains(where: { contains($0.code, target: target) }) {
+                    return (day, dayNodes)
+                }
+            }
+            return nil
+        }
+        for day in days where (byDay[day]?.count ?? 0) >= 2 {
+            return (day, nodes(for: day))
+        }
+        if let day = days.first { return (day, nodes(for: day)) }
+        return nil
+    }
+
+    /// 给链上每趟车拉 12306 经停时刻（斜杠车次逐个试），拿不到的跳过
+    static func fetchTimetables(nodes: [RoutingNode]) async -> [String: [TrainStop]] {
+        var result: [String: [TrainStop]] = [:]
+        for node in nodes {
+            for code in expand(node.code) {
+                let stops = await TicketService.shared.timetable(trainCode: code)
+                if !stops.isEmpty {
+                    result[node.code] = stops
+                    break
+                }
+            }
+        }
+        return result
+    }
+}
 
 /// 原生绘制的交路链图：节点 + 连接线 + 箭头，当前车次高亮
 struct RoutingDiagramView: View {
@@ -9,11 +85,13 @@ struct RoutingDiagramView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(nodes.enumerated()), id: \.offset) { index, node in
+                let isCurrent = RoutingChain.contains(node.code, target: highlight)
+                    && !highlight.isEmpty
                 HStack(alignment: .top, spacing: 12) {
                     VStack(spacing: 0) {
                         ZStack {
                             Circle()
-                                .fill(node.code == highlight ? Color.blue : Color(.systemBackground))
+                                .fill(isCurrent ? Color.blue : Color(.systemBackground))
                                 .frame(width: 18, height: 18)
                             Circle()
                                 .stroke(Color.blue, lineWidth: 2.5)
@@ -34,10 +112,10 @@ struct RoutingDiagramView: View {
                         HStack(spacing: 8) {
                             Text(node.code)
                                 .font(.headline)
-                                .foregroundColor(node.code == highlight ? .blue : .primary)
+                                .foregroundColor(isCurrent ? .blue : .primary)
                             Chip(text: TrainType.name(for: node.code),
-                                 highlighted: node.code == highlight)
-                            if node.code == highlight {
+                                 highlighted: isCurrent)
+                            if isCurrent {
                                 Text("当前车次").font(.caption).foregroundColor(.blue)
                             }
                         }
@@ -53,33 +131,172 @@ struct RoutingDiagramView: View {
     }
 }
 
-/// 某车次的交路区：rail.re 运用记录 + 交路图 + 原生链图
+// MARK: - 原生时空交路图（横轴时间、纵轴车站、斜线车次）
+
+struct TimeSpaceDiagramView: View {
+    var nodes: [RoutingNode]
+    var timetables: [String: [TrainStop]]
+    var highlight: String
+
+    private struct Point {
+        var minutes: Int
+        var station: String
+        var label: String
+    }
+    private struct Line {
+        var code: String
+        var points: [Point]
+        var isCurrent: Bool
+    }
+
+    private var lines: [Line] {
+        nodes.compactMap { node in
+            guard let stops = timetables[node.code], stops.count >= 2 else { return nil }
+            var points: [Point] = []
+            var dayOffset = 0
+            var last = -1
+            for stop in stops {
+                let timeText = stop.depart != "--" ? stop.depart : stop.arrive
+                guard let m = Self.minutes(timeText) else { continue }
+                var value = m + dayOffset
+                if value < last - 360 { dayOffset += 1440; value = m + dayOffset }
+                last = value
+                points.append(Point(minutes: value, station: stop.stationName,
+                                    label: timeText))
+            }
+            guard points.count >= 2 else { return nil }
+            return Line(code: node.code, points: points,
+                        isCurrent: RoutingChain.contains(node.code, target: highlight)
+                            && !highlight.isEmpty)
+        }
+    }
+
+    private var stations: [String] {
+        var result: [String] = []
+        for line in lines {
+            for point in line.points where !result.contains(point.station) {
+                result.append(point.station)
+            }
+        }
+        return result
+    }
+
+    static func minutes(_ text: String) -> Int? {
+        let parts = text.split(separator: ":")
+        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]) else { return nil }
+        return h * 60 + m
+    }
+
+    var body: some View {
+        let allLines = lines
+        let allStations = stations
+        if allLines.isEmpty || allStations.isEmpty {
+            Text("时刻数据没拿到，暂显示下方顺序链图。")
+                .font(.caption).foregroundColor(.secondary)
+        } else {
+            let minMinute = max(0, (allLines.flatMap { $0.points.map(\.minutes) }.min() ?? 0) - 30)
+            let maxMinute = (allLines.flatMap { $0.points.map(\.minutes) }.max() ?? 1440) + 30
+            let rowHeight: CGFloat = 30
+            let topPad: CGFloat = 26
+            let chartHeight = topPad + CGFloat(allStations.count) * rowHeight + 8
+            let pxPerMinute: CGFloat = 1.6
+            let chartWidth = max(560, CGFloat(maxMinute - minMinute) * pxPerMinute)
+            func x(_ minutes: Int) -> CGFloat { CGFloat(minutes - minMinute) * pxPerMinute }
+            func y(_ station: String) -> CGFloat {
+                topPad + CGFloat(allStations.firstIndex(of: station) ?? 0) * rowHeight + rowHeight / 2
+            }
+            HStack(alignment: .top, spacing: 6) {
+                // 纵轴车站名（固定列）
+                VStack(alignment: .trailing, spacing: 0) {
+                    Color.clear.frame(height: topPad)
+                    ForEach(allStations, id: \.self) { station in
+                        Text(station)
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .frame(height: rowHeight, alignment: .center)
+                    }
+                }
+                .frame(width: 68, alignment: .trailing)
+                ScrollView(.horizontal, showsIndicators: true) {
+                    ZStack(alignment: .topLeading) {
+                        // 横轴小时格线
+                        ForEach(Array(stride(from: (minMinute / 60) * 60,
+                                             through: maxMinute, by: 60)), id: \.self) { hour in
+                            Path { path in
+                                path.move(to: CGPoint(x: x(hour), y: topPad))
+                                path.addLine(to: CGPoint(x: x(hour), y: chartHeight - 4))
+                            }
+                            .stroke(Color.gray.opacity(0.18), lineWidth: 1)
+                            Text("\((hour / 60) % 24):00")
+                                .font(.caption2).foregroundColor(.secondary)
+                                .position(x: x(hour) + 14, y: 10)
+                        }
+                        // 纵轴站线
+                        ForEach(allStations, id: \.self) { station in
+                            Path { path in
+                                path.move(to: CGPoint(x: 0, y: y(station)))
+                                path.addLine(to: CGPoint(x: chartWidth, y: y(station)))
+                            }
+                            .stroke(Color.gray.opacity(0.18), lineWidth: 1)
+                        }
+                        // 车次斜线
+                        ForEach(Array(allLines.enumerated()), id: \.offset) { _, line in
+                            Path { path in
+                                for (i, point) in line.points.enumerated() {
+                                    let p = CGPoint(x: x(point.minutes), y: y(point.station))
+                                    if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                                }
+                            }
+                            .stroke(line.isCurrent ? Color.blue : Color.gray,
+                                    lineWidth: line.isCurrent ? 3 : 1.6)
+                            if let first = line.points.first, let last = line.points.last {
+                                Text("\(line.code) \(first.label)")
+                                    .font(.caption2).bold()
+                                    .foregroundColor(line.isCurrent ? .blue : .primary)
+                                    .position(x: x(first.minutes) + 34, y: y(first.station) - 10)
+                                Text(last.label)
+                                    .font(.caption2)
+                                    .foregroundColor(line.isCurrent ? .blue : .secondary)
+                                    .position(x: x(last.minutes) + 16, y: y(last.station) - 10)
+                            }
+                        }
+                    }
+                    .frame(width: chartWidth, height: chartHeight, alignment: .topLeading)
+                }
+            }
+            let missing = nodes.filter { timetables[$0.code] == nil }.map(\.code)
+            if !missing.isEmpty {
+                Text("没拿到时刻、未画进时空图：\(missing.joined(separator: "、"))（链图里仍收录）")
+                    .font(.caption2).foregroundColor(.secondary)
+            }
+        }
+    }
+}
+
+// MARK: - 交路区
+
+/// 某车次的交路区：rail.re 运用记录 + 原生时空交路图 + 顺序链图
 struct RoutingSectionView: View {
     var trainCode: String
     @State private var sightings: [Sighting] = []
     @State private var chain: [RoutingNode] = []
+    @State private var chainDay: String? = nil
+    @State private var timetables: [String: [TrainStop]] = [:]
     @State private var loading = true
     @State private var errorText: String? = nil
-    @State private var graphFailed = false
     @State private var cachedAt: Date? = nil
-    @State private var graphImage: UIImage? = nil
-    @State private var graphFromCache = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("交路与运用（rail.re）").font(.headline)
+            Text("交路与运用").font(.headline)
             if let cachedAt = cachedAt {
-                Text("离线缓存 · \(OfflineCache.updatedText(cachedAt)) · 交路以 rail.re 为准")
+                Text("离线缓存 · \(OfflineCache.updatedText(cachedAt)) · 交路仅供参考")
                     .font(.caption).bold().foregroundColor(.orange)
             }
             if loading {
                 HStack { ProgressView(); Text("正在查询交路…").foregroundColor(.secondary) }
             } else if let errorText = errorText {
                 Text(errorText).font(.subheadline).foregroundColor(.secondary)
-                if let graphImage = graphImage {
-                    Text("交路图（离线缓存）").font(.subheadline).bold()
-                    Image(uiImage: graphImage).resizable().scaledToFit().cornerRadius(10)
-                }
             } else {
                 if let latest = sightings.first {
                     VStack(alignment: .leading, spacing: 4) {
@@ -88,29 +305,37 @@ struct RoutingSectionView: View {
                             .font(.subheadline).foregroundColor(.secondary)
                     }
                 } else {
-                    Text("rail.re 暂未收录该车次的运用记录")
+                    Text("暂未收录该车次的运用记录")
                         .font(.subheadline).foregroundColor(.secondary)
                 }
 
-                if !chain.isEmpty {
+                if chain.isEmpty {
+                    if !sightings.isEmpty {
+                        Text("运用记录里没找到包含 \(trainCode) 的完整一天担当顺序，不硬凑链图。")
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                } else {
                     Divider()
-                    Text("同一车组最近一天担当顺序").font(.subheadline).bold()
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("交路图（原生重画）").font(.subheadline).bold()
+                        Spacer()
+                        Text("共 \(chain.count) 趟").font(.caption).foregroundColor(.secondary)
+                    }
+                    Text("数据：运用记录 + 12306 时刻；图为本机原生绘制，横轴时间、纵轴车站。")
+                        .font(.caption2).foregroundColor(.secondary)
+                    TimeSpaceDiagramView(nodes: chain, timetables: timetables,
+                                         highlight: trainCode)
+                        .padding(10)
+                        .ttGlassCard(cornerRadius: 12)
+
+                    Divider()
+                    Text("同一交路全部车次\(chainDay.map { "（\($0)）" } ?? "")")
+                        .font(.subheadline).bold()
                     RoutingDiagramView(nodes: chain, highlight: trainCode)
                         .padding(12)
                         .ttGlassCard(cornerRadius: 12)
-                    Text("顺序来自 rail.re 运用记录；完整交路以下方交路图为准。")
+                    Text("顺序来自运用记录，原生绘制；完整交路以上方交路图为准。")
                         .font(.caption2).foregroundColor(.secondary)
-                }
-
-                Divider()
-                Text(graphFromCache ? "交路图（离线缓存）" : "交路图").font(.subheadline).bold()
-                if let graphImage = graphImage {
-                    Image(uiImage: graphImage).resizable().scaledToFit().cornerRadius(10)
-                } else if graphFailed {
-                    Text("交路图加载失败（该车次可能暂未收录交路图，也没有离线缓存）")
-                        .font(.subheadline).foregroundColor(.secondary)
-                } else {
-                    HStack { ProgressView(); Text("交路图加载中…").foregroundColor(.secondary) }
                 }
 
                 if sightings.count > 1 {
@@ -131,7 +356,6 @@ struct RoutingSectionView: View {
         .task(id: trainCode) { await load() }
     }
 
-
     private func load() async {
         loading = true
         errorText = nil
@@ -139,53 +363,29 @@ struct RoutingSectionView: View {
         let cacheKey = "train-\(trainCode.uppercased())"
         do {
             sightings = try await RailService.shared.sightings(train: trainCode)
-            if let latest = sightings.first {
-                // 同一车组最近一天的担当顺序 -> 原生链图
-                if let emuSightings = try? await RailService.shared.sightings(emu: latest.emuNo),
-                   let latestDay = emuSightings.first.map({ String($0.date.prefix(10)) }) {
-                    let dayTrains = emuSightings
-                        .filter { String($0.date.prefix(10)) == latestDay }
-                        .sorted { $0.date < $1.date }
-                    var seen = Set<String>()
-                    chain = dayTrains.compactMap { s in
-                        let code = String(s.trainNo.split(separator: "/").first ?? "")
-                        if code.isEmpty || seen.contains(code + s.date) { return nil }
-                        seen.insert(code + s.date)
-                        return RoutingNode(code: code, subtitle: "\(s.dateText) · \(s.emuDisplay)")
-                    }
-                }
+            chain = []
+            chainDay = nil
+            timetables = [:]
+            if let latest = sightings.first,
+               let emuSightings = try? await RailService.shared.sightings(emu: latest.emuNo),
+               let picked = RoutingChain.pickDay(emuSightings, target: trainCode) {
+                chain = picked.nodes
+                chainDay = picked.day
+                timetables = await RoutingChain.fetchTimetables(nodes: chain)
             }
-            OfflineCache.saveRouting(key: cacheKey, sightings: sightings, chain: chain)
+            OfflineCache.saveRouting(key: cacheKey, sightings: sightings, chain: chain,
+                                     timetables: timetables)
         } catch {
             if let cache = OfflineCache.loadRouting(key: cacheKey) {
                 sightings = cache.sightings
                 chain = cache.chain
+                timetables = cache.timetables
                 cachedAt = cache.savedAt
             } else {
                 errorText = "交路查询失败：\(error.localizedDescription)（还没有离线缓存，在线查过一次后断网也能看）"
             }
         }
-        await loadGraph()
         loading = false
-    }
-
-    private func loadGraph() async {
-        graphFailed = false
-        if let url = RailService.routeGraphURL(train: trainCode),
-           let data = try? await HTTP.get(url.absoluteString, referer: "https://rail.re/"),
-           let image = UIImage(data: data) {
-            OfflineCache.saveGraph(train: trainCode, data: data)
-            graphImage = image
-            graphFromCache = false
-            return
-        }
-        if let data = OfflineCache.loadGraph(train: trainCode),
-           let image = UIImage(data: data) {
-            graphImage = image
-            graphFromCache = true
-            return
-        }
-        graphFailed = true
     }
 }
 
@@ -196,6 +396,8 @@ struct RoutingQueryView: View {
     @State private var queriedCode: String? = nil
     @State private var emuSightings: [Sighting] = []
     @State private var emuChain: [RoutingNode] = []
+    @State private var emuChainDay: String? = nil
+    @State private var emuTimetables: [String: [TrainStop]] = [:]
     @State private var emuError: String? = nil
     @State private var emuLoading = false
     @State private var emuCachedAt: Date? = nil
@@ -238,7 +440,7 @@ struct RoutingQueryView: View {
                     } else if !emuSightings.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             if let emuCachedAt = emuCachedAt {
-                                Text("离线缓存 · \(OfflineCache.updatedText(emuCachedAt)) · 运用以 rail.re 为准")
+                                Text("离线缓存 · \(OfflineCache.updatedText(emuCachedAt)) · 运用仅供参考")
                                     .font(.caption).bold().foregroundColor(.orange)
                             }
                             if let first = emuSightings.first {
@@ -247,10 +449,26 @@ struct RoutingQueryView: View {
                                     .font(.subheadline).foregroundColor(.secondary)
                             }
                             if !emuChain.isEmpty {
-                                Text("最近一天担当顺序").font(.subheadline).bold()
+                                Divider()
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text("交路图（原生重画）").font(.subheadline).bold()
+                                    Spacer()
+                                    Text("共 \(emuChain.count) 趟").font(.caption).foregroundColor(.secondary)
+                                }
+                                Text("数据：运用记录 + 12306 时刻；图为本机原生绘制，横轴时间、纵轴车站。")
+                                    .font(.caption2).foregroundColor(.secondary)
+                                TimeSpaceDiagramView(nodes: emuChain,
+                                                     timetables: emuTimetables,
+                                                     highlight: "")
+                                    .padding(10)
+                                    .ttGlassCard(cornerRadius: 12)
+                                Text("同一交路全部车次\(emuChainDay.map { "（\($0)）" } ?? "")")
+                                    .font(.subheadline).bold()
                                 RoutingDiagramView(nodes: emuChain, highlight: "")
                                     .padding(12)
                                     .ttGlassCard(cornerRadius: 12)
+                                Text("顺序来自运用记录，原生绘制；完整交路以上方交路图为准。")
+                                    .font(.caption2).foregroundColor(.secondary)
                             }
                             Divider()
                             Text("近期担当车次").font(.subheadline).bold()
@@ -275,8 +493,8 @@ struct RoutingQueryView: View {
     private func query() {
         let raw = input.trimmingCharacters(in: .whitespaces).uppercased()
         if raw.isEmpty { return }
-        emuSightings = []; emuChain = []; emuError = nil; queriedCode = nil; emuCachedAt = nil
-        // 车次号：字母+数字（G1/D3211）或纯数字普速
+        emuSightings = []; emuChain = []; emuChainDay = nil; emuTimetables = [:]
+        emuError = nil; queriedCode = nil; emuCachedAt = nil
         let isTrain = raw.range(of: "^[A-Z][0-9]{1,4}$", options: .regularExpression) != nil
             || raw.range(of: "^[0-9]{3,5}$", options: .regularExpression) != nil
         if isTrain {
@@ -290,21 +508,21 @@ struct RoutingQueryView: View {
                     let result = try await RailService.shared.sightings(emu: raw)
                     emuSightings = result
                     if result.isEmpty {
-                        emuError = "rail.re 暂未收录该车组，检查车组号是否完整（如 CRH2A2001）"
-                    } else if let latestDay = result.first.map({ String($0.date.prefix(10)) }) {
-                        emuChain = result
-                            .filter { String($0.date.prefix(10)) == latestDay }
-                            .sorted { $0.date < $1.date }
-                            .map { RoutingNode(code: String($0.trainNo.split(separator: "/").first ?? $0.trainNo[...]),
-                                               subtitle: $0.dateText) }
+                        emuError = "暂未收录该车组，检查车组号是否完整（如 CRH2A2001）"
+                    } else if let picked = RoutingChain.pickDay(result, target: nil) {
+                        emuChain = picked.nodes
+                        emuChainDay = picked.day
+                        emuTimetables = await RoutingChain.fetchTimetables(nodes: emuChain)
                     }
                     if !result.isEmpty {
-                        OfflineCache.saveRouting(key: cacheKey, sightings: result, chain: emuChain)
+                        OfflineCache.saveRouting(key: cacheKey, sightings: result,
+                                                 chain: emuChain, timetables: emuTimetables)
                     }
                 } catch {
                     if let cache = OfflineCache.loadRouting(key: cacheKey) {
                         emuSightings = cache.sightings
                         emuChain = cache.chain
+                        emuTimetables = cache.timetables
                         emuCachedAt = cache.savedAt
                     } else {
                         emuError = "查询失败：\(error.localizedDescription)（还没有离线缓存，在线查过一次后断网也能看）"
@@ -330,8 +548,8 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
                 Section("数据来源") {
-                    Text("车次 / 余票 / 票价：12306（www.12306.cn）公开查询，实时拉取，以12306为准。")
-                    Text("交路 / 运用：rail.re；交路信息来源微博 @CRH380AL动车组，运用信息来源 GitHub @Arnie97。")
+                    Text("车次 / 余票 / 票价 / 经停时刻：12306 公开查询，实时拉取，以12306为准。")
+                    Text("交路 / 运用：rail.re；交路信息来源微博 @CRH380AL动车组，运用信息来源 GitHub @Arnie97。交路图为本机按上述数据原生绘制。")
                 }
                 .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
                 Section("声明") {
@@ -340,7 +558,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
                 Section("离线缓存") {
-                    Text("在线查过的车次、票价、交路和交路图会存到本机，断网时显示上次缓存并标注更新时间。余票和票价是实时数据，离线看到的只是上次查询的快照，以12306为准。")
+                    Text("在线查过的车次、票价、交路和交路图数据会存到本机，断网时显示上次缓存并标注更新时间。余票和票价是实时数据，离线看到的只是上次查询的快照，以12306为准。")
                         .foregroundColor(.secondary)
                 }
                 .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))

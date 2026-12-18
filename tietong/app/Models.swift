@@ -112,6 +112,14 @@ struct Sighting: Identifiable, Hashable, Codable {
     var dateText: String { String(date.prefix(16)) }
 }
 
+/// 12306 经停站时刻（原生交路时空图用）
+struct TrainStop: Hashable, Codable {
+    var stationName: String
+    var arrive: String    // HH:mm，始发站可能为 --
+    var depart: String    // HH:mm，终到站可能为 --
+    var stationNo: Int
+}
+
 struct RoutingNode: Identifiable, Hashable, Codable {
     var code: String
     var subtitle: String

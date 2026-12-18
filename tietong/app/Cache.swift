@@ -21,6 +21,7 @@ struct RoutingCache: Codable {
     var savedAt: Date
     var sightings: [Sighting]
     var chain: [RoutingNode]
+    var timetables: [String: [TrainStop]] = [:]   // 车次 -> 经停时刻，原生时空图数据
 }
 
 enum OfflineCache {
@@ -118,27 +119,15 @@ enum OfflineCache {
         dir.appendingPathComponent("routing-\(key).json")
     }
 
-    static func saveRouting(key: String, sightings: [Sighting], chain: [RoutingNode]) {
-        write(RoutingCache(key: key, savedAt: Date(), sightings: sightings, chain: chain),
+    static func saveRouting(key: String, sightings: [Sighting], chain: [RoutingNode],
+                            timetables: [String: [TrainStop]] = [:]) {
+        write(RoutingCache(key: key, savedAt: Date(), sightings: sightings, chain: chain,
+                           timetables: timetables),
               to: routingFile(key))
     }
 
     static func loadRouting(key: String) -> RoutingCache? {
         read(RoutingCache.self, from: routingFile(key))
-    }
-
-    // MARK: 交路图原图
-
-    private static func graphFile(train code: String) -> URL {
-        dir.appendingPathComponent("graph-\(code.uppercased()).png")
-    }
-
-    static func saveGraph(train code: String, data: Data) {
-        try? data.write(to: graphFile(train: code), options: .atomic)
-    }
-
-    static func loadGraph(train code: String) -> Data? {
-        try? Data(contentsOf: graphFile(train: code))
     }
 
     // MARK: 读写

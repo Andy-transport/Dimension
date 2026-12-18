@@ -26,7 +26,7 @@ var initialAnswer: String = ""
 @State private var confirmSendImage = false
 
 var subjectName: String { question?.subjectName?? subject.name}
-var fullScore: Int { question.map { PaperScoring.score($0)}?? 12}
+var fullScore: Int { question.map { PaperScoring.score($0)} ?? 12}
 
 var body: some View {
 NavigationStack {
@@ -45,7 +45,7 @@ Text("没关联原题时按图片/文字内容本身批改，会说明局限。�
 .font(.footnote).foregroundStyle(.secondary)
 }
 }
-if!GeminiClient.hasKey {
+if !GeminiClient.hasKey {
 Section {
 Label("还没填 Gemini API Key：到「我的 → 设置」填入你自己的 Key 后才能批改。按钮保留，离线刷题不受影响。",
 systemImage: "key").foregroundStyle(.orange)
@@ -89,7 +89,7 @@ Text("点「识别」后图片会压缩并发送给 Google Gemini 识别；不�
 .font(.footnote).foregroundStyle(.secondary)
 }
 }
-if!transcription.isEmpty {
+if !transcription.isEmpty {
 Section("识别转写（核对一下，错处可改，确认后再批改）") {
 TextEditor(text: $transcription).frame(minHeight: 120)
 RichText(text: transcription, size: 15)
@@ -113,7 +113,7 @@ RichText(text: result, size: 15)
 }
 } else if let q = question, let saved = store.gradingRecords[q.id] {
 Section("上次批改（本地回看）") {
-if!saved.transcription.isEmpty {
+if !saved.transcription.isEmpty {
 Text("识别转写").font(.subheadline.bold())
 RichText(text: saved.transcription, size: 14)
 }
@@ -190,7 +190,7 @@ private func grade() async {
 loading = true; loadingText = "批改中…"; error = nil
 do {
 let text: String
-if!transcription.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
+if !transcription.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
 text = try await GeminiClient.gradeTranscription(
 subjectName: subjectName, transcription: transcription,
 question: question, fullScore: fullScore)

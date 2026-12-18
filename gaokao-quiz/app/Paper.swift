@@ -252,7 +252,7 @@ ctx.beginPage()
 page += 1
 y = margin
 // 页脚
-let footer = totalPages.map { "第 \(page) / \($0) 页"}?? "第 \(page) 页"
+let footer = totalPages.map { "第 \(page) / \($0) 页"} ?? "第 \(page) 页"
 drawText(footer, x: margin, y: pageSize.height - 36,
 width: pageSize.width - margin * 2,
 font:.systemFont(ofSize: 9), color:.gray, align:.center)
@@ -454,10 +454,12 @@ controller.present(animated: true, completionHandler: nil)
 struct ExportPDFView: View {
 let title: String
 let questions: [Question]
+var reportText: String? = nil
 @Environment(\.dismiss) private var dismiss
 @State private var mode: PDFContentMode = .answersSeparate
 @State private var pdfData: Data? = nil
 @State private var fileURL: URL? = nil
+@State private var includeReport = false
 
 var body: some View {
 NavigationStack {
@@ -469,13 +471,17 @@ ForEach(PDFContentMode.allCases) { m in Text(m.rawValue).tag(m)}
 }
 .pickerStyle(.segmented)
 .onChange(of: mode) { _ in pdfData = nil; fileURL = nil}
+if reportText != nil {
+Toggle("附带人工智能整卷批改报告", isOn: $includeReport)
+.onChange(of: includeReport) { _ in pdfData = nil; fileURL = nil}
+}
 Text("A4 版式，含姓名/班级/得分栏与页码；主观题留答题空行。公式转为可读排版（分式、根号、上下标、化学式）。")
 .font(.footnote).foregroundStyle(.secondary)
 }
 Section {
 Button {
 generate()
-} label: { Label(pdfData == nil? "生成 PDF 预览": "重新生成", systemImage: "doc.richtext")}
+} label: { Label(pdfData == nil ? "生成 PDF 预览": "重新生成", systemImage: "doc.richtext")}
 if let pdfData, let fileURL {
 ShareLink(item: fileURL) {
 Label("分享 / 存文件（\(fileURL.lastPathComponent)）", systemImage: "square.and.arrow.up")

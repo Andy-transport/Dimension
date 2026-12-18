@@ -25,7 +25,7 @@ var initialAnswer: String = ""
 @State private var photoItem: PhotosPickerItem? = nil
 @State private var confirmSendImage = false
 
-var subjectName: String { question?.subjectName?? subject.name}
+var subjectName: String { question?.subjectName ?? subject.name}
 var fullScore: Int { question.map { PaperScoring.score($0)} ?? 12}
 
 var body: some View {
@@ -119,7 +119,7 @@ RichText(text: saved.transcription, size: 14)
 }
 RichText(text: saved.text, size: 15)
 }
-} else if question == nil &&!store.standaloneGrading.isEmpty {
+} else if question == nil && !store.standaloneGrading.isEmpty {
 Section("上次批改（本地回看）") {
 RichText(text: store.standaloneGrading, size: 15)
 }
@@ -181,7 +181,7 @@ do {
 transcription = try await GeminiClient.recognizeHandwriting(
 imageJPEGData: data, subjectName: subjectName, question: question)
 } catch {
-self.error = (error as? LocalizedError)?.errorDescription?? error.localizedDescription
+self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
 }
 loading = false
 }
@@ -206,11 +206,11 @@ result = text
 if let q = question {
 store.saveGradingRecord(questionID: q.id, text: text, transcription: transcription)
 } else {
-store.standaloneGrading = (transcription.isEmpty? "": "\n\(transcription)\n\n") + text
+store.standaloneGrading = (transcription.isEmpty ? "": "\n\(transcription)\n\n") + text
 store.saveGrading()
 }
 } catch {
-self.error = (error as? LocalizedError)?.errorDescription?? error.localizedDescription
+self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
 }
 loading = false
 }
@@ -222,7 +222,7 @@ var onPick: (UIImage) -> Void
 @Environment(\.dismiss) private var dismiss
 func makeUIViewController(context: Context) -> UIImagePickerController {
 let picker = UIImagePickerController()
-picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera)?.camera:.photoLibrary
+picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
 picker.delegate = context.coordinator
 return picker
 }

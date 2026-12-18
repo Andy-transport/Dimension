@@ -91,8 +91,8 @@ KnowledgeDetailView(subject: subject, point: point)
 HStack {
 VStack(alignment:.leading, spacing: 3) {
 Text(point)
-Text(m.total == 0? "暂无题目": "\(m.total) 题"
-+ (m.attempts > 0? " · 已做 \(m.attempts) 次": " · 未练习"))
+Text(m.total == 0 ? "暂无题目": "\(m.total) 题"
++ (m.attempts > 0 ? " · 已做 \(m.attempts) 次": " · 未练习"))
 .font(.caption).foregroundStyle(.secondary)
 }
 Spacer()
@@ -108,7 +108,7 @@ Text("掌握度 \(pct)%").font(.caption.bold())
 }
 .swipeActions {
 Button { toggleFavorite(point)} label: {
-Label(favorites.contains(subject.rawValue + "|" + point)? "取消收藏": "收藏",
+Label(favorites.contains(subject.rawValue + "|" + point) ? "取消收藏": "收藏",
 systemImage: "star")
 }
 }
@@ -161,13 +161,13 @@ VStack(alignment:.leading, spacing: 4) {
 Text(point).font(.title2.bold())
 let m = store.mastery(point: point)
 Text("\(subject.name) · 题库 \(m.total) 题"
-+ (m.attempts > 0? " · 掌握度 \(Int(Double(m.correct) / Double(m.attempts) * 100))%（\(m.correct)/\(m.attempts)）": " · 未练习"))
++ (m.attempts > 0 ? " · 掌握度 \(Int(Double(m.correct) / Double(m.attempts) * 100))%（\(m.correct)/\(m.attempts)）": " · 未练习"))
 .font(.subheadline).foregroundStyle(.secondary)
 }
 Spacer()
 GlassButton(action: { toggleFavorite()}) {
-Label(favorites.contains(subject.rawValue + "|" + point)? "已收藏": "收藏",
-systemImage: favorites.contains(subject.rawValue + "|" + point)? "star.fill": "star")
+Label(favorites.contains(subject.rawValue + "|" + point) ? "已收藏": "收藏",
+systemImage: favorites.contains(subject.rawValue + "|" + point) ? "star.fill": "star")
 }
 }
 .padding(16)
@@ -254,7 +254,7 @@ aiText = try await GeminiClient.generate(prompt: """
 你是高考\(subject.name)老师，讲解知识点「\(point)」：核心概念、解题方法/答题模板、易错易混点、一个小例子。用中文，公式用 $...$ 包裹，不要 Markdown 表格。结尾注明人工智能讲解仅供参考。
 """)
 } catch {
-aiError = (error as? LocalizedError)?.errorDescription?? error.localizedDescription
+aiError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
 }
 aiLoading = false
 }

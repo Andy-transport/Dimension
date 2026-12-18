@@ -201,8 +201,10 @@ struct TimeSpaceDiagramView: View {
             let chartHeight = topPad + CGFloat(allStations.count) * rowHeight + 8
             let pxPerMinute: CGFloat = 1.6
             let chartWidth = max(560, CGFloat(maxMinute - minMinute) * pxPerMinute)
-            func x(_ minutes: Int) -> CGFloat { CGFloat(minutes - minMinute) * pxPerMinute }
-            func y(_ station: String) -> CGFloat {
+            let x: (Int) -> CGFloat = { minutes in
+                CGFloat(minutes - minMinute) * pxPerMinute
+            }
+            let y: (String) -> CGFloat = { station in
                 topPad + CGFloat(allStations.firstIndex(of: station) ?? 0) * rowHeight + rowHeight / 2
             }
             HStack(alignment: .top, spacing: 6) {
@@ -547,13 +549,8 @@ struct AboutView: View {
                         .foregroundColor(.secondary)
                 }
                 .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
-                Section("数据来源") {
-                    Text("车次 / 余票 / 票价 / 经停时刻：12306 公开查询，实时拉取，以12306为准。")
-                    Text("交路 / 运用：rail.re；交路信息来源微博 @CRH380AL动车组，运用信息来源 GitHub @Arnie97。交路图为本机按上述数据原生绘制。")
-                }
-                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
                 Section("声明") {
-                    Text("本应用为非官方工具，与中国国家铁路集团、12306及 rail.re 无隶属关系。查询结果仅供参考，出行请以车站公告和12306为准。")
+                    Text("本应用为非官方工具，与中国国家铁路集团及12306无隶属关系。查询结果仅供参考，出行请以车站公告和12306为准。")
                         .foregroundColor(.secondary)
                 }
                 .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))

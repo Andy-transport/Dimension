@@ -1091,7 +1091,7 @@ struct ExamView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.plain)
-                    .glassSurface(cornerRadius: 14,
+                    .optionGlassSurface(cornerRadius: 14,
                                   tint: submitted && isAnswer ? .green
                                       : (submitted && isSel ? .red : (isSel ? .blue : nil)),
                                   interactive: !submitted)
@@ -1460,7 +1460,7 @@ struct PaperExamView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.plain)
-                    .glassSurface(cornerRadius: 14,
+                    .optionGlassSurface(cornerRadius: 14,
                                   tint: submitted && isAnswer ? .green
                                       : (submitted && isSel ? .red : (isSel ? .blue : nil)),
                                   interactive: !submitted)

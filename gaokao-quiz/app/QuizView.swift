@@ -378,13 +378,13 @@ struct QuestionView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
 
-                actionButtons
                 if submitted { resultSection }
             }
             .padding()
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .sheet(isPresented: $showScratch) { ScratchPadView() }
         .sheet(item: Binding(get: { knowledgePoint.map { KnowledgeSheetItem(point: $0) } },
                              set: { knowledgePoint = $0?.point })) { item in
@@ -442,9 +442,13 @@ struct QuestionView: View {
                         }
                     }
                     .padding(12)
-                    .glassSurface(cornerRadius: 12)
-                    .overlay(RoundedRectangle(cornerRadius: 12)
-                        .stroke(selected.contains(i) ? Color.accentColor : .clear, lineWidth: 2))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(RoundedRectangle(cornerRadius: 14))
+                    .optionGlassSurface(cornerRadius: 14,
+                                        tint: submitted && question.answerIndex.indices.contains(i) ? .green
+                                            : (submitted && selected.contains(i) ? .red
+                                               : (selected.contains(i) ? .accentColor : nil)),
+                                        interactive: !submitted)
                 }
                 .buttonStyle(.plain)
             }
@@ -463,41 +467,74 @@ struct QuestionView: View {
         return true
     }
 
-    private var actionButtons: some View {
+    /// 底部固定栏：五工具等宽单行（图标+短标签不折行）+ 提交答案完整可见，
+    /// 内容区在栏上方滚动不遮挡（2026-12-18 真机截图修复）。
+    private var bottomBar: some View {
         VStack(spacing: 10) {
-            // 底部按钮组：系统原生单层液态玻璃（草稿板/收藏/人工智能讲解/人工智能批改/加入组卷）
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
-                GlassButton(action: { showScratch = true }) {
-                    Label("草稿板", systemImage: "pencil.and.scribble")
+            HStack(spacing: 8) {
+                toolCell(icon: "pencil.and.scribble", title: "草稿", label: "草稿板") {
+                    showScratch = true
                 }
-                GlassButton(action: { store.toggleFavorite(id: question.id) }) {
-                    Label(store.favorites.contains(question.id) ? "已收藏" : "收藏",
-                          systemImage: store.favorites.contains(question.id) ? "star.fill" : "star")
+                toolCell(icon: store.favorites.contains(question.id) ? "star.fill" : "star",
+                         title: store.favorites.contains(question.id) ? "已收藏" : "收藏",
+                         label: "收藏",
+                         active: store.favorites.contains(question.id)) {
+                    store.toggleFavorite(id: question.id)
                 }
-                GlassButton(action: {
+                toolCell(icon: "sparkles", title: "讲解", label: "人工智能讲解") {
                     Task { await runAI(title: "人工智能讲解") { try await GeminiClient.explain(question: question) } }
-                }) { Label("人工智能讲解", systemImage: "sparkles") }
-                GlassButton(action: { showGrade = true }) {
-                    Label("人工智能批改", systemImage: "checkmark.seal")
                 }
-                GlassButton(action: { store.toggleBasket(id: question.id) }) {
-                    Label(store.inBasket(question.id) ? "已加入组卷" : "加入组卷",
-                          systemImage: store.inBasket(question.id) ? "tray.full.fill" : "tray.and.arrow.down")
+                toolCell(icon: "checkmark.seal", title: "批改", label: "人工智能批改") {
+                    showGrade = true
+                }
+                toolCell(icon: store.inBasket(question.id) ? "tray.full.fill" : "tray.and.arrow.down",
+                         title: store.inBasket(question.id) ? "已加入" : "组卷",
+                         label: "加入组卷",
+                         active: store.inBasket(question.id)) {
+                    store.toggleBasket(id: question.id)
                 }
             }
             if !submitted {
                 GlassButton(prominent: true, action: { submit() }) {
-                    Text("提交答案").font(.headline).frame(maxWidth: .infinity)
+                    Text("提交答案").font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
                 }
                 .disabled(!canSubmit)
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
         .sheet(isPresented: $showGrade) {
             AIGradeView(question: question,
                         initialAnswer: isChoice
                             ? selected.sorted().map { GeminiClient.letter($0) }.joined()
                             : (question.type == "fill" ? fillText : subjectiveText))
         }
+    }
+
+    private func toolCell(icon: String, title: String, label: String,
+                          active: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 17))
+                Text(title)
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(active ? Color.accentColor : Color.primary)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+            .toolGlassCell(active: active)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private func submit() {

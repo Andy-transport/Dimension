@@ -38,6 +38,59 @@ extension View {
         }
     }
 
+    /// ABCD 选项卡：系统原生单层液态玻璃（用户 2026-12-18「ABCD改成液态玻璃」）。
+    /// iOS 26 用 glassEffect（选中/对错染色+描边），低版本系统材质回退；其他卡片维持实色。
+    @ViewBuilder
+    func optionGlassSurface(cornerRadius: CGFloat = 14, tint: Color? = nil, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(tint.map { interactive ? .regular.tint($0.opacity(0.35)).interactive() : .regular.tint($0.opacity(0.35)) }
+                                 ?? (interactive ? .regular.interactive() : .regular),
+                             in: RoundedRectangle(cornerRadius: cornerRadius))
+                .overlay {
+                    if let tint {
+                        RoundedRectangle(cornerRadius: cornerRadius)
+                            .strokeBorder(tint, lineWidth: 2)
+                    }
+                }
+        } else {
+            self.background {
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(.regularMaterial)
+                    .overlay {
+                        if let tint {
+                            RoundedRectangle(cornerRadius: cornerRadius).fill(tint.opacity(0.16))
+                        }
+                    }
+            }
+            .overlay {
+                if let tint {
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .strokeBorder(tint, lineWidth: 2)
+                }
+            }
+        }
+    }
+
+    /// 刷题工具格：等宽小格玻璃面（图标+短标签），深浅色文字走 primary。
+    @ViewBuilder
+    func toolGlassCell(active: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(active ? .regular.tint(.accentColor.opacity(0.35)).interactive()
+                                    : .regular.interactive(),
+                             in: RoundedRectangle(cornerRadius: 14))
+        } else {
+            self.background {
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(.regularMaterial)
+                    .overlay {
+                        if active {
+                            RoundedRectangle(cornerRadius: 14).fill(Color.accentColor.opacity(0.16))
+                        }
+                    }
+            }
+        }
+    }
+
     /// 页面底：系统设置式浅灰分组底（深色模式黑底），去掉蓝紫渐变晕染。
     func appGlassBackground() -> some View {
         background { Color(uiColor: .systemGroupedBackground).ignoresSafeArea() }

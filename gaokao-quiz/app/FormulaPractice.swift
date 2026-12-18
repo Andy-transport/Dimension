@@ -244,7 +244,7 @@ struct FormulaQuizView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .buttonStyle(.plain)
-                        .glassSurface(cornerRadius: 14,
+                        .optionGlassSurface(cornerRadius: 14,
                                       tint: picked != nil && i == entry.answer ? .green
                                           : (picked == i ? .red : nil),
                                       interactive: picked == nil)

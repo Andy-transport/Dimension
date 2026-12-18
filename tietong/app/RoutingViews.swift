@@ -146,9 +146,9 @@ struct TimeSpaceDiagramView: View {
     @State private var showImmersive = false
     @State private var zoom: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
-    // 筛选轨迹：类型（空=全部）/ 方向（0 全部 1 下行 2 上行）/ 车次号搜索高亮
+    // 筛选轨迹：类型（空=全部）/ 班次（0 全部 1 第一班 2 第二班，按发车先后）/ 车次号搜索高亮
     @State private var selectedTypes: Set<String> = []
-    @State private var directionFilter: Int = 0
+    @State private var shiftFilter: Int = 0
     @State private var codeSearch: String = ""
 
     private struct Point {
@@ -307,20 +307,28 @@ struct TimeSpaceDiagramView: View {
     private func prefix(of code: String) -> String {
         String(code.prefix(while: { $0.isLetter }))
     }
-    /// 方向按车次号奇偶：奇数下行、偶数上行（国铁编排惯例）
-    private func isDown(_ code: String) -> Bool? {
-        guard let n = TrainType.number(for: RoutingChain.expand(code).first ?? code)
-        else { return nil }
-        return n % 2 == 1
+    /// 发车时刻：本图轨迹最早一点（始发出发）
+    private func departMinutes(_ line: Line) -> Int {
+        line.points.map(\.minutes).min() ?? Int.max
     }
-    private func passesFilter(_ line: Line) -> Bool {
+    /// 按发车先后排序（同刻按车次号）：第一班=最早、第二班=次早；
+    /// 类型筛选已选时在该类型内排序
+    private func shiftRanked(_ allLines: [Line]) -> [Line] {
+        allLines
+            .filter { selectedTypes.isEmpty || selectedTypes.contains(prefix(of: $0.code)) }
+            .sorted {
+                let a = departMinutes($0), b = departMinutes($1)
+                return a != b ? a < b : $0.code < $1.code
+            }
+    }
+    private func passesFilter(_ line: Line, in allLines: [Line]) -> Bool {
         if !selectedTypes.isEmpty && !selectedTypes.contains(prefix(of: line.code)) {
             return false
         }
-        if directionFilter != 0 {
-            guard let down = isDown(line.code) else { return false }
-            if directionFilter == 1 && !down { return false }
-            if directionFilter == 2 && down { return false }
+        if shiftFilter != 0 {
+            let ranked = shiftRanked(allLines)
+            guard ranked.indices.contains(shiftFilter - 1) else { return false }
+            return ranked[shiftFilter - 1].code == line.code
         }
         return true
     }
@@ -337,8 +345,12 @@ struct TimeSpaceDiagramView: View {
         let presentTypes = ["G", "D", "C", "S"].filter { pre in
             allLines.contains { prefix(of: $0.code) == pre }
         }
-        let visibleCount = allLines.filter { passesFilter($0) }.count
-        let matchCount = allLines.filter { passesFilter($0) && isSearchMatch($0) }.count
+        let visibleCount = allLines.filter { passesFilter($0, in: allLines) }.count
+        let matchCount = allLines.filter { passesFilter($0, in: allLines) && isSearchMatch($0) }.count
+        let ranked = shiftRanked(allLines)
+        let shiftText = ranked.prefix(2).enumerated().map { i, l in
+            "\(i == 0 ? "第一班" : "第二班") \(l.code) \(l.points.min(by: { $0.minutes < $1.minutes })?.label ?? "")"
+        }.joined(separator: " · ")
         VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -356,12 +368,12 @@ struct TimeSpaceDiagramView: View {
                         }
                     }
                     Divider().frame(height: 22)
-                    filterChip(label: "全部方向", selected: directionFilter == 0,
-                               tint: .blue, textColor: .white) { directionFilter = 0 }
-                    filterChip(label: "下行", selected: directionFilter == 1,
-                               tint: .blue, textColor: .white) { directionFilter = 1 }
-                    filterChip(label: "上行", selected: directionFilter == 2,
-                               tint: .blue, textColor: .white) { directionFilter = 2 }
+                    filterChip(label: "全部班次", selected: shiftFilter == 0,
+                               tint: .blue, textColor: .white) { shiftFilter = 0 }
+                    filterChip(label: "第一班", selected: shiftFilter == 1,
+                               tint: .blue, textColor: .white) { shiftFilter = 1 }
+                    filterChip(label: "第二班", selected: shiftFilter == 2,
+                               tint: .blue, textColor: .white) { shiftFilter = 2 }
                 }
                 .padding(.horizontal, 2).padding(.vertical, 2)
             }
@@ -380,7 +392,7 @@ struct TimeSpaceDiagramView: View {
             .background(Color(UIColor.tertiarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: 10))
             Text(searchQuery.isEmpty
-                 ? "筛选轨迹：显示 \(visibleCount)/\(allLines.count) 趟（方向按车次号奇偶：奇数下行、偶数上行）"
+                 ? "筛选轨迹：显示 \(visibleCount)/\(allLines.count) 趟（按发车先后\(shiftText.isEmpty ? "" : "：" + shiftText)）"
                  : (matchCount > 0
                     ? "高亮 \(matchCount) 趟匹配「\(searchQuery)」的轨迹，其余变淡"
                     : "本图没有匹配「\(searchQuery)」的车次"))
@@ -395,8 +407,7 @@ struct TimeSpaceDiagramView: View {
                 .font(.caption).bold()
                 .foregroundColor(selected ? textColor : .primary)
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(selected ? tint : tint.opacity(0.18), in: Capsule())
-                .overlay(Capsule().stroke(Color.secondary.opacity(0.45), lineWidth: 0.7))
+                .ttGlassChip(highlighted: selected, tint: tint)
         }
         .buttonStyle(.plain)
     }
@@ -414,18 +425,18 @@ struct TimeSpaceDiagramView: View {
                             Label("返回", systemImage: "chevron.left")
                                 .font(.caption).bold()
                                 .padding(.horizontal, 12).padding(.vertical, 7)
-                                .background(.ultraThinMaterial, in: Capsule())
+                                .ttGlassCapsule()
                         }
                         .buttonStyle(.plain)
                         Spacer()
                         Button { zoom = max(0.5, zoom / 1.4) } label: {
                             Image(systemName: "minus.magnifyingglass")
-                                .padding(9).background(.ultraThinMaterial, in: Circle())
+                                .padding(9).ttGlassCircle()
                         }
                         .buttonStyle(.plain)
                         Button { zoom = min(4, zoom * 1.4) } label: {
                             Image(systemName: "plus.magnifyingglass")
-                                .padding(9).background(.ultraThinMaterial, in: Circle())
+                                .padding(9).ttGlassCircle()
                         }
                         .buttonStyle(.plain)
                     }
@@ -499,7 +510,7 @@ struct TimeSpaceDiagramView: View {
                 let y: (String) -> CGFloat = { topPad + (stationY[$0] ?? 0) }
                 let seqSet = Set(seq)
                 // 只画骨架/入选站名线上的点，区段外与未入选支线站的点不进图
-                let drawLines: [Line] = allLines.filter { passesFilter($0) }.compactMap { line in
+                let drawLines: [Line] = allLines.filter { passesFilter($0, in: allLines) }.compactMap { line in
                     var l = line
                     l.points = line.points.filter { seqSet.contains($0.station) }
                     return l.points.count >= 2 ? l : nil
@@ -1252,7 +1263,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (33)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (34)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

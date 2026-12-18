@@ -32,7 +32,7 @@ extension View {
     @ViewBuilder
     func ttGlassChip(highlighted: Bool, tint: Color = .blue) -> some View {
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular.tint(highlighted ? tint : tint.opacity(0.35)),
+            self.glassEffect(.regular.tint(highlighted ? tint : tint.opacity(0.35)).interactive(),
                              in: Capsule())
         } else {
             self.background(highlighted ? tint : tint.opacity(0.15),
@@ -40,8 +40,31 @@ extension View {
         }
     }
 
-    // 主按钮/小按钮不用系统玻璃按钮样式：iOS 26 玻璃按钮按压有形变回弹，
-    // 用户真机反馈点击会弹一下。改稳定样式：尺寸恒定，按压只变透明度。
+    // 按钮液态玻璃：系统原生单层 glassEffect，不手搭衬底/描边/阴影
+    @ViewBuilder
+    func ttGlassCapsule(tint: Color? = nil) -> some View {
+        if #available(iOS 26.0, *) {
+            if let tint {
+                self.glassEffect(.regular.tint(tint).interactive(), in: Capsule())
+            } else {
+                self.glassEffect(.regular.interactive(), in: Capsule())
+            }
+        } else if let tint {
+            self.background(tint, in: Capsule())
+        } else {
+            self.background(.ultraThinMaterial, in: Capsule())
+        }
+    }
+    @ViewBuilder
+    func ttGlassCircle() -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            self.background(.ultraThinMaterial, in: Circle())
+        }
+    }
+
+    // 主按钮/小按钮液态玻璃单层（glassEffect），尺寸恒定、按压只变透明度防弹跳
     func ttProminentButton() -> some View {
         self.buttonStyle(TTStableProminentButtonStyle())
     }
@@ -55,7 +78,7 @@ extension View {
     }
 }
 
-/// 稳定主按钮：蓝色胶囊，按压仅降透明度，无缩放/形变/位移
+/// 稳定主按钮：蓝色液态玻璃胶囊单层，按压仅降透明度，无缩放/形变/位移
 struct TTStableProminentButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
@@ -63,13 +86,13 @@ struct TTStableProminentButtonStyle: ButtonStyle {
             .foregroundColor(.white)
             .padding(.horizontal, 18)
             .frame(minHeight: 38)
-            .background(Color.blue.opacity(isEnabled ? 1 : 0.4), in: Capsule())
+            .ttGlassCapsule(tint: Color.blue.opacity(isEnabled ? 1 : 0.4))
             .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(Capsule())
     }
 }
 
-/// 稳定小按钮：半透明材质胶囊，按压仅降透明度
+/// 稳定小按钮：液态玻璃胶囊单层，按压仅降透明度
 struct TTStableGlassButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
@@ -77,22 +100,20 @@ struct TTStableGlassButtonStyle: ButtonStyle {
             .foregroundColor(.primary)
             .padding(.horizontal, 14)
             .frame(minHeight: 34)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(Color.secondary.opacity(0.25), lineWidth: 0.5))
+            .ttGlassCapsule()
             .opacity(!isEnabled ? 0.4 : (configuration.isPressed ? 0.7 : 1))
             .contentShape(Capsule())
     }
 }
 
-/// 稳定圆钮：半透明材质圆形，按压仅降透明度
+/// 稳定圆钮：液态玻璃圆形单层，按压仅降透明度
 struct TTStableCircleButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundColor(.primary)
             .frame(width: 40, height: 40)
-            .background(.ultraThinMaterial, in: Circle())
-            .overlay(Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 0.5))
+            .ttGlassCircle()
             .opacity(!isEnabled ? 0.4 : (configuration.isPressed ? 0.7 : 1))
             .contentShape(Circle())
     }

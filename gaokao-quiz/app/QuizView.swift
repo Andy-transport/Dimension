@@ -1,0 +1,529 @@
+import SwiftUI
+
+// MARK: 刷题筛选（年份/科目/试卷动态生成，后续分批加卷不改代码）
+struct PracticeView: View {
+    @EnvironmentObject var store: Store
+    @State private var subject: String = "all"
+    @State private var kind: String = "all"
+    @State private var type: String = "all"
+    @State private var year: Int = 0          // 0 = 全部年份
+    @State private var paper: String = "all"
+    @State private var point: String = "all"
+    @State private var count: Int = 10
+    @State private var quiz: QuizConfig? = nil
+    @State private var showAI = false
+
+    init(presetSubject: String? = nil) {
+        _subject = State(initialValue: presetSubject ?? "all")
+    }
+
+    /// 试卷列表：从 papers 审计与 questions 动态合并生成（后续分批加卷不改代码）。
+    /// questions 中有题的试卷标注题数；仅在 papers 审计中、尚无题目的标注「未收录」。
+    var paperOptions: [(name: String, label: String)] {
+        var counts: [String: Int] = [:]
+        for q in store.questions where (subject == "all" || q.subject == subject)
+            && (year == 0 || q.year == year) && !q.paper.isEmpty {
+            counts[q.paper, default: 0] += 1
+        }
+        var auditOnly = Set<String>()
+        for p in store.papers where (subject == "all" || p.subject == subject)
+            && (year == 0 || p.year == year) && !p.paper.isEmpty && counts[p.paper] == nil {
+            auditOnly.insert(p.paper)
+        }
+        let withQuestions = counts.keys.sorted().map { (name: $0, label: "\($0)（\(counts[$0] ?? 0) 题）") }
+        let without = auditOnly.sorted().map { (name: $0, label: "\($0)（未收录）") }
+        return withQuestions + without
+    }
+    var yearOptions: [Int] {
+        var ys = Set<Int>()
+        for p in store.papers { if let y = p.year { ys.insert(y) } }
+        for q in store.questions { if let y = q.year { ys.insert(y) } }
+        return ys.sorted(by: >)
+    }
+    var pointOptions: [String] {
+        subject == "all" ? [] : store.knowledgePoints(subject: subject)
+    }
+    var filtered: [Question] {
+        store.questions.filter { q in
+            (subject == "all" || q.subject == subject)
+            && (kind == "all" || q.kind == kind)
+            && (type == "all" || q.type == type)
+            && (year == 0 || q.year == year)
+            && (paper == "all" || q.paper == paper)
+            && (point == "all" || q.knowledge.contains(point))
+        }
+    }
+
+    var body: some View {
+        Form {
+            if let err = store.loadError {
+                Section { Label(err, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            }
+            Section("筛选") {
+                Picker("科目", selection: $subject) {
+                    Text("全部科目").tag("all")
+                    ForEach(Subject.allCases) { s in Text(s.name).tag(s.rawValue) }
+                }
+                .onChange(of: subject) { _ in point = "all"; paper = "all" }
+                Picker("真题 / 模拟", selection: $kind) {
+                    Text("全部").tag("all"); Text("真题").tag("real"); Text("模拟题").tag("mock")
+                }
+                Picker("年份", selection: $year) {
+                    Text("全部年份").tag(0)
+                    ForEach(yearOptions, id: \.self) { y in Text("\(y) 年").tag(y) }
+                }
+                .onChange(of: year) { _ in paper = "all" }
+                Picker("试卷（地区）", selection: $paper) {
+                    Text("全部试卷").tag("all")
+                    ForEach(paperOptions, id: \.name) { p in Text(p.label).tag(p.name) }
+                }
+                Picker("题型", selection: $type) {
+                    Text("全部题型").tag("all")
+                    Text("单选").tag("single"); Text("多选").tag("multiple")
+                    Text("填空").tag("fill"); Text("主观题").tag("subjective")
+                }
+                if subject != "all" {
+                    Picker("知识点", selection: $point) {
+                        Text("全部知识点").tag("all")
+                        ForEach(pointOptions, id: \.self) { p in Text(p).tag(p) }
+                    }
+                }
+                Stepper("题量：\(count) 题", value: $count, in: 1...50)
+            }
+            Section {
+                Text("符合条件的题目共 \(filtered.count) 道")
+                    .foregroundStyle(.secondary)
+                Button {
+                    let picked = Array(filtered.shuffled().prefix(count))
+                    quiz = QuizConfig(title: "刷题练习", questionIDs: picked.map { $0.id })
+                } label: {
+                    Label("开始刷题", systemImage: "play.fill").font(.headline)
+                }
+                .disabled(filtered.isEmpty)
+            }
+            Section("AI 生成模拟题") {
+                Text("按科目与知识点用 Gemini 生成模拟题，预览确认后加入题库（标注为 AI 生成模拟题）。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button { showAI = true } label: { Label("AI 出题", systemImage: "sparkles") }
+            }
+        }
+        .navigationTitle("刷题")
+        .fullScreenCover(item: $quiz) { cfg in QuizSessionView(config: cfg) }
+        .sheet(isPresented: $showAI) { AIGenerateView() }
+    }
+}
+
+// MARK: AI 出题（预览确认再入库）
+struct AIGenerateView: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @State private var subject: Subject = .math
+    @State private var point: String = ""
+    @State private var count: Int = 5
+    @State private var loading = false
+    @State private var error: String? = nil
+    @State private var preview: [Question] = []
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("出题条件") {
+                    Picker("科目", selection: $subject) {
+                        ForEach(Subject.allCases) { s in Text(s.name).tag(s) }
+                    }
+                    let pts = store.knowledgePoints(subject: subject.rawValue)
+                    if !pts.isEmpty {
+                        Picker("知识点", selection: $point) {
+                            Text("请选择").tag("")
+                            ForEach(pts, id: \.self) { p in Text(p).tag(p) }
+                        }
+                    }
+                    TextField("或手动输入知识点", text: $point)
+                    Stepper("题量：\(count) 题", value: $count, in: 1...10)
+                }
+                if !GeminiClient.hasKey {
+                    Section {
+                        Label("还没填 Gemini API Key，请先到「我的 → 设置」填入你自己的 Key。", systemImage: "key")
+                            .foregroundStyle(.orange)
+                    }
+                }
+                Section {
+                    Button {
+                        Task { await generate() }
+                    } label: {
+                        if loading { ProgressView() } else { Label("生成题目", systemImage: "sparkles") }
+                    }
+                    .disabled(loading || point.trimmingCharacters(in: .whitespaces).isEmpty)
+                    if let error { Text(error).foregroundStyle(.red).font(.footnote) }
+                }
+                if !preview.isEmpty {
+                    Section("预览（确认后加入题库，标注 AI 生成模拟题）") {
+                        ForEach(preview) { q in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(q.metaLine).font(.caption).foregroundStyle(.secondary)
+                                RichText(text: q.stem, size: 15)
+                                Text("答案：\(q.answerText)").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        Button {
+                            store.addAIQuestions(preview)
+                            dismiss()
+                        } label: { Label("确认加入题库（\(preview.count) 题）", systemImage: "checkmark.circle.fill") }
+                    }
+                }
+            }
+            .navigationTitle("AI 出题")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+        }
+    }
+    private func generate() async {
+        loading = true; error = nil; preview = []
+        do {
+            preview = try await GeminiClient.generateMockQuestions(
+                subject: subject, knowledge: point.trimmingCharacters(in: .whitespaces), count: count)
+        } catch {
+            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+        loading = false
+    }
+}
+
+// MARK: 刷题会话
+struct QuizSessionView: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    let config: QuizConfig
+    @State private var index: Int
+    @State private var finished = false
+    @State private var sessionCorrect = 0
+    @State private var sessionAnswered = 0
+
+    init(config: QuizConfig) {
+        self.config = config
+        _index = State(initialValue: config.startIndex)
+    }
+    var questions: [Question] { store.questions(ids: config.questionIDs) }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if questions.isEmpty {
+                    ContentUnavailableViewCompat(title: "暂无题目", message: "这组题目为空或题库尚未加载。")
+                } else if finished {
+                    VStack(spacing: 16) {
+                        Image(systemName: "flag.checkered").font(.system(size: 44)).foregroundStyle(.tint)
+                        Text("本组完成").font(.title2.bold())
+                        Text("共 \(sessionAnswered) 题，答对 \(sessionCorrect) 题"
+                             + (sessionAnswered > 0 ? "，正确率 \(Int(Double(sessionCorrect) / Double(sessionAnswered) * 100))%" : ""))
+                            .foregroundStyle(.secondary)
+                        Button("返回") { dismiss() }.buttonStyle(.borderedProminent)
+                    }
+                    .padding()
+                } else {
+                    QuestionView(question: questions[min(index, questions.count - 1)],
+                                 isLast: index >= questions.count - 1) { correct in
+                        sessionAnswered += 1
+                        if correct { sessionCorrect += 1 }
+                        if index + 1 < questions.count {
+                            index += 1
+                            store.saveLastQuiz(title: config.title, ids: config.questionIDs, index: index)
+                        } else {
+                            finished = true
+                        }
+                    }
+                    .id(questions[min(index, questions.count - 1)].id + "-\(index)")
+                }
+            }
+            .navigationTitle(config.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("退出") { dismiss() } }
+                if !questions.isEmpty && !finished {
+                    ToolbarItem(placement: .principal) {
+                        Text("\(min(index + 1, questions.count)) / \(questions.count)")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .safeAreaInset(edge: .top) {
+                if !questions.isEmpty && !finished {
+                    ProgressView(value: Double(index), total: Double(max(questions.count, 1)))
+                        .padding(.horizontal)
+                }
+            }
+        }
+        .onAppear {
+            store.saveLastQuiz(title: config.title, ids: config.questionIDs, index: index)
+        }
+    }
+}
+
+struct ContentUnavailableViewCompat: View {
+    var title: String
+    var message: String
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "tray").font(.system(size: 40)).foregroundStyle(.secondary)
+            Text(title).font(.headline)
+            Text(message).font(.subheadline).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: 单题作答
+struct QuestionView: View {
+    @EnvironmentObject var store: Store
+    let question: Question
+    var isLast: Bool
+    var onNext: (Bool) -> Void
+
+    @State private var selected: Set<Int> = []
+    @State private var fillText: String = ""
+    @State private var subjectiveText: String = ""
+    @State private var submitted = false
+    @State private var judgedCorrect: Bool? = nil
+    @State private var showScratch = false
+    @State private var aiText: String? = nil
+    @State private var aiTitle = ""
+    @State private var aiLoading = false
+    @State private var aiError: String? = nil
+    @State private var showAIResult = false
+
+    var isChoice: Bool { question.type == "single" || question.type == "multiple" }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text(question.metaLine).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(String(repeating: "★", count: min(max(question.difficulty, 1), 5)))
+                        .font(.caption).foregroundStyle(.orange)
+                }
+                if !question.knowledge.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(question.knowledge, id: \.self) { k in
+                                Text(k).font(.caption)
+                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                    .background(.ultraThinMaterial, in: Capsule())
+                            }
+                        }
+                    }
+                }
+                if !question.material.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("材料").font(.subheadline.bold())
+                        RichText(text: question.material, size: 16)
+                    }
+                    .padding(12)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                }
+                RichText(text: question.stem, size: 18)
+                if !question.figureNote.isEmpty {
+                    Label(question.figureNote, systemImage: "photo")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+
+                if isChoice { choiceOptions }
+                else if question.type == "fill" {
+                    TextField("输入你的答案", text: $fillText)
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(submitted)
+                } else {
+                    TextEditor(text: $subjectiveText)
+                        .frame(minHeight: 140)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
+                        .disabled(submitted)
+                    Text("写完后提交，对照参考要点自评；也可以让 AI 批改。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+
+                actionButtons
+                if submitted { resultSection }
+            }
+            .padding()
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+        }
+        .sheet(isPresented: $showScratch) { ScratchPadView() }
+        .sheet(isPresented: $showAIResult) {
+            NavigationStack {
+                ScrollView {
+                    if aiLoading {
+                        VStack(spacing: 12) { ProgressView(); Text("AI 思考中…").foregroundStyle(.secondary) }
+                            .padding(.top, 60)
+                    } else if let aiError {
+                        Text(aiError).foregroundStyle(.red).padding()
+                    } else if let aiText {
+                        RichText(text: aiText, size: 16).padding()
+                    }
+                }
+                .navigationTitle(aiTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭") { showAIResult = false }
+                    }
+                }
+            }
+        }
+    }
+
+    private var choiceOptions: some View {
+        VStack(spacing: 10) {
+            ForEach(Array(question.options.enumerated()), id: \.offset) { i, opt in
+                Button {
+                    guard !submitted else { return }
+                    if question.type == "single" { selected = [i] }
+                    else if selected.contains(i) { selected.remove(i) } else { selected.insert(i) }
+                } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Text(GeminiClient.letter(i))
+                            .font(.headline)
+                            .frame(width: 28, height: 28)
+                            .background(optionBadgeColor(i), in: Circle())
+                            .foregroundStyle(selected.contains(i) || (submitted && question.answerIndex.indices.contains(i)) ? .white : .primary)
+                        RichText(text: opt, size: 16)
+                        Spacer()
+                        if submitted && question.answerIndex.indices.contains(i) {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        } else if submitted && selected.contains(i) {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                        }
+                    }
+                    .padding(12)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12)
+                        .stroke(selected.contains(i) ? Color.accentColor : .clear, lineWidth: 2))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+    private func optionBadgeColor(_ i: Int) -> Color {
+        if submitted && question.answerIndex.indices.contains(i) { return .green }
+        if submitted && selected.contains(i) { return .red }
+        if selected.contains(i) { return .accentColor }
+        return Color.secondary.opacity(0.2)
+    }
+
+    private var canSubmit: Bool {
+        if isChoice { return !selected.isEmpty }
+        if question.type == "fill" { return !fillText.trimmingCharacters(in: .whitespaces).isEmpty }
+        return true
+    }
+
+    private var actionButtons: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Button { showScratch = true } label: { Label("草稿板", systemImage: "pencil.and.scribble") }
+                    .buttonStyle(.bordered)
+                Button { store.toggleFavorite(id: question.id) } label: {
+                    Label(store.favorites.contains(question.id) ? "已收藏" : "收藏",
+                          systemImage: store.favorites.contains(question.id) ? "star.fill" : "star")
+                }
+                .buttonStyle(.bordered)
+                Button { Task { await runAI(title: "AI 讲解") { try await GeminiClient.explain(question: question) } } } label: {
+                    Label("AI 讲解", systemImage: "sparkles")
+                }
+                .buttonStyle(.bordered)
+            }
+            if question.type == "subjective" {
+                Button {
+                    Task {
+                        await runAI(title: "AI 批改") {
+                            try await GeminiClient.grade(question: question, studentAnswer: subjectiveText)
+                        }
+                    }
+                } label: { Label("AI 批改我的作答", systemImage: "checklist") }
+                .buttonStyle(.bordered)
+                .disabled(subjectiveText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if !submitted {
+                Button { submit() } label: {
+                    Text("提交答案").font(.headline).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canSubmit)
+            }
+        }
+    }
+
+    private func submit() {
+        submitted = true
+        if isChoice {
+            let correct = selected == question.answerIndex.indices
+            judgedCorrect = correct
+            store.recordAnswer(id: question.id, correct: correct)
+        } else if question.type == "fill" {
+            let correct = normalize(fillText) == normalize(question.answerText)
+            judgedCorrect = correct
+            store.recordAnswer(id: question.id, correct: correct)
+        }
+        // 主观题等自评后再记
+    }
+    private func normalize(_ s: String) -> String {
+        s.lowercased()
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "　", with: "")
+            .replacingOccurrences(of: "，", with: ",")
+            .replacingOccurrences(of: "。", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    @ViewBuilder
+    private var resultSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let judgedCorrect {
+                Label(judgedCorrect ? "答对了" : "答错了，已加入错题本",
+                      systemImage: judgedCorrect ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .font(.headline)
+                    .foregroundStyle(judgedCorrect ? .green : .red)
+            }
+            Text("参考答案").font(.subheadline.bold())
+            RichText(text: question.answerText.isEmpty ? "（无）" : question.answerText, size: 16)
+            if !question.explanation.isEmpty {
+                Text("解析").font(.subheadline.bold())
+                RichText(text: question.explanation, size: 16)
+            }
+            if !question.source.isEmpty {
+                Text("来源：\(question.source)").font(.caption).foregroundStyle(.secondary)
+            }
+            if question.type == "subjective" && judgedCorrect == nil {
+                HStack(spacing: 10) {
+                    Button {
+                        judgedCorrect = true
+                        store.recordAnswer(id: question.id, correct: true)
+                    } label: { Label("我答对了", systemImage: "checkmark") }
+                    .buttonStyle(.bordered)
+                    Button {
+                        judgedCorrect = false
+                        store.recordAnswer(id: question.id, correct: false)
+                    } label: { Label("我答错了", systemImage: "xmark") }
+                    .buttonStyle(.bordered)
+                }
+            }
+            Button {
+                onNext(judgedCorrect ?? false)
+            } label: {
+                Text(isLast ? "完成本组" : "下一题").font(.headline).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(question.type == "subjective" && judgedCorrect == nil)
+        }
+        .padding(12)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func runAI(title: String, _ work: @escaping () async throws -> String) async {
+        aiTitle = title; aiText = nil; aiError = nil; aiLoading = true; showAIResult = true
+        do { aiText = try await work() }
+        catch { aiError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+        aiLoading = false
+    }
+}

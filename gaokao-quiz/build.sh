@@ -134,8 +134,8 @@ echo "BundleID:"; plutil -extract CFBundleIdentifier raw "$APP_DIR/Info.plist"
 echo "DisplayName:"; plutil -extract CFBundleDisplayName raw "$APP_DIR/Info.plist"
 echo "Version:"; plutil -extract CFBundleShortVersionString raw "$APP_DIR/Info.plist"
 plutil -extract CFBundleVersion raw "$APP_DIR/Info.plist"
-echo "Bundle files:"
-find "$APP_DIR" -type f | sort
+echo "Bundle file count:"
+find "$APP_DIR" -type f | wc -l
 VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP_DIR/Info.plist")
 cd build
 zip -qr "../artifacts/GaokaoQuiz-$VERSION-unsigned.ipa" Payload

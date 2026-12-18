@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct TietongApp: App {
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab = 0
     @State private var showSplash = true
     @State private var splashOpacity = 1.0
@@ -18,18 +19,20 @@ struct TietongApp: App {
                     .tabItem { Label { Text("车次").foregroundStyle(selectedTab == 0 ? Color.blue : Color.white) } icon: { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite") } }
                     .tag(0)
                 RoutingQueryView()
-                    .tabItem { Label("交路", systemImage: "arrow.triangle.branch") }
+                    .tabItem { Label("交路", systemImage: selectedTab == 1 ? "arrow.triangle.branch.fill" : "arrow.triangle.branch") }
                     .tag(1)
                 PlanMapView()
-                    .tabItem { Label("规划图", systemImage: "map") }
+                    .tabItem { Label("规划图", systemImage: selectedTab == 2 ? "map.fill" : "map") }
                     .tag(2)
                 StationMapView()
-                    .tabItem { Label("地图", systemImage: "mappin.and.ellipse") }
+                    .tabItem { Label("地图", systemImage: selectedTab == 3 ? "mappin.circle.fill" : "mappin.and.ellipse") }
                     .tag(3)
                 AboutView()
-                    .tabItem { Label("关于", systemImage: "info.circle") }
+                    .tabItem { Label("关于", systemImage: selectedTab == 4 ? "info.circle.fill" : "info.circle") }
                     .tag(4)
             }
+            // 底栏选中实心、未选中空心：深色选中白、浅色选中黑（车次蓝车头例外，选中蓝/未选中白）
+            .tint(colorScheme == .dark ? .white : .black)
             .ttSidebarAdaptable()
             .onReceive(NotificationCenter.default.publisher(for: .ttMapSetStation)) { _ in
                 selectedTab = 0

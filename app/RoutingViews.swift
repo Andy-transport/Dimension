@@ -297,10 +297,13 @@ struct RoutingSectionView: View {
                 Text(errorText).font(.subheadline).foregroundColor(.secondary)
             } else {
                 if let latest = sightings.first {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("车型：\(latest.modelName)").bold()
-                        Text("最近担当车组：\(latest.emuDisplay)（\(latest.dateText)）")
-                            .font(.subheadline).foregroundColor(.secondary)
+                    HStack(alignment: .center, spacing: 12) {
+                        EMUIconView(model: latest.modelName, width: 64)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("车型：\(latest.modelName)").bold()
+                            Text("最近担当车组：\(latest.emuDisplay)（\(latest.dateText)）")
+                                .font(.subheadline).foregroundColor(.secondary)
+                        }
                     }
                 } else {
                     Text("暂未收录该车次的运用记录")
@@ -340,9 +343,10 @@ struct RoutingSectionView: View {
                     Divider()
                     Text("近期担当记录").font(.subheadline).bold()
                     ForEach(Array(sightings.prefix(10))) { s in
-                        HStack {
+                        HStack(spacing: 8) {
                             Text(s.dateText).font(.caption).foregroundColor(.secondary)
                             Spacer()
+                            EMUIconView(model: s.modelName, width: 40)
                             Text(s.emuDisplay).font(.subheadline)
                         }
                     }
@@ -475,9 +479,14 @@ struct RoutingQueryView: View {
                                     .font(.caption).bold().foregroundColor(.orange)
                             }
                             if let first = emuSightings.first {
-                                Text("\(first.emuDisplay)").font(.title3).bold()
-                                Text("车型：\(first.modelName)")
-                                    .font(.subheadline).foregroundColor(.secondary)
+                                HStack(alignment: .center, spacing: 12) {
+                                    EMUIconView(model: first.modelName, width: 72)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("\(first.emuDisplay)").font(.title3).bold()
+                                        Text("车型：\(first.modelName)")
+                                            .font(.subheadline).foregroundColor(.secondary)
+                                    }
+                                }
                             }
                             let seriesEmus = Array(Set(emuSightings.map(\.emuDisplay))).sorted()
                             if seriesEmus.count > 1 {

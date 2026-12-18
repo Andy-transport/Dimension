@@ -24,6 +24,16 @@ extension View {
         }
     }
 
+    /// 席别小标签等胶囊面：iOS 26 系统玻璃，低版本系统材质
+    @ViewBuilder
+    func ttGlassCapsule() -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: Capsule())
+        } else {
+            self.background(.ultraThinMaterial, in: Capsule())
+        }
+    }
+
     @ViewBuilder
     func ttProminentButton() -> some View {
         if #available(iOS 26.0, *) {
@@ -63,6 +73,20 @@ struct Chip: View {
             .foregroundColor(highlighted ? .white : .primary)
             .padding(.horizontal, 10).padding(.vertical, 5)
             .ttGlassChip(highlighted: highlighted)
+    }
+}
+
+/// 多个玻璃元素成组（筛选胶囊、席别标签、出发/到达+交换）：
+/// iOS 26 用系统 GlassEffectContainer 让玻璃融合为一层，低版本直接平铺。
+struct TTGlassContainer<Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content() }
+        } else {
+            content()
+        }
     }
 }
 
@@ -379,6 +403,7 @@ struct TrainResultsView: View {
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
+            TTGlassContainer(spacing: 8) {
             HStack(spacing: 8) {
                 ForEach(["全部"] + TrainType.filterPrefixes, id: \.self) { f in
                     Button { filter = f } label: {
@@ -387,6 +412,7 @@ struct TrainResultsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
             }
             .padding(.horizontal, 2)
         }
@@ -490,6 +516,7 @@ struct SeatChipsView: View {
 
     var body: some View {
         let columns = [GridItem(.adaptive(minimum: 92), spacing: 6, alignment: .leading)]
+        TTGlassContainer(spacing: 6) {
         LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
             ForEach(seats) { seat in
                 HStack(spacing: 4) {
@@ -503,8 +530,9 @@ struct SeatChipsView: View {
                     }
                 }
                 .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(Color.primary.opacity(0.06), in: Capsule())
+                .ttGlassCapsule()
             }
+        }
         }
     }
 }

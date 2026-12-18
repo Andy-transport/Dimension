@@ -13,3 +13,5 @@
 - 编译：借 Andy-transport/VitreaCard 的 `tuxing-live-build` 分支 CircleCI（`.circleci/config.yml`，Xcode 27.3），产物未签名 IPA `TuxingLive-1.0.0-unsigned.ipa`。
 
 未实测项见 `BUILD-RECORD.md`：12306 实时查询须国内真机验证（VM 海外出口连 kyfw.12306.cn 超时）。
+- 液态玻璃：iOS 26+ 系统原生单层玻璃（`glassEffect` / `GlassEffectContainer` / `.buttonStyle(.glass)` / `.glassProminent`，全部 `#available(iOS 26, *)` 守卫），覆盖查询卡片、出发/到达与交换按钮、日期行、筛选胶囊、查询按钮、车次卡片与席别标签、详情席别/票价区、交路页卡片与按钮；底栏系统原生 TabView。无手搭衬底/描边/阴影双层；iOS 16–25 回退系统材质（ultraThinMaterial / bordered）。
+- 动车组图标：原创矢量（`app/EMUIcon.swift`，SwiftUI Canvas 原生绘制，无图片资源，不画 logo、不描摹现成插画），按家族区分鼻型与色带：CRH1、CRH2、CRH3、CRH5、CRH6、CRH380、CR400AF、CR400BF、CR300AF、CR300BF、CJ 城际、通用动车组兜底；modelName 最长前缀匹配（如 CR400AF-A、CRH2A、CRH380AL），匹配不上用通用图。显示于交路结果「车型」行、近期担当记录、车组号查询结果、车次详情交路区车型处。

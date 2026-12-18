@@ -10,7 +10,7 @@ mkdir -p "$APP_DIR" artifacts
 xcrun -sdk iphoneos swiftc -target arm64-apple-ios16.0 -O -parse-as-library \
   -module-name TuxingLive \
   -framework SwiftUI -framework UIKit -framework Foundation -framework Compression \
-  app/TietongApp.swift app/Models.swift app/OfflineData.swift app/Services.swift app/Cache.swift app/Views.swift app/RoutingViews.swift \
+  app/TietongApp.swift app/Models.swift app/OfflineData.swift app/Services.swift app/Cache.swift app/Views.swift app/RoutingViews.swift app/EMUIcon.swift \
   -o "$APP_DIR/TuxingLive"
 cp app/Info.plist "$APP_DIR/Info.plist"
 python3 -c "import base64; open('build/Payload/TuxingLive.app/trains.json.gz','wb').write(base64.b64decode(open('app/trains.json.gz.b64').read()))"

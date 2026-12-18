@@ -58,6 +58,18 @@ extension View {
             self.buttonStyle(.bordered)
         }
     }
+
+    /// 圆形玻璃按钮（交换钮）：.glass + circle 形状 / 回退 bordered
+    @ViewBuilder
+    func ttGlassCircleButton() -> some View {
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glass).buttonBorderShape(.circle)
+        } else if #available(iOS 17.0, *) {
+            self.buttonStyle(.bordered).buttonBorderShape(.circle)
+        } else {
+            self.buttonStyle(.bordered)
+        }
+    }
 }
 
 struct Chip: View {
@@ -236,8 +248,7 @@ struct TrainQueryView: View {
                         .font(.body).bold().foregroundColor(.blue)
                         .padding(2)
                 }
-                .ttGlassButton()
-                .buttonBorderShape(.circle)
+                .ttGlassCircleButton()
                 Spacer()
                 Button { pickingTo = true } label: {
                     VStack(alignment: .trailing, spacing: 2) {

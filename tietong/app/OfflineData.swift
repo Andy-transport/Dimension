@@ -128,6 +128,130 @@ final class OfflineData {
         }
     }
 
+
+    // MARK: - 按车次号查询（离线包，不联网）
+
+    /// 车次号规范化：去空格、转大写（如 g21 -> G21）
+    static func normalizedTrainCode(_ raw: String) -> String {
+        raw.uppercased().filter { !$0.isWhitespace }
+    }
+
+    /// 精确按车次号查（不分大小写）；查不到返回 nil，不编造
+    func train(code raw: String) -> OfflineTrain? {
+        trainByCode[Self.normalizedTrainCode(raw)]
+    }
+
+    /// 部分车次号候选：精确命中排第一，其余按车次号前缀匹配（如 G2 -> G2、G21、G200…）
+    func searchTrains(_ raw: String, limit: Int = 50) -> [OfflineTrain] {
+        let q = Self.normalizedTrainCode(raw)
+        guard !q.isEmpty else { return [] }
+        var out: [OfflineTrain] = []
+        if let exact = trainByCode[q] { out.append(exact) }
+        let rest = trains.filter { $0.code != q && $0.code.hasPrefix(q) }
+            .sorted { a, b in
+                // 同前缀下短号在前、数字小在前
+                if a.code.count != b.code.count { return a.code.count < b.code.count }
+                return a.code < b.code
+            }
+        out.append(contentsOf: rest)
+        return Array(out.prefix(limit))
+    }
+
+    func searchTrainCount(_ raw: String) -> Int {
+        let q = Self.normalizedTrainCode(raw)
+        guard !q.isEmpty else { return 0 }
+        return trains.reduce(0) { $0 + ($1.code.hasPrefix(q) ? 1 : 0) }
+    }
+
+    func station(named name: String) -> Station? {
+        stationIndexByName[name].map { stations[$0] }
+    }
+
+    /// 整趟车的结果（始发站 -> 终到站），供车次号查询进详情
+    func fullResult(for train: OfflineTrain) -> TrainResult? {
+        guard let first = train.stops.first, let last = train.stops.last else { return nil }
+        return TrainResult(train: train, fromStop: first, toStop: last)
+    }
+
+    // MARK: - 同城替代站（离线包站名推断，缺数据不编造组合）
+    // 地区归属推断口径：以站名城市前缀为主——若某站名以另一站名为前缀
+    // （如「锦州北」以「锦州」为前缀、「北京朝阳」以「北京」为前缀），
+    // 归入该城市；城市站本身则收录所有同前缀站。少数站名不带城市前缀的
+    // 常用站用下表人工补充（仅列确属该市的站）。推断不到的站只算它自己，
+    // 不硬凑组合。结果页会标明每趟实际出发/到达站，请用户自行确认。
+
+    private static let manualCityExtras: [String: [String]] = [
+        "北京": ["清河", "大兴机场"],
+    ]
+
+    /// 该站所属城市名（推断不到返回站名本身）
+    func cityName(forStationName name: String) -> String {
+        // 人工补充表反查（如清河 -> 北京）
+        for (city, extras) in Self.manualCityExtras where extras.contains(name) {
+            return city
+        }
+        // 最长站名前缀：锦州北->锦州、北京朝阳->北京、石家庄北->石家庄
+        var best: String? = nil
+        for st in stations where st.name != name && name.hasPrefix(st.name) && st.name.count >= 2 {
+            if best == nil || st.name.count > best!.count { best = st.name }
+        }
+        if let best { return best }
+        // 兜底：去掉方向后缀后若有同前缀站（如某北/某南而某站本身不在包内）
+        for suffix in ["北", "南", "东", "西"] where name.hasSuffix(suffix) && name.count > 2 {
+            let base = String(name.dropLast())
+            if stations.contains(where: { $0.name.hasPrefix(base) && $0.name != name }) {
+                return base
+            }
+        }
+        return name
+    }
+
+    /// 同城站列表（含本站，去重；推断不到同城站时只有本站）
+    func sameCityStations(for station: Station) -> [Station] {
+        let city = cityName(forStationName: station.name)
+        var seen = Set<String>()
+        var out: [Station] = []
+        func add(_ st: Station) {
+            if seen.insert(st.name).inserted { out.append(st) }
+        }
+        // 城市站本身排第一，其余同前缀站随后，人工补充站最后
+        if let base = self.station(named: city) { add(base) }
+        for st in stations where st.name.hasPrefix(city) { add(st) }
+        for extra in Self.manualCityExtras[city] ?? [] {
+            if let st = self.station(named: extra) { add(st) }
+        }
+        if out.isEmpty { add(station) }
+        // 本站不在推断列表里时补上（如人工表外的站）
+        if !seen.contains(station.name) { add(station) }
+        return out
+    }
+
+    struct SameCityAlternative: Identifiable, Hashable {
+        var from: Station
+        var to: Station
+        var result: TrainResult
+        var id: String { result.train.code + "|" + from.name + "|" + to.name }
+    }
+
+    /// 同城其他站组合查询：出发城市站 × 到达城市站，排除原组合，按发车时刻排序
+    func sameCityAlternatives(from: Station, to: Station, date: Date,
+                              limit: Int = 60) -> [SameCityAlternative] {
+        let fromCity = sameCityStations(for: from)
+        let toCity = sameCityStations(for: to)
+        guard fromCity.count > 1 || toCity.count > 1 else { return [] }
+        var out: [SameCityAlternative] = []
+        for f in fromCity {
+            for t in toCity {
+                if f.name == from.name && t.name == to.name { continue }
+                if f.name == t.name { continue }
+                for r in query(from: f, to: t, date: date) {
+                    out.append(SameCityAlternative(from: f, to: t, result: r))
+                }
+            }
+        }
+        return Array(out.sorted { $0.result.departMin < $1.result.departMin }.prefix(limit))
+    }
+
     private func load() {
         guard let url = Bundle.main.url(forResource: "trains.json", withExtension: "gz"),
               let gz = try? Data(contentsOf: url) else {

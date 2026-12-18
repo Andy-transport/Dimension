@@ -77,7 +77,7 @@ enum TrainRoute: Hashable {
     case results(from: Station, to: Station, date: Date)
     case detail(result: TrainResult, from: Station, to: Station, date: Date)
     case compare(from: Station, to: Station)
-    case compareResults(from: Station, to: Station, before: Date, after: Date)
+    case compareResults(from: Station, to: Station, before: Date, after: Date, trainCode: String?)
 }
 
 struct TrainQueryView: View {
@@ -87,6 +87,8 @@ struct TrainQueryView: View {
     @State private var path: [TrainRoute] = []
     @State private var pickingFrom = false
     @State private var pickingTo = false
+    @State private var trainCodeInput = ""
+    @State private var trainCodeMessage: String?
 
     private var pack: OfflineData { OfflineData.shared }
     private var dateInPack: Bool { pack.dayOffset(for: date) != nil }
@@ -129,6 +131,8 @@ struct TrainQueryView: View {
                     .padding()
                     .ttSolidCard()
 
+                    trainCodeCard
+
                     Button {
                         path.append(.compare(from: from, to: to))
                     } label: {
@@ -165,17 +169,19 @@ struct TrainQueryView: View {
             .navigationDestination(for: TrainRoute.self) { route in
                 switch route {
                 case .results(let f, let t, let d):
-                    TrainResultsView(from: f, to: t, date: d) { result in
-                        path.append(.detail(result: result, from: f, to: t, date: d))
+                    TrainResultsView(from: f, to: t, date: d) { result, rf, rt in
+                        path.append(.detail(result: result, from: rf, to: rt, date: d))
                     }
                 case .detail(let result, let f, let t, let d):
                     TrainDetailView(result: result, from: f, to: t, date: d)
                 case .compare(let f, let t):
-                    CompareView(from: f, to: t) { before, after in
-                        path.append(.compareResults(from: f, to: t, before: before, after: after))
+                    CompareView(from: f, to: t) { before, after, code in
+                        path.append(.compareResults(from: f, to: t, before: before, after: after, trainCode: code))
                     }
-                case .compareResults(let f, let t, let b, let a):
-                    CompareResultsView(from: f, to: t, before: b, after: a)
+                case .compareResults(let f, let t, let b, let a, let code):
+                    CompareResultsView(from: f, to: t, before: b, after: a, trainCode: code) { result, rf, rt, d in
+                        path.append(.detail(result: result, from: rf, to: rt, date: d))
+                    }
                 }
             }
             .sheet(isPresented: $pickingFrom) {
@@ -200,6 +206,105 @@ struct TrainQueryView: View {
         }
         .buttonStyle(.plain)
     }
+
+    // MARK: 按车次号查询（离线包）
+    private var trainCodeCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("按车次号查询").bold()
+            HStack(spacing: 10) {
+                TextField("输入车次号，如 G21", text: $trainCodeInput)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { submitTrainCode() }
+                    .onChange(of: trainCodeInput) { newValue in
+                        let up = OfflineData.normalizedTrainCode(newValue)
+                        if up != newValue { trainCodeInput = up }
+                        trainCodeMessage = nil
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .ttInnerCard(cornerRadius: 12)
+                Button {
+                    submitTrainCode()
+                } label: {
+                    Text("查询").padding(.horizontal, 8).padding(.vertical, 6)
+                }
+                .ttProminentButton()
+            }
+            if let msg = trainCodeMessage {
+                Text(msg).font(.caption).foregroundColor(.orange)
+            }
+            trainCodeCandidates
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .ttSolidCard()
+    }
+
+    @ViewBuilder
+    private var trainCodeCandidates: some View {
+        let q = OfflineData.normalizedTrainCode(trainCodeInput)
+        if q.count >= 2 {
+            let candidates = pack.searchTrains(q, limit: 8)
+            let total = pack.searchTrainCount(q)
+            if candidates.isEmpty {
+                Text("离线包无此车次：\(q)。数据包覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟，查不到不等于现实中没有这趟车。")
+                    .font(.caption).foregroundColor(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(candidates) { train in
+                        Button { openTrain(train) } label: {
+                            HStack(spacing: 8) {
+                                Text(train.code).bold().foregroundColor(.primary)
+                                Chip(text: train.typeName)
+                                Spacer()
+                                Text("\(train.fromName) → \(train.toName)")
+                                    .font(.caption).foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if train.code != candidates.last?.code {
+                            Divider()
+                        }
+                    }
+                    if total > candidates.count {
+                        Text("共 \(total) 趟以 \(q) 开头，继续输入可缩小范围。")
+                            .font(.caption2).foregroundColor(.secondary)
+                            .padding(.top, 4)
+                    }
+                }
+            }
+        }
+    }
+
+    private func submitTrainCode() {
+        let q = OfflineData.normalizedTrainCode(trainCodeInput)
+        guard !q.isEmpty else {
+            trainCodeMessage = "先输入车次号，如 G21。"
+            return
+        }
+        if let train = pack.train(code: q) {
+            openTrain(train)
+        } else if pack.searchTrainCount(q) > 0 {
+            trainCodeMessage = "没有正好是 \(q) 的车次，下面是相近候选，点一趟查看。"
+        } else {
+            trainCodeMessage = "离线包无此车次：\(q)。"
+        }
+    }
+
+    private func openTrain(_ train: OfflineTrain) {
+        guard let result = pack.fullResult(for: train),
+              let f = pack.station(named: train.fromName),
+              let t = pack.station(named: train.toName) else {
+            trainCodeMessage = "离线包中 \(train.code) 的停站数据不完整，无法打开详情。"
+            return
+        }
+        trainCodeMessage = nil
+        path.append(.detail(result: result, from: f, to: t, date: date))
+    }
 }
 
 // MARK: - 二级结果页
@@ -208,12 +313,18 @@ struct TrainResultsView: View {
     var from: Station
     var to: Station
     var date: Date
-    var onSelect: (TrainResult) -> Void
+    var onSelect: (TrainResult, Station, Station) -> Void
     @State private var filter = "全部"
+    @State private var showAlternatives = false
 
     private var all: [TrainResult] { OfflineData.shared.query(from: from, to: to, date: date) }
     private var shown: [TrainResult] {
         filter == "全部" ? all : all.filter { $0.train.prefix == filter }
+    }
+    // 同城其他站替代（站名城市前缀推断，实际发到站逐趟标明）
+    private var alternatives: [OfflineData.SameCityAlternative] {
+        let list = OfflineData.shared.sameCityAlternatives(from: from, to: to, date: date)
+        return filter == "全部" ? list : list.filter { $0.result.train.prefix == filter }
     }
     private var inPack: Bool { OfflineData.shared.dayOffset(for: date) != nil }
 
@@ -242,17 +353,56 @@ struct TrainResultsView: View {
                         .font(.caption).foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(shown) { result in
-                        Button { onSelect(result) } label: {
+                        Button { onSelect(result, from, to) } label: {
                             TrainRowView(result: result, fromName: from.name, toName: to.name)
                         }
                         .buttonStyle(.plain)
                     }
+                }
+                if inPack {
+                    alternativesSection(directEmpty: all.isEmpty)
                 }
             }
             .padding()
         }
         .navigationTitle("\(from.name) → \(to.name)")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private func alternativesSection(directEmpty: Bool) -> some View {
+        let alts = alternatives
+        if !alts.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text(directEmpty ? "同城其他站有车" : "同城其他站补充")
+                        .font(.subheadline).bold()
+                    Spacer()
+                    Text("\(alts.count) 趟").font(.caption).foregroundColor(.secondary)
+                    if !directEmpty {
+                        Button(showAlternatives ? "收起" : "展开") { showAlternatives.toggle() }
+                            .ttGlassButton()
+                    }
+                }
+                Text("按站名城市前缀推断同城站组合（如锦州地区站 × 北京地区站），每趟实际出发/到达站见卡片，请确认车站再出行。")
+                    .font(.caption2).foregroundColor(.secondary)
+                if directEmpty || showAlternatives {
+                    ForEach(alts) { alt in
+                        Button { onSelect(alt.result, alt.from, alt.to) } label: {
+                            TrainRowView(result: alt.result, fromName: alt.from.name, toName: alt.to.name)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            .ttSolidCard()
+        } else if directEmpty {
+            Text("同城其他站组合在当天也没有直达车次（离线时刻表）。")
+                .font(.caption).foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var filterBar: some View {
@@ -384,6 +534,13 @@ struct TrainDetailView: View {
                     }
                     Text("\(train.fromName) → \(train.toName) · \(from.name) \(fmtMin(result.departMin)) 发，\(to.name) \(fmtMin(result.arriveMin))\(dayLabel(result.arriveMin)) 到 · 历时 \(fmtDuration(result.durationMin))")
                         .font(.subheadline).foregroundColor(.secondary)
+                    if OfflineData.shared.dayOffset(for: date) == nil {
+                        Text("所选日期不在离线数据包覆盖期（\(OfflineData.shared.feedStartText) 至 \(OfflineData.shared.feedEndText)）内，时刻为图定时刻。")
+                            .font(.caption).foregroundColor(.orange)
+                    } else if !OfflineData.shared.runs(train, on: date) {
+                        Text("该车次在所选日期不开行（离线开行日历），下方为图定时刻。")
+                            .font(.caption).foregroundColor(.orange)
+                    }
                     Text("离线图定时刻，仅查询不售票；出行请以车站公告为准。")
                         .font(.caption2).foregroundColor(.secondary)
                 }
@@ -435,11 +592,13 @@ struct TrainDetailView: View {
 struct CompareView: View {
     @State var from: Station
     @State var to: Station
-    var onCompare: (Date, Date) -> Void
+    var onCompare: (Date, Date, String?) -> Void
     @State private var before = Date()
     @State private var after = Date().addingTimeInterval(7 * 86400)
     @State private var pickingFrom = false
     @State private var pickingTo = false
+    @State private var trainCodeInput = ""
+    @State private var trainCodeMessage: String?
 
     private var pack: OfflineData { OfflineData.shared }
 
@@ -457,11 +616,12 @@ struct CompareView: View {
                     }
                     dateRow(title: "调图前", date: $before)
                     dateRow(title: "调图后", date: $after)
-                    Text("离线数据包覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)。同一数据包内各车次时刻不变，对比差异主要来自两个日期的开行日不同（新增/取消为该日开行与否）。")
+                    trainCodeField
+                    Text("离线数据包覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)。同一数据包内各车次时刻不变，对比差异主要来自两个日期的开行日不同（新增/取消为该日开行与否）。填车次号则只对比这一趟，不填按出发/到达站对比。")
                         .font(.caption).foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button {
-                        onCompare(before, after)
+                        submitCompare()
                     } label: {
                         Text("开始对比").frame(maxWidth: .infinity).padding(.vertical, 6)
                     }
@@ -479,6 +639,73 @@ struct CompareView: View {
         }
         .sheet(isPresented: $pickingTo) {
             StationPickerView(title: "选择到达站") { to = $0; pickingTo = false }
+        }
+    }
+
+    // 可选车次号：填了只对比这一趟，不填保持站到站对比
+    private var trainCodeField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text("车次号（可选）").foregroundColor(.secondary)
+                TextField("如 G21，不填按站对比", text: $trainCodeInput)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { submitCompare() }
+                    .onChange(of: trainCodeInput) { newValue in
+                        let up = OfflineData.normalizedTrainCode(newValue)
+                        if up != newValue { trainCodeInput = up }
+                        trainCodeMessage = nil
+                    }
+                    .multilineTextAlignment(.trailing)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .ttInnerCard(cornerRadius: 12)
+            if let msg = trainCodeMessage {
+                Text(msg).font(.caption).foregroundColor(.orange)
+            }
+            let q = OfflineData.normalizedTrainCode(trainCodeInput)
+            if q.count >= 2 && pack.train(code: q) == nil {
+                let candidates = pack.searchTrains(q, limit: 5)
+                if candidates.isEmpty {
+                    Text("离线包无此车次：\(q)。")
+                        .font(.caption).foregroundColor(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(candidates) { train in
+                            Button { trainCodeInput = train.code } label: {
+                                HStack(spacing: 8) {
+                                    Text(train.code).bold().foregroundColor(.primary)
+                                    Chip(text: train.typeName)
+                                    Spacer()
+                                    Text("\(train.fromName) → \(train.toName)")
+                                        .font(.caption).foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            if train.code != candidates.last?.code { Divider() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func submitCompare() {
+        let q = OfflineData.normalizedTrainCode(trainCodeInput)
+        if q.isEmpty {
+            trainCodeMessage = nil
+            onCompare(before, after, nil)
+        } else if pack.train(code: q) != nil {
+            trainCodeMessage = nil
+            onCompare(before, after, q)
+        } else if pack.searchTrainCount(q) > 0 {
+            trainCodeMessage = "没有正好是 \(q) 的车次，点下面候选选一趟，或清空车次号按站对比。"
+        } else {
+            trainCodeMessage = "离线包无此车次：\(q)，清空车次号可按站对比。"
         }
     }
 
@@ -513,6 +740,8 @@ struct CompareResultsView: View {
     var to: Station
     var before: Date
     var after: Date
+    var trainCode: String? = nil
+    var onSelectTrain: ((TrainResult, Station, Station, Date) -> Void)? = nil
     @State private var showUnchanged = false
 
     private var beforeList: [TrainResult] { OfflineData.shared.query(from: from, to: to, date: before) }
@@ -564,8 +793,86 @@ struct CompareResultsView: View {
     }
 
     var body: some View {
-        let g = groups()
+        if let code = trainCode {
+            singleTrainBody(code: code)
+        } else {
+            stationBody
+        }
+    }
+
+    // 单车次调图对比：只看这一趟在两日期开行与否与图定时刻
+    @ViewBuilder
+    private func singleTrainBody(code: String) -> some View {
         ScrollView {
+            VStack(spacing: 12) {
+                if let train = OfflineData.shared.train(code: code),
+                   let result = OfflineData.shared.fullResult(for: train) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text(train.code).font(.title3).bold()
+                            Chip(text: train.typeName)
+                            Spacer()
+                            Text("\(train.fromName) → \(train.toName)")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
+                        Text("图定时刻 \(train.fromName) \(fmtMin(result.departMin)) 发 → \(train.toName) \(fmtMin(result.arriveMin))\(dayLabel(result.arriveMin)) 到 · 历时 \(fmtDuration(result.durationMin))。同一数据包内时刻不变，对比看两日期开行与否。")
+                            .font(.caption).foregroundColor(.secondary)
+                        Divider()
+                        singleDayRow(title: "调图前", date: before, train: train)
+                        singleDayRow(title: "调图后", date: after, train: train)
+                        let runsBefore = OfflineData.shared.runs(train, on: before)
+                        let runsAfter = OfflineData.shared.runs(train, on: after)
+                        Text(runsBefore == runsAfter
+                             ? (runsBefore ? "结论：两日期都开行，时刻未变。" : "结论：两日期都不开行。")
+                             : (runsAfter ? "结论：调图后新增开行（调图前不开行）。" : "结论：调图后取消开行（调图前开行）。"))
+                            .font(.subheadline).bold()
+                            .foregroundColor(runsBefore == runsAfter ? .primary : (runsAfter ? .green : .red))
+                        if let onSelectTrain,
+                           let f = OfflineData.shared.station(named: train.fromName),
+                           let t = OfflineData.shared.station(named: train.toName) {
+                            Button("查看全部停站时刻") {
+                                onSelectTrain(result, f, t, after)
+                            }
+                            .ttGlassButton()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .ttSolidCard()
+                } else {
+                    VStack(spacing: 8) {
+                        Text("离线包无此车次：\(code)").bold()
+                        Text("数据包覆盖 \(OfflineData.shared.feedStartText) 至 \(OfflineData.shared.feedEndText)，查不到不等于现实中没有这趟车。")
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(16)
+                    .ttSolidCard()
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("对比结果")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func singleDayRow(title: String, date: Date, train: OfflineTrain) -> some View {
+        let inPack = OfflineData.shared.dayOffset(for: date) != nil
+        let runs = OfflineData.shared.runs(train, on: date)
+        return HStack(spacing: 8) {
+            Text(title).foregroundColor(.secondary)
+            Text(OfflineCache.dayText(date))
+            Spacer()
+            Text(!inPack ? "超出数据包覆盖期" : (runs ? "开行" : "不开行"))
+                .bold()
+                .foregroundColor(!inPack ? .orange : (runs ? .green : .red))
+        }
+        .font(.subheadline)
+    }
+
+    private var stationBody: some View {
+        let g = groups()
+        return ScrollView {
             VStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(from.name) → \(to.name)").font(.headline)
@@ -615,6 +922,9 @@ struct CompareResultsView: View {
                         }
                     }
                 }
+                if beforeList.isEmpty && afterList.isEmpty {
+                    sameCityCompareSection
+                }
                 sectionCard(title: "未变化 \(g.unchanged.count) 趟", color: .secondary) {
                     Button(showUnchanged ? "收起" : "展开查看") { showUnchanged.toggle() }
                         .ttGlassButton()
@@ -627,6 +937,34 @@ struct CompareResultsView: View {
         }
         .navigationTitle("对比结果")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // 站到站两日期都无车时：同城其他站替代（实际发到站逐趟标明，可点进详情）
+    @ViewBuilder
+    private var sameCityCompareSection: some View {
+        let afterAlts = OfflineData.shared.sameCityAlternatives(from: from, to: to, date: after)
+        let useAfter = !afterAlts.isEmpty
+        let alts = useAfter ? afterAlts
+            : OfflineData.shared.sameCityAlternatives(from: from, to: to, date: before)
+        let altDate = useAfter ? after : before
+        if !alts.isEmpty {
+            sectionCard(title: "同城其他站有车（\(OfflineCache.dayText(altDate))）", color: .blue) {
+                Text("\(from.name) → \(to.name) 两日期都无直达。按站名城市前缀推断同城站组合，每趟实际出发/到达站见卡片，请确认车站再出行。")
+                    .font(.caption2).foregroundColor(.secondary)
+                ForEach(alts) { alt in
+                    Button {
+                        onSelectTrain?(alt.result, alt.from, alt.to, altDate)
+                    } label: {
+                        TrainRowView(result: alt.result, fromName: alt.from.name, toName: alt.to.name)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } else {
+            Text("同城其他站组合在两日期也没有直达车次（离线时刻表）。")
+                .font(.caption).foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private func sectionCard<Content: View>(title: String, color: Color,

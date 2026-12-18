@@ -476,11 +476,12 @@ struct TimeSpaceDiagramView: View {
             let rawTotal = max(gaps.reduce(0, +), 1)
             let topPad: CGFloat = immersive ? 164 : 96
             let bottomPad: CGFloat = immersive ? 26 : 30
-            // 斜率靠拢参考图：站间距拉大（纵向比例约 3.4–5pt/运行时分），
-            // 轨迹陡峭近竖直；沉浸页按屏高铺满
+            // 斜率按参考图下限校准：太陡/太挤的轨迹降低斜率——
+            // 纵向比例 2.6–3.8pt/运行时分（原 3.4–5 太陡），
+            // 沉浸页纵向同样封顶不为铺满屏高而拉陡
             let scale = immersive && immersiveHeight > 0
-                ? max(0.15, (immersiveHeight - topPad - bottomPad) / rawTotal)
-                : min(5.0, max(3.4, 760 / rawTotal))
+                ? min(3.8, max(0.15, (immersiveHeight - topPad - bottomPad) / rawTotal))
+                : min(3.8, max(2.6, 620 / rawTotal))
             let (stationY, cursor) = Self.stationPositions(seq: seq, gaps: gaps, scale: scale)
             let chartHeight = topPad + cursor + bottomPad
             let minMinute = max(0, ((allLines.flatMap { $0.points.map(\.minutes) }.min() ?? 0) / 60) * 60)
@@ -501,9 +502,9 @@ struct TimeSpaceDiagramView: View {
             GeometryReader { geo in
                 let span = CGFloat(maxMinute - minMinute)
                 let available = max(0, geo.size.width - 80)
-                // 横向比例压小靠拢参考图斜率：约 1.35pt/分钟（一小时约 81pt），
-                // 与纵向大站距配合使轨迹陡峭；双指缩放乘 zoom 可再放大
-                let base: CGFloat = min(1.8, max(1.35, available / max(span, 1)))
+                // 横向比例放大降斜率：约 1.6pt/分钟（一小时约 96pt，
+                // 原 1.35 太挤太陡）；双指缩放乘 zoom 可再放大
+                let base: CGFloat = min(2.1, max(1.6, available / max(span, 1)))
                 let pxPerMinute = base * zoom * pinch
                 let chartWidth = max(560, span * pxPerMinute)
                 let x: (Int) -> CGFloat = { CGFloat($0 - minMinute) * pxPerMinute }
@@ -742,7 +743,7 @@ struct TimeSpaceDiagramView: View {
         var cursor: CGFloat = 0
         for (i, station) in seq.enumerated() {
             stationY[station] = cursor
-            if i < gaps.count { cursor += max(38, gaps[i] * scale) }
+            if i < gaps.count { cursor += max(30, gaps[i] * scale) }
         }
         return (stationY, cursor)
     }
@@ -1270,7 +1271,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (35)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (36)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

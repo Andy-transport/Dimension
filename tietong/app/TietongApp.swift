@@ -4,14 +4,13 @@ import SwiftUI
 struct TietongApp: App {
     @State private var selectedTab = 0
     @State private var showSplash = true
-    init() {
-        // 启动即本地解压/解析离线时刻数据包并建索引（不联网）
-        _ = OfflineData.shared
-    }
+    @State private var dataReady = false
     var body: some Scene {
         WindowGroup {
             ZStack {
+            if dataReady {
             // 底部 Tab 栏保持系统原生，iOS 26 自动为液态玻璃底栏
+            // 数据就绪后才构建 TabView，避免开屏期间主页构建与解析抢主线程
             TabView(selection: $selectedTab) {
                 TrainQueryView()
                     .tabItem { Label("车次", systemImage: "tram.fill") }
@@ -35,9 +34,11 @@ struct TietongApp: App {
             .onReceive(NotificationCenter.default.publisher(for: .ttMapShowTrain)) { _ in
                 selectedTab = 3
             }
+            .transition(.opacity)
+            }
             if showSplash {
                 // 开屏：浅色白底 / 深色黑底（systemBackground），图标居中，下方英文名 TrackGo
-                // 与系统 LaunchScreen 同版式衔接，停留约 1 秒淡出进主页，无广告无跳转
+                // 与系统 LaunchScreen 同版式衔接；后台预加载离线数据，就绪后淡出进主页
                 ZStack {
                     Color(.systemBackground).ignoresSafeArea()
                     VStack(spacing: 16) {
@@ -58,8 +59,24 @@ struct TietongApp: App {
             }
             }
             .task {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                withAnimation(.easeOut(duration: 0.3)) { showSplash = false }
+                // 重活全放后台：离线包 gunzip/JSON 解析/建索引、坐标表、全国线网段生成，
+                // 不阻塞主线程，开屏首帧与淡出动画保持流畅。开屏最短停留约 0.6 秒，
+                // 数据慢时等数据就绪再进主页，不人为拖满 1 秒。
+                let start = ContinuousClock.now
+                await Task.detached(priority: .userInitiated) {
+                    _ = OfflineData.shared
+                    _ = RailNetwork.coordsByIdx
+                    _ = RailNetwork.segments
+                }.value
+                let elapsed = ContinuousClock.now - start
+                let minSplash: Duration = .milliseconds(600)
+                if elapsed < minSplash {
+                    try? await Task.sleep(for: minSplash - elapsed)
+                }
+                withAnimation(.easeOut(duration: 0.25)) {
+                    dataReady = true
+                    showSplash = false
+                }
             }
         }
     }

@@ -81,13 +81,64 @@ struct TietongApp: App {
 // Image(systemName:) 静默渲染为空，选中格只剩黑底。其余 tab 的 .fill 符号均存在。
 // 修法：交路选中/未选中都用存在的 arrow.triangle.branch，选中加粗（.black 字重）
 // 区分实心感，颜色由 tint 深白/浅黑控制，与文字一致。
+
+extension Notification.Name { static let ttCustomTrainIconChanged = Notification.Name("ttCustomTrainIconChanged") }
+
+enum CustomTrainIcon {
+    static var dir: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+    static var selectedURL: URL { dir.appendingPathComponent("custom-train-icon-selected.png") }
+    static var unselectedURL: URL { dir.appendingPathComponent("custom-train-icon-unselected.png") }
+    static func image(selected: Bool) -> UIImage? {
+        let url = selected ? selectedURL : unselectedURL
+        guard let data = try? Data(contentsOf: url), let img = UIImage(data: data) else { return nil }
+        return img
+    }
+    static func save(_ source: UIImage) {
+        // 中心裁方、缩到 180；选中=原图，未选中=去色提亮版
+        let side = min(source.size.width, source.size.height)
+        let crop = CGRect(x: (source.size.width - side) / 2, y: (source.size.height - side) / 2, width: side, height: side)
+        guard let cg = source.cgImage?.cropping(to: crop) else { return }
+        let square = UIImage(cgImage: cg)
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 90, height: 90))
+        let sel = renderer.image { _ in square.draw(in: CGRect(x: 0, y: 0, width: 90, height: 90)) }
+        try? sel.pngData()?.write(to: selectedURL)
+        if let gray = grayscale(sel) { try? gray.pngData()?.write(to: unselectedURL) }
+        NotificationCenter.default.post(name: .ttCustomTrainIconChanged, object: nil)
+    }
+    static func reset() {
+        try? FileManager.default.removeItem(at: selectedURL)
+        try? FileManager.default.removeItem(at: unselectedURL)
+        NotificationCenter.default.post(name: .ttCustomTrainIconChanged, object: nil)
+    }
+    private static func grayscale(_ img: UIImage) -> UIImage? {
+        guard let cg = img.cgImage else { return nil }
+        let w = cg.width, h = cg.height
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let a = Double(pixels[i + 3]) / 255.0
+            if a > 0 {
+                let lum = 0.299 * Double(pixels[i]) + 0.587 * Double(pixels[i + 1]) + 0.114 * Double(pixels[i + 2])
+                let v = UInt8(min(255, (lum / a) * 0.45 + 140) * a)
+                pixels[i] = v; pixels[i + 1] = v; pixels[i + 2] = v
+            }
+        }
+        guard let out = ctx.makeImage() else { return nil }
+        return UIImage(cgImage: out, scale: img.scale, orientation: .up)
+    }
+}
+
 struct RootTabView: View {
+    @State private var iconRefresh = 0
     @Binding var selectedTab: Int
     @Environment(\.colorScheme) private var colorScheme
     var body: some View {
         TabView(selection: $selectedTab) {
             TrainQueryView()
-                .tabItem { Label { Text("车次") } icon: { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite") } }
+                .tabItem { Label { Text("车次") } icon: { Group { if let custom = CustomTrainIcon.image(selected: selectedTab == 0) { Image(uiImage: custom) } else { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite") } }.id(iconRefresh) } }
                 .tag(0)
             RoutingQueryView()
                 .tabItem { Label { Text("交路") } icon: { Image(systemName: "arrow.triangle.branch").fontWeight(selectedTab == 1 ? .black : .regular) } }
@@ -104,6 +155,7 @@ struct RootTabView: View {
         }
         .tint(colorScheme == .dark ? Color.white : Color.black)
         .ttSidebarAdaptable()
+        .onReceive(NotificationCenter.default.publisher(for: .ttCustomTrainIconChanged)) { _ in iconRefresh += 1 }
         .onReceive(NotificationCenter.default.publisher(for: .ttMapSetStation)) { _ in
             selectedTab = 0
         }

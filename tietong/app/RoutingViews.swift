@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 // MARK: - 交路链工具
 
@@ -1275,6 +1276,11 @@ struct AboutView: View {
                     AppIconPickerView()
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+
+                Section("车次图标") {
+                    TrainIconPickerView()
+                }
+                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
                     HStack { Text("版本"); Spacer(); Text("1.0.0 (37)").foregroundColor(.secondary) }
                 }
@@ -1324,5 +1330,48 @@ struct AppIconPickerView: View {
         }
         Text("点选即更换桌面图标，开屏图标同步更换。")
             .font(.caption).foregroundColor(.secondary)
+    }
+}
+
+
+struct TrainIconPickerView: View {
+    @State private var item: PhotosPickerItem?
+    @State private var refresh = 0
+    var body: some View {
+        HStack(spacing: 20) {
+            VStack(spacing: 4) {
+                Group {
+                    if let img = CustomTrainIcon.image(selected: true) { Image(uiImage: img).resizable() }
+                    else { Image("TrainTabIcon").resizable() }
+                }.frame(width: 44, height: 44)
+                Text("选中").font(.caption).foregroundColor(.secondary)
+            }
+            VStack(spacing: 4) {
+                Group {
+                    if let img = CustomTrainIcon.image(selected: false) { Image(uiImage: img).resizable() }
+                    else { Image("TrainTabIconWhite").resizable() }
+                }.frame(width: 44, height: 44)
+                Text("未选中").font(.caption).foregroundColor(.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 8) {
+                PhotosPicker(selection: $item, matching: .images) { Text("从相册选图") }
+                if CustomTrainIcon.image(selected: true) != nil {
+                    Button("恢复默认蓝色车头", role: .destructive) { CustomTrainIcon.reset(); refresh += 1 }
+                }
+            }
+        }
+        .id(refresh)
+        Text("自选图只存本机，选中为原图、未选中自动生成去色版；不选则用默认蓝色车头。")
+            .font(.caption).foregroundColor(.secondary)
+        .onChange(of: item) { newItem in
+            guard let newItem else { return }
+            Task {
+                if let data = try? await newItem.loadTransferable(type: Data.self),
+                   let img = UIImage(data: data) {
+                    await MainActor.run { CustomTrainIcon.save(img); refresh += 1 }
+                }
+            }
+        }
     }
 }

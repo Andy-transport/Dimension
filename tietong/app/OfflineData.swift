@@ -265,6 +265,51 @@ final class OfflineData {
         return Array(out.sorted { $0.result.departMin < $1.result.departMin }.prefix(limit))
     }
 
+    // MARK: - 疑似改号候选（调图对比，离线包推测，不写死）
+    // 口径：原车次调图后不开行时，在「调图后开行、调图前不开行」的新增车次里找
+    // 始发终到相同、发到时刻相近（各差 <=60 分）、停站序列相近者，按综合分排序。
+    // 只是推测，界面措辞用「疑似改号」，无候选如实说未找到，不编造。
+
+    struct RenumberCandidate: Identifiable, Hashable {
+        var train: OfflineTrain
+        var departDiffMin: Int   // 与原车次始发时刻差（分钟，绝对值）
+        var arriveDiffMin: Int   // 与原车次终到时刻差
+        var commonStops: Int     // 共同停站数
+        var oldStopCount: Int
+        var newStopCount: Int
+        var id: String { train.code }
+        var basisText: String {
+            let dep = departDiffMin == 0 ? "始发时刻相同" : "始发时刻差 \(departDiffMin) 分钟"
+            let arr = arriveDiffMin == 0 ? "终到时刻相同" : "终到时刻差 \(arriveDiffMin) 分钟"
+            return "始发终到相同（\(train.fromName) → \(train.toName)）· \(dep) · \(arr) · 共同停站 \(commonStops)/\(max(oldStopCount, newStopCount)) 站"
+        }
+    }
+
+    func renumberCandidates(for old: OfflineTrain, before: Date, after: Date,
+                            limit: Int = 3) -> [RenumberCandidate] {
+        guard let oldFirst = old.stops.first, let oldLast = old.stops.last else { return [] }
+        let oldStopSet = Set(old.stops.map(\.stationIdx))
+        var scored: [(score: Double, cand: RenumberCandidate)] = []
+        for t in trains where t.code != old.code
+            && t.fromName == old.fromName && t.toName == old.toName
+            && runs(t, on: after) && !runs(t, on: before) {
+            guard let f = t.stops.first, let l = t.stops.last else { continue }
+            let depDiff = abs(f.departMin - oldFirst.departMin)
+            let arrDiff = abs(l.arriveMin - oldLast.arriveMin)
+            guard depDiff <= 60, arrDiff <= 60 else { continue }
+            let common = oldStopSet.intersection(Set(t.stops.map(\.stationIdx))).count
+            let sim = Double(common) / Double(max(old.stops.count, t.stops.count, 1))
+            // 综合分越小越像：时刻差 + 停站不重合惩罚
+            let score = Double(depDiff + arrDiff) + (1 - sim) * 120
+            guard score <= 110 else { continue }
+            scored.append((score, RenumberCandidate(
+                train: t, departDiffMin: depDiff, arriveDiffMin: arrDiff,
+                commonStops: common, oldStopCount: old.stops.count,
+                newStopCount: t.stops.count)))
+        }
+        return scored.sorted { $0.score < $1.score }.prefix(limit).map(\.cand)
+    }
+
     private func load() {
         guard let url = Bundle.main.url(forResource: "trains.json", withExtension: "gz"),
               let gz = try? Data(contentsOf: url) else {

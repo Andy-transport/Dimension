@@ -811,13 +811,19 @@ struct CompareResultsView: View {
         for r in beforeList where afterByCode[r.train.code] == nil {
             removedPool.append(r)
         }
-        // 疑似改号：发到时刻相同、车次号不同
+        // 疑似改号配对：始发终到相同、本站发到时刻相近（各差 <=30 分），
+        // 按时刻差最小贪心配对；只是推测，界面注明疑似。
         var usedAdded = Set<String>()
         for old in removedPool {
-            if let match = addedPool.first(where: {
-                !usedAdded.contains($0.train.code)
-                    && $0.departMin == old.departMin && $0.arriveMin == old.arriveMin
-            }) {
+            let match = addedPool
+                .filter { !usedAdded.contains($0.train.code)
+                    && $0.train.fromName == old.train.fromName
+                    && $0.train.toName == old.train.toName
+                    && abs($0.departMin - old.departMin) <= 30
+                    && abs($0.arriveMin - old.arriveMin) <= 30 }
+                .min { abs($0.departMin - old.departMin) + abs($0.arriveMin - old.arriveMin)
+                     < abs($1.departMin - old.departMin) + abs($1.arriveMin - old.arriveMin) }
+            if let match {
                 usedAdded.insert(match.train.code)
                 g.renumbered.append((old, match))
             } else {
@@ -863,6 +869,9 @@ struct CompareResultsView: View {
                              : (runsAfter ? "结论：调图后新增开行（调图前不开行）。" : "结论：调图后取消开行（调图前开行）。"))
                             .font(.subheadline).bold()
                             .foregroundColor(runsBefore == runsAfter ? .primary : (runsAfter ? .green : .red))
+                        if !runsAfter && OfflineData.shared.dayOffset(for: after) != nil {
+                            renumberSection(train: train)
+                        }
                         if let onSelectTrain,
                            let f = OfflineData.shared.station(named: train.fromName),
                            let t = OfflineData.shared.station(named: train.toName) {
@@ -891,6 +900,48 @@ struct CompareResultsView: View {
         .ttPageBackground()
         .navigationTitle("对比结果")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // 调图后不开行时：找疑似改号候选（始发终到相同/时刻相近/停站相近），无候选如实说
+    @ViewBuilder
+    private func renumberSection(train: OfflineTrain) -> some View {
+        let candidates = OfflineData.shared.renumberCandidates(for: train, before: before, after: after)
+        Divider()
+        if candidates.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("未找到疑似改号").font(.subheadline).bold().foregroundColor(.purple)
+                Text("调图后日期没有始发终到相同、发到时刻相近的新增车次，\(train.code) 疑似直接取消开行（离线包推测）。")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("调图后改成什么车次号？").font(.subheadline).bold().foregroundColor(.purple)
+                ForEach(candidates) { cand in
+                    Button {
+                        if let result = OfflineData.shared.fullResult(for: cand.train),
+                           let f = OfflineData.shared.station(named: cand.train.fromName),
+                           let t = OfflineData.shared.station(named: cand.train.toName) {
+                            onSelectTrain?(result, f, t, after)
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 8) {
+                                Text("疑似改号为 \(cand.train.code)").bold().foregroundColor(.primary)
+                                Chip(text: cand.train.typeName)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
+                            Text("依据：\(cand.basisText)（仅为推测，点看详情）")
+                                .font(.caption).foregroundColor(.secondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     private func singleDayRow(title: String, date: Date, train: OfflineTrain) -> some View {
@@ -951,11 +1002,25 @@ struct CompareResultsView: View {
                 if !g.renumbered.isEmpty {
                     sectionCard(title: "疑似改号", color: .purple) {
                         ForEach(Array(g.renumbered.enumerated()), id: \.offset) { _, pair in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("疑似改号 \(pair.old.train.code) → \(pair.new.train.code)").bold()
-                                Text("发到时刻相同：\(fmtMin(pair.new.departMin)) → \(fmtMin(pair.new.arriveMin))（仅为推测）")
-                                    .font(.caption).foregroundColor(.secondary)
+                            Button {
+                                onSelectTrain?(pair.new, from, to, after)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 8) {
+                                        Text("疑似改号为 \(pair.new.train.code)（原 \(pair.old.train.code)）").bold()
+                                            .foregroundColor(.primary)
+                                        Chip(text: pair.new.train.typeName)
+                                        Spacer()
+                                        Image(systemName: "chevron.right")
+                                            .font(.caption).foregroundColor(.secondary)
+                                    }
+                                    Text("依据：始发终到相同（\(pair.new.train.fromName) → \(pair.new.train.toName)）· 本站 \(fmtMin(pair.old.departMin))→\(fmtMin(pair.old.arriveMin)) 改为 \(fmtMin(pair.new.departMin))→\(fmtMin(pair.new.arriveMin))（仅为推测，点看详情）")
+                                        .font(.caption).foregroundColor(.secondary)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }

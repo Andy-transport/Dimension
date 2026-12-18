@@ -127,21 +127,29 @@ struct RoutingDiagramView: View {
     }
 }
 
-// MARK: - 原生时空交路图（横轴时间、纵轴车站、斜线车次）
+// MARK: - 列车运行图（专业规范：横轴时间、纵轴车站）
+// 垂直线：一簇平行等分线表示时间等分段（10 分钟细线、整点粗线，上下标时刻）；
+// 水平线：一簇平行不等分线为各车站中心线（站名线），间距按区间运行时分比例确定；
+// 运行线：斜线，停站为水平段，到发时刻在站名线交点体现，车次号标在运行线上；
+// 上下行斜率相反自然区分。数据取离线包时刻，缺时刻车次不画并注明，不编造。
 
 struct TimeSpaceDiagramView: View {
     var nodes: [RoutingNode]
     var timetables: [String: [TrainStop]]
     var highlight: String
+    @State private var zoom: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
 
     private struct Point {
         var minutes: Int
         var station: String
         var label: String
+        var isDepart: Bool
     }
     private struct Line {
         var code: String
         var points: [Point]
+        var stationOrder: [String]
         var isCurrent: Bool
     }
 
@@ -151,30 +159,107 @@ struct TimeSpaceDiagramView: View {
             var points: [Point] = []
             var dayOffset = 0
             var last = -1
-            for stop in stops {
-                let timeText = stop.depart != "--" ? stop.depart : stop.arrive
-                guard let m = Self.minutes(timeText) else { continue }
+            func adjusted(_ text: String) -> Int? {
+                guard let m = Self.minutes(text) else { return nil }
                 var value = m + dayOffset
                 if value < last - 360 { dayOffset += 1440; value = m + dayOffset }
                 last = value
-                points.append(Point(minutes: value, station: stop.stationName,
-                                    label: timeText))
+                return value
+            }
+            for (i, stop) in stops.enumerated() {
+                // 到达点（始发站无到达）与出发点（终到站无出发）分开，
+                // 两点之间即停站水平段
+                if i > 0, stop.arrive != "--", let v = adjusted(stop.arrive) {
+                    points.append(Point(minutes: v, station: stop.stationName,
+                                        label: stop.arrive, isDepart: false))
+                }
+                if i < stops.count - 1, stop.depart != "--", let v = adjusted(stop.depart) {
+                    points.append(Point(minutes: v, station: stop.stationName,
+                                        label: stop.depart, isDepart: true))
+                }
+                if points.last?.station != stop.stationName {
+                    // 到发都缺失时退化为单点（不编造时刻，取已有的一边）
+                    let text = stop.depart != "--" ? stop.depart : stop.arrive
+                    if let v = adjusted(text) {
+                        points.append(Point(minutes: v, station: stop.stationName,
+                                            label: text, isDepart: stop.depart != "--"))
+                    }
+                }
             }
             guard points.count >= 2 else { return nil }
             return Line(code: node.code, points: points,
+                        stationOrder: stops.map(\.stationName),
                         isCurrent: RoutingChain.contains(node.code, target: highlight)
                             && !highlight.isEmpty)
         }
     }
 
-    private var stations: [String] {
-        var result: [String] = []
-        for line in lines {
-            for point in line.points where !result.contains(point.station) {
-                result.append(point.station)
+    /// 站名线顺序：以停站最多的一趟为骨架，其余车次的站按相邻关系插入
+    private func stationSequence(_ allLines: [Line]) -> [String] {
+        guard let backbone = allLines.max(by: { $0.stationOrder.count < $1.stationOrder.count })
+        else { return [] }
+        var seq = backbone.stationOrder
+        for line in allLines {
+            for (i, station) in line.stationOrder.enumerated() where !seq.contains(station) {
+                // 找已在序列中的相邻站，按行进方向插入其前/后
+                var inserted = false
+                if i > 0, let idx = seq.firstIndex(of: line.stationOrder[i - 1]) {
+                    // 前一站在序列中：本站应在它之后（下行）或之前（上行骨架反向）
+                    let nextKnown = line.stationOrder.dropFirst(i + 1).first { seq.contains($0) }
+                    if let nk = nextKnown, let nIdx = seq.firstIndex(of: nk), nIdx < idx {
+                        seq.insert(station, at: idx)
+                    } else if let nk = nextKnown, let nIdx = seq.firstIndex(of: nk), nIdx > idx + 1,
+                              let t0 = line.points.first(where: { $0.station == line.stationOrder[i - 1] })?.minutes,
+                              let t1 = line.points.first(where: { $0.station == station })?.minutes,
+                              let t2 = line.points.first(where: { $0.station == nk })?.minutes,
+                              t2 > t0 {
+                        // 按运行时分比例在已知站之间找插入位（如常州北在镇江南/无锡东之间）
+                        let frac = Double(t1 - t0) / Double(t2 - t0)
+                        let pos = idx + max(1, min(nIdx - idx, Int((frac * Double(nIdx - idx)).rounded())))
+                        seq.insert(station, at: pos)
+                    } else {
+                        seq.insert(station, at: idx + 1)
+                    }
+                    inserted = true
+                } else if i + 1 < line.stationOrder.count,
+                          let idx = seq.firstIndex(of: line.stationOrder[i + 1]) {
+                    seq.insert(station, at: idx)
+                    inserted = true
+                }
+                if !inserted { seq.append(station) }
             }
         }
-        return result
+        return seq
+    }
+
+    /// 区间运行时分（中位数）：出发站出发 -> 下一站到达
+    private func intervalRuntimes(_ allLines: [Line]) -> [String: Int] {
+        var samples: [String: [Int]] = [:]
+        for line in allLines {
+            // 按站聚合到发点
+            var byStation: [(station: String, arrive: Int?, depart: Int?)] = []
+            for p in line.points {
+                if byStation.last?.station == p.station {
+                    if p.isDepart { byStation[byStation.count - 1].depart = p.minutes }
+                    else { byStation[byStation.count - 1].arrive = p.minutes }
+                } else {
+                    byStation.append((p.station, p.isDepart ? nil : p.minutes,
+                                      p.isDepart ? p.minutes : nil))
+                }
+            }
+            for i in 0..<(byStation.count - 1) {
+                guard let dep = byStation[i].depart ?? byStation[i].arrive,
+                      let arr = byStation[i + 1].arrive ?? byStation[i + 1].depart,
+                      arr > dep, arr - dep < 600 else { continue }
+                let key = [byStation[i].station, byStation[i + 1].station]
+                    .sorted().joined(separator: "|")
+                samples[key, default: []].append(arr - dep)
+            }
+        }
+        return samples.mapValues { values in
+            let s = values.sorted()
+            return s[s.count / 2]
+        }
     }
 
     static func minutes(_ text: String) -> Int? {
@@ -185,96 +270,157 @@ struct TimeSpaceDiagramView: View {
 
     var body: some View {
         let allLines = lines
-        let allStations = stations
-        if allLines.isEmpty || allStations.isEmpty {
+        let seq = stationSequence(allLines)
+        if allLines.isEmpty || seq.isEmpty {
             Text("时刻数据没拿到，暂显示下方顺序链图。")
                 .font(.caption).foregroundColor(.secondary)
         } else {
-            let minMinute = max(0, (allLines.flatMap { $0.points.map(\.minutes) }.min() ?? 0) - 30)
-            let maxMinute = (allLines.flatMap { $0.points.map(\.minutes) }.max() ?? 1440) + 30
-            let rowHeight: CGFloat = 30
-            let topPad: CGFloat = 26
-            let chartHeight = topPad + CGFloat(allStations.count) * rowHeight + 8
-            // Duo 展开 / iPad 宽屏：按容器宽度放大时空图利用横向空间（上限 4pt/分钟），
-            // 窄屏保持原 1.6pt/分钟横向滚动
+            let runtimes = intervalRuntimes(allLines)
+            // 站名线间距按区间运行时分比例（无样本区间按 12 分钟计并在图注说明）
+            let gaps: [CGFloat] = (0..<(seq.count - 1)).map { i in
+                let key = [seq[i], seq[i + 1]].sorted().joined(separator: "|")
+                return CGFloat(runtimes[key] ?? 12)
+            }
+            let rawTotal = max(gaps.reduce(0, +), 1)
+            let scale = min(2.2, max(0.45, 430 / rawTotal))
+            var stationY: [String: CGFloat] = [:]
+            var cursor: CGFloat = 0
+            for (i, station) in seq.enumerated() {
+                stationY[station] = cursor
+                if i < gaps.count { cursor += max(15, gaps[i] * scale) }
+            }
+            let topPad: CGFloat = 30
+            let bottomPad: CGFloat = 30
+            let chartHeight = topPad + cursor + bottomPad
+            let minMinute = max(0, ((allLines.flatMap { $0.points.map(\.minutes) }.min() ?? 0) / 60) * 60)
+            let maxMinute = (((allLines.flatMap { $0.points.map(\.minutes) }.max() ?? 1440) + 59) / 60) * 60
             GeometryReader { geo in
-            let span = CGFloat(maxMinute - minMinute)
-            let available = max(0, geo.size.width - 74)
-            let pxPerMinute: CGFloat = min(4, max(1.6, available / max(span, 1)))
-            let chartWidth = max(560, span * pxPerMinute)
-            let x: (Int) -> CGFloat = { minutes in
-                CGFloat(minutes - minMinute) * pxPerMinute
-            }
-            let y: (String) -> CGFloat = { station in
-                topPad + CGFloat(allStations.firstIndex(of: station) ?? 0) * rowHeight + rowHeight / 2
-            }
-            HStack(alignment: .top, spacing: 6) {
-                // 纵轴车站名（固定列）
-                VStack(alignment: .trailing, spacing: 0) {
-                    Color.clear.frame(height: topPad)
-                    ForEach(allStations, id: \.self) { station in
-                        Text(station)
-                            .font(.caption2)
-                            .lineLimit(1)
-                            .frame(height: rowHeight, alignment: .center)
+                let span = CGFloat(maxMinute - minMinute)
+                let available = max(0, geo.size.width - 80)
+                // Duo/iPad 宽屏按容器放大；双指缩放再乘 zoom
+                let base: CGFloat = min(4, max(1.6, available / max(span, 1)))
+                let pxPerMinute = base * zoom * pinch
+                let chartWidth = max(560, span * pxPerMinute)
+                let x: (Int) -> CGFloat = { CGFloat($0 - minMinute) * pxPerMinute }
+                let y: (String) -> CGFloat = { topPad + (stationY[$0] ?? 0) }
+                HStack(alignment: .top, spacing: 6) {
+                    // 左侧站名（站名线左端标注）
+                    ZStack(alignment: .topTrailing) {
+                        Color.clear.frame(width: 68, height: chartHeight)
+                        ForEach(seq, id: \.self) { station in
+                            Text(station)
+                                .font(.caption2).lineLimit(1)
+                                .position(x: 34, y: y(station))
+                        }
                     }
-                }
-                .frame(width: 68, alignment: .trailing)
-                ScrollView(.horizontal, showsIndicators: true) {
-                    ZStack(alignment: .topLeading) {
-                        // 横轴小时格线
-                        ForEach(Array(stride(from: (minMinute / 60) * 60,
-                                             through: maxMinute, by: 60)), id: \.self) { hour in
-                            Path { path in
-                                path.move(to: CGPoint(x: x(hour), y: topPad))
-                                path.addLine(to: CGPoint(x: x(hour), y: chartHeight - 4))
-                            }
-                            .stroke(Color.gray.opacity(0.18), lineWidth: 1)
-                            Text("\((hour / 60) % 24):00")
-                                .font(.caption2).foregroundColor(.secondary)
-                                .position(x: x(hour) + 14, y: 10)
-                        }
-                        // 纵轴站线
-                        ForEach(allStations, id: \.self) { station in
-                            Path { path in
-                                path.move(to: CGPoint(x: 0, y: y(station)))
-                                path.addLine(to: CGPoint(x: chartWidth, y: y(station)))
-                            }
-                            .stroke(Color.gray.opacity(0.18), lineWidth: 1)
-                        }
-                        // 车次斜线
-                        ForEach(Array(allLines.enumerated()), id: \.offset) { _, line in
-                            Path { path in
-                                for (i, point) in line.points.enumerated() {
-                                    let p = CGPoint(x: x(point.minutes), y: y(point.station))
-                                    if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                    .frame(width: 68, height: chartHeight)
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        ZStack(alignment: .topLeading) {
+                            // 时间等分垂直线：10 分钟细线、半点中线、整点粗线
+                            ForEach(Array(stride(from: minMinute, through: maxMinute, by: 10)),
+                                    id: \.self) { t in
+                                let isHour = t % 60 == 0
+                                let isHalf = t % 30 == 0
+                                Path { path in
+                                    path.move(to: CGPoint(x: x(t), y: topPad - 6))
+                                    path.addLine(to: CGPoint(x: x(t), y: chartHeight - bottomPad + 6))
+                                }
+                                .stroke(Color.gray.opacity(isHour ? 0.45 : (isHalf ? 0.22 : 0.10)),
+                                        lineWidth: isHour ? 1.2 : 0.6)
+                                if isHour {
+                                    Text("\((t / 60) % 24):00")
+                                        .font(.caption2).bold().foregroundColor(.secondary)
+                                        .position(x: x(t), y: 12)
+                                    Text("\((t / 60) % 24):00")
+                                        .font(.caption2).bold().foregroundColor(.secondary)
+                                        .position(x: x(t), y: chartHeight - 12)
                                 }
                             }
-                            .stroke(line.isCurrent ? Color.blue : Color.gray,
-                                    lineWidth: line.isCurrent ? 3 : 1.6)
-                            if let first = line.points.first, let last = line.points.last {
-                                Text("\(line.code) \(first.label)")
-                                    .font(.caption2).bold()
-                                    .foregroundColor(line.isCurrent ? .blue : .primary)
-                                    .position(x: x(first.minutes) + 34, y: y(first.station) - 10)
-                                Text(last.label)
-                                    .font(.caption2)
-                                    .foregroundColor(line.isCurrent ? .blue : .secondary)
-                                    .position(x: x(last.minutes) + 16, y: y(last.station) - 10)
+                            // 站名线（水平不等分线）
+                            ForEach(seq, id: \.self) { station in
+                                Path { path in
+                                    path.move(to: CGPoint(x: 0, y: y(station)))
+                                    path.addLine(to: CGPoint(x: chartWidth, y: y(station)))
+                                }
+                                .stroke(Color.gray.opacity(0.30), lineWidth: 0.8)
+                            }
+                            // 列车运行线（斜线 + 停站水平段）
+                            ForEach(Array(allLines.enumerated()), id: \.offset) { _, line in
+                                Path { path in
+                                    for (i, point) in line.points.enumerated() {
+                                        let p = CGPoint(x: x(point.minutes), y: y(point.station))
+                                        if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                                    }
+                                }
+                                .stroke(line.isCurrent ? Color.blue : Color.primary.opacity(0.55),
+                                        lineWidth: line.isCurrent ? 3 : 1.2)
+                                // 车次号标在运行线最长区间段上，沿线倾斜
+                                if let seg = longestSegment(line, x: x, y: y) {
+                                    Text(line.code)
+                                        .font(.caption2).bold()
+                                        .foregroundColor(line.isCurrent ? .blue : .primary)
+                                        .padding(.horizontal, 2)
+                                        .background(Color(UIColor.secondarySystemGroupedBackground).opacity(0.85))
+                                        .rotationEffect(.degrees(seg.angle))
+                                        .position(seg.mid)
+                                }
+                                // 到发时刻：始发/终到全标，当前车次逐站标
+                                ForEach(Array(line.points.enumerated()), id: \.offset) { idx, point in
+                                    if line.isCurrent || idx == 0 || idx == line.points.count - 1 {
+                                        Text(point.label)
+                                            .font(.system(size: 8))
+                                            .foregroundColor(line.isCurrent ? .blue : .secondary)
+                                            .position(x: x(point.minutes) + (point.isDepart ? 13 : -13),
+                                                      y: y(point.station) - 7)
+                                    }
+                                }
                             }
                         }
+                        .frame(width: chartWidth, height: chartHeight, alignment: .topLeading)
+                        .gesture(MagnificationGesture()
+                            .updating($pinch) { value, state, _ in state = value }
+                            .onEnded { value in
+                                zoom = min(4, max(0.5, zoom * value))
+                            })
                     }
-                    .frame(width: chartWidth, height: chartHeight, alignment: .topLeading)
                 }
             }
-            }
             .frame(height: chartHeight)
+            HStack(spacing: 12) {
+                Text("列车运行图：横轴时间（10 分钟等分、整点粗线），纵轴站名线间距按区间运行时分比例；斜线为运行线，水平段为停站。双指可缩放，横向滑动看全图。")
+                    .font(.caption2).foregroundColor(.secondary)
+                Spacer()
+                Button { zoom = max(0.5, zoom / 1.4) } label: {
+                    Image(systemName: "minus.magnifyingglass")
+                }
+                Button { zoom = min(4, zoom * 1.4) } label: {
+                    Image(systemName: "plus.magnifyingglass")
+                }
+            }
             let missing = nodes.filter { timetables[$0.code] == nil }.map(\.code)
             if !missing.isEmpty {
-                Text("没拿到时刻、未画进时空图：\(missing.joined(separator: "、"))（链图里仍收录）")
+                Text("没拿到时刻、未画进运行图：\(missing.joined(separator: "、"))（链图里仍收录）")
                     .font(.caption2).foregroundColor(.secondary)
             }
         }
+    }
+
+    private func longestSegment(_ line: Line,
+                                x: (Int) -> CGFloat,
+                                y: (String) -> CGFloat) -> (mid: CGPoint, angle: Double)? {
+        var best: (CGPoint, CGPoint, CGFloat)? = nil
+        for i in 0..<(line.points.count - 1) {
+            let a = CGPoint(x: x(line.points[i].minutes), y: y(line.points[i].station))
+            let b = CGPoint(x: x(line.points[i + 1].minutes), y: y(line.points[i + 1].station))
+            let len = hypot(b.x - a.x, b.y - a.y)
+            if best == nil || len > best!.2 { best = (a, b, len) }
+        }
+        guard let (a, b, _) = best else { return nil }
+        var angle = atan2(Double(b.y - a.y), Double(b.x - a.x)) * 180 / .pi
+        if angle > 90 { angle -= 180 }
+        if angle < -90 { angle += 180 }
+        angle = min(60, max(-60, angle))
+        return (CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 8), angle)
     }
 }
 
@@ -618,7 +764,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (17)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (19)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

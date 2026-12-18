@@ -1301,6 +1301,7 @@ struct AppIconPickerView: View {
         ("AppIconGold", "金色", "SplashGold"),
         ("AppIconRed", "红色", "SplashRed"),
         ("AppIconLight", "浅色", "SplashLight"),
+        ("AppIconTrain", "卡通车头", "SplashTrain"),
     ]
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {

@@ -38,6 +38,18 @@
 				<array><string>AppIconLight60x60</string></array>
 				<key>UIPrerenderedIcon</key><false/>
 			</dict>
+			<key>AppIconTrain</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>AppIconTrain60x60</string></array>
+				<key>UIPrerenderedIcon</key><false/>
+			</dict>
+			<key>AppIconTrain</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>AppIconTrain60x60</string><string>AppIconTrain76x76</string><string>AppIconTrain83.5x83.5</string></array>
+				<key>UIPrerenderedIcon</key><false/>
+			</dict>
 		</dict>
 		<key>CFBundlePrimaryIcon</key>
 		<dict>
@@ -77,6 +89,12 @@
 			<dict>
 				<key>CFBundleIconFiles</key>
 				<array><string>AppIconLight60x60</string><string>AppIconLight76x76</string><string>AppIconLight83.5x83.5</string></array>
+				<key>UIPrerenderedIcon</key><false/>
+			</dict>
+			<key>AppIconTrain</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>AppIconTrain60x60</string><string>AppIconTrain76x76</string><string>AppIconTrain83.5x83.5</string></array>
 				<key>UIPrerenderedIcon</key><false/>
 			</dict>
 		</dict>

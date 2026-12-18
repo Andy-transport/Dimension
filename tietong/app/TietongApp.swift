@@ -14,6 +14,8 @@ struct TietongApp: App {
                     .tabItem { Label("车次", systemImage: "tram.fill") }
                 RoutingQueryView()
                     .tabItem { Label("交路", systemImage: "arrow.triangle.branch") }
+                PlanMapView()
+                    .tabItem { Label("规划图", systemImage: "map") }
                 AboutView()
                     .tabItem { Label("关于", systemImage: "info.circle") }
             }

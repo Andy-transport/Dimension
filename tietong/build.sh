@@ -40,7 +40,11 @@ PY
 test -f "$APP_DIR/SplashIcon.png" || { echo "ERROR splash icon missing" >&2; exit 1; }
 # Asset catalog app icon (App Store Connect requires Assets.car + CFBundleIconName)
 rm -rf /tmp/Assets.xcassets
-mkdir -p /tmp/Assets.xcassets/AppIcon.appiconset
+mkdir -p /tmp/Assets.xcassets/AppIcon.appiconset /tmp/Assets.xcassets/TrainTabIcon.imageset
+python3 -c "import base64; open('/tmp/Assets.xcassets/TrainTabIcon.imageset/train-tab@2x.png','wb').write(base64.b64decode(open('icon/train-tab-60.png.b64').read())); open('/tmp/Assets.xcassets/TrainTabIcon.imageset/train-tab@3x.png','wb').write(base64.b64decode(open('icon/train-tab-90.png.b64').read()))"
+cat > /tmp/Assets.xcassets/TrainTabIcon.imageset/Contents.json <<'JSON2'
+{"images":[{"filename":"train-tab@2x.png","idiom":"universal","scale":"2x"},{"filename":"train-tab@3x.png","idiom":"universal","scale":"3x"}],"info":{"author":"xcode","version":1},"properties":{"template-rendering-intent":"template"}}
+JSON2
 cp "$APP_DIR/AppIcon60x60@2x.png" "$APP_DIR/AppIcon60x60@3x.png" "$APP_DIR/AppIcon76x76@2x.png" "$APP_DIR/AppIcon83.5x83.5@2x.png" "$APP_DIR/AppIcon1024.png" /tmp/Assets.xcassets/AppIcon.appiconset/
 cat > /tmp/Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
 {"images":[

@@ -55,6 +55,17 @@ extension View {
             self.background(.ultraThinMaterial, in: Capsule())
         }
     }
+    /// 卡片式/行式按钮液态玻璃单层（圆角矩形），不手搭衬底/描边/阴影
+    @ViewBuilder
+    func ttGlassCard(cornerRadius: CGFloat = 14) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.interactive(),
+                             in: RoundedRectangle(cornerRadius: cornerRadius))
+        } else {
+            self.background(.ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: cornerRadius))
+        }
+    }
     @ViewBuilder
     func ttGlassCircle() -> some View {
         if #available(iOS 26.0, *) {
@@ -269,7 +280,7 @@ struct TrainQueryView: View {
                             Image(systemName: "chevron.right").foregroundColor(.secondary)
                         }
                         .padding()
-                        .ttSolidCard()
+                        .ttGlassCard()
                     }
                     .buttonStyle(.plain)
 
@@ -287,7 +298,7 @@ struct TrainQueryView: View {
                             Image(systemName: "chevron.right").foregroundColor(.secondary)
                         }
                         .padding()
-                        .ttSolidCard()
+                        .ttGlassCard()
                     }
                     .buttonStyle(.plain)
 
@@ -368,7 +379,7 @@ struct TrainQueryView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .center)
             .padding(.horizontal, 8).padding(.vertical, 12)
-            .ttInnerCard(cornerRadius: 12)
+            .ttGlassCard(cornerRadius: 12)
         }
         .buttonStyle(.plain)
     }
@@ -389,7 +400,7 @@ struct TrainQueryView: View {
                         trainCodeMessage = nil
                     }
                     .padding(.horizontal, 12).padding(.vertical, 10)
-                    .ttInnerCard(cornerRadius: 12)
+                    .ttGlassCard(cornerRadius: 12)
                 Button {
                     submitTrainCode()
                 } label: {
@@ -418,7 +429,7 @@ struct TrainQueryView: View {
                     .submitLabel(.search)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
-            .ttInnerCard(cornerRadius: 12)
+            .ttGlassCard(cornerRadius: 12)
             let lines = pack.searchHighSpeedLines(lineKeyword)
             Text(lineKeyword.isEmpty
                  ? "全部收录 \(OfflineData.highSpeedLines.count) 条高速铁路/客运专线，点选进运行图"
@@ -429,7 +440,7 @@ struct TrainQueryView: View {
                     .font(.caption).foregroundColor(.secondary)
             } else {
                 ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(lines) { line in
                         Button {
                             path.append(.lineDiagram(name: line.name, backbone: line.backbone))
@@ -447,11 +458,12 @@ struct TrainQueryView: View {
                                 Image(systemName: "chevron.right")
                                     .font(.caption).foregroundColor(.secondary)
                             }
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .ttGlassCard(cornerRadius: 12)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        if line.id != lines.last?.id { Divider() }
                     }
                 }
                 }
@@ -473,7 +485,7 @@ struct TrainQueryView: View {
                 Text("离线包无此车次：\(q)。数据包覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟，查不到不等于现实中没有这趟车。")
                     .font(.caption).foregroundColor(.secondary)
             } else {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(candidates) { train in
                         Button { openTrain(train) } label: {
                             HStack(spacing: 8) {
@@ -484,13 +496,12 @@ struct TrainQueryView: View {
                                     .font(.caption).foregroundColor(.secondary)
                                     .lineLimit(1)
                             }
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .ttGlassCard(cornerRadius: 12)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        if train.code != candidates.last?.code {
-                            Divider()
-                        }
                     }
                     if total > candidates.count {
                         Text("共 \(total) 趟以 \(q) 开头，继续输入可缩小范围。")
@@ -706,7 +717,7 @@ struct TrainRowView: View {
             }
         }
         .padding(12)
-        .ttSolidCard(cornerRadius: 12)
+        .ttGlassCard(cornerRadius: 12)
     }
 }
 
@@ -729,8 +740,12 @@ struct StationPickerView: View {
                         Spacer()
                         Text(station.code).font(.caption).foregroundColor(.secondary)
                     }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .ttGlassCard(cornerRadius: 12)
                 }
-                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+                .buttonStyle(.plain)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
             .scrollContentBackground(.hidden)
             .searchable(text: $keyword, prompt: "站名或电报码")
@@ -910,7 +925,7 @@ struct CompareView: View {
                     .multilineTextAlignment(.trailing)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
-            .ttInnerCard(cornerRadius: 12)
+            .ttGlassCard(cornerRadius: 12)
             if let msg = trainCodeMessage {
                 Text(msg).font(.caption).foregroundColor(.orange)
             }
@@ -921,7 +936,7 @@ struct CompareView: View {
                     Text("离线包无此车次：\(q)。")
                         .font(.caption).foregroundColor(.secondary)
                 } else {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 8) {
                         ForEach(candidates) { train in
                             Button { trainCodeInput = train.code } label: {
                                 HStack(spacing: 8) {
@@ -932,11 +947,15 @@ struct CompareView: View {
                                         .font(.caption).foregroundColor(.secondary)
                                         .lineLimit(1)
                                 }
-                                .padding(.vertical, 8)
+                                .padding(.horizontal, 12).padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .ttGlassCard(cornerRadius: 12)
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .ttGlassCard(cornerRadius: 12)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            if train.code != candidates.last?.code { Divider() }
                         }
                     }
                 }
@@ -979,7 +998,7 @@ struct CompareView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .center)
             .padding(.horizontal, 8).padding(.vertical, 12)
-            .ttInnerCard(cornerRadius: 12)
+            .ttGlassCard(cornerRadius: 12)
         }
         .buttonStyle(.plain)
     }
@@ -1151,6 +1170,9 @@ struct CompareResultsView: View {
                                 .font(.caption).foregroundColor(.secondary)
                                 .multilineTextAlignment(.leading)
                         }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .ttGlassCard(cornerRadius: 12)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

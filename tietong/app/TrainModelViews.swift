@@ -179,7 +179,7 @@ struct TrainModelListView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // 顶部搜索框（系统浅灰填充）
+                // 顶部搜索框（液态玻璃单层）
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundColor(.secondary)
                     TextField("搜型号或车组号，如 CR400AF / CRH2A2001", text: $search)
@@ -193,8 +193,7 @@ struct TrainModelListView: View {
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
-                .background(Color(.secondarySystemFill))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .ttGlassCard(cornerRadius: 12)
 
                 // 完整车组号：提取型号直达详情并可查运用
                 if TrainModelData.isEmuNumber(search),
@@ -215,7 +214,7 @@ struct TrainModelListView: View {
                                 .font(.caption).foregroundColor(.secondary)
                         }
                         .padding()
-                        .ttSolidCard()
+                        .ttGlassCard()
                     }
                     .buttonStyle(.plain)
                 }
@@ -225,7 +224,7 @@ struct TrainModelListView: View {
                     if !rows.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(cat).font(.subheadline).foregroundColor(.secondary)
-                            VStack(spacing: 0) {
+                            VStack(spacing: 8) {
                                 ForEach(Array(rows.enumerated()), id: \.element.id) { idx, m in
                                     NavigationLink {
                                         TrainModelDetailView(model: m, emuNumber: nil)
@@ -242,14 +241,14 @@ struct TrainModelListView: View {
                                             Image(systemName: "chevron.right")
                                                 .font(.caption).foregroundColor(.secondary)
                                         }
-                                        .padding(.vertical, 12)
+                                        .padding(.horizontal, 12).padding(.vertical, 10)
+                                        .ttGlassCard(cornerRadius: 12)
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
-                                    if idx < rows.count - 1 { Divider() }
                                 }
                             }
-                            .padding(.horizontal)
+                            .padding(12)
                             .ttSolidCard()
                         }
                     }
@@ -318,7 +317,7 @@ struct TrainModelDetailView: View {
                 if !related.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("同系列车型").font(.subheadline).foregroundColor(.secondary)
-                        VStack(spacing: 0) {
+                        VStack(spacing: 8) {
                             ForEach(Array(related.enumerated()), id: \.element.id) { idx, m in
                                 NavigationLink {
                                     TrainModelDetailView(model: m, emuNumber: nil)
@@ -333,14 +332,14 @@ struct TrainModelDetailView: View {
                                         Image(systemName: "chevron.right")
                                             .font(.caption).foregroundColor(.secondary)
                                     }
-                                    .padding(.vertical, 10)
+                                    .padding(.horizontal, 12).padding(.vertical, 10)
+                                    .ttGlassCard(cornerRadius: 12)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                if idx < related.count - 1 { Divider() }
                             }
                         }
-                        .padding(.horizontal)
+                        .padding(12)
                         .ttSolidCard()
                     }
                 }
@@ -403,7 +402,7 @@ struct TrainModelDetailView: View {
         if !visible.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).font(.subheadline).foregroundColor(.secondary)
-                VStack(spacing: 0) {
+                VStack(spacing: 8) {
                     ForEach(Array(visible.enumerated()), id: \.offset) { idx, row in
                         HStack {
                             Text(row.0).foregroundColor(.secondary)

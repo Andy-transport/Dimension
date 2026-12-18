@@ -388,9 +388,8 @@ struct TimeSpaceDiagramView: View {
                     }
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(Color(UIColor.tertiarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .ttGlassCard(cornerRadius: 12)
             Text(searchQuery.isEmpty
                  ? "筛选轨迹：显示 \(visibleCount)/\(allLines.count) 趟（按发车先后\(shiftText.isEmpty ? "" : "：" + shiftText)）"
                  : (matchCount > 0
@@ -496,6 +495,7 @@ struct TimeSpaceDiagramView: View {
                         Label("沉浸展示", systemImage: "arrow.up.left.and.arrow.down.right")
                             .font(.caption).bold()
                     }
+                    .ttGlassButton()
                 }
             }
             GeometryReader { geo in
@@ -654,9 +654,11 @@ struct TimeSpaceDiagramView: View {
                 Button { zoom = max(0.5, zoom / 1.4) } label: {
                     Image(systemName: "minus.magnifyingglass")
                 }
+                .ttGlassCircleButton()
                 Button { zoom = min(4, zoom * 1.4) } label: {
                     Image(systemName: "plus.magnifyingglass")
                 }
+                .ttGlassCircleButton()
             }
             let missing = nodes.filter { timetables[$0.code] == nil }.map(\.code)
             if !missing.isEmpty {
@@ -866,6 +868,7 @@ struct LineDiagramPage: View {
                             Spacer()
                             Button("全区段") { fromStation = nil; toStation = nil }
                                 .font(.caption)
+                                .ttGlassButton()
                         }
                     }
                     Text("当日同图 \(result.nodes.count) 趟\(result.total > result.nodes.count ? "（共 \(result.total) 趟，图内按出发顺序显示前 \(result.nodes.count) 趟）" : "")；只有始发终到记录的车次只画已有停站，中间站不补造。")
@@ -922,6 +925,7 @@ struct RoutingSectionView: View {
                     Label("线路运行图", systemImage: "chart.xyaxis.line")
                         .font(.caption).bold()
                 }
+                .ttGlassButton()
             }
             if let cachedAt = cachedAt {
                 Text("离线缓存 · \(OfflineCache.updatedText(cachedAt)) · 交路仅供参考")
@@ -1050,7 +1054,7 @@ struct RoutingQueryView: View {
                         HStack {
                             TextField("如 G1 或 CRH2A2001", text: $input)
                                 .padding(.horizontal, 12).padding(.vertical, 10)
-                                .ttInnerCard(cornerRadius: 12)
+                                .ttGlassCard(cornerRadius: 12)
                                 .autocapitalization(.allCharacters)
                                 .disableAutocorrection(true)
                                 .submitLabel(.search)
@@ -1083,7 +1087,8 @@ struct RoutingQueryView: View {
                                 Image(systemName: "chevron.right")
                                     .font(.caption).foregroundColor(.secondary)
                             }
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .ttGlassCard(cornerRadius: 12)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

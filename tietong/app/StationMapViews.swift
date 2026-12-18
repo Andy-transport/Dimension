@@ -121,11 +121,11 @@ struct StationMapView: View {
                         }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 10)
-                    .ttSolidCard(cornerRadius: 12)
+                    .ttGlassCard(cornerRadius: 12)
 
                     if showResults && !results.isEmpty {
                         ScrollView {
-                            VStack(spacing: 0) {
+                            VStack(spacing: 8) {
                                 ForEach(results.prefix(30)) { station in
                                     Button {
                                         focus(station)
@@ -138,13 +138,14 @@ struct StationMapView: View {
                                             }
                                         }
                                         .padding(.horizontal, 12).padding(.vertical, 10)
+                                        .ttGlassCard(cornerRadius: 12)
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
-                                    Divider().padding(.leading, 12)
                                 }
                             }
                         }
+                        .padding(8)
                         .frame(maxHeight: 320)
                         .ttSolidCard(cornerRadius: 12)
                     }
@@ -165,7 +166,7 @@ struct StationMapView: View {
                         } label: {
                             Image(systemName: "location.fill").padding(10)
                         }
-                        .ttSolidCard(cornerRadius: 12)
+                        .ttGlassCard(cornerRadius: 12)
                     }
                     .padding(.horizontal, 16)
                     if let train = highlightTrain {
@@ -234,6 +235,7 @@ struct StationMapView: View {
                 Spacer()
                 Button("清除高亮") { highlightCode = nil }
                     .font(.subheadline)
+                    .ttGlassButton()
             }
             Text("共 \(train.stops.count) 个停站，橙线为该车次停站连线示意。"
                  + (highlightSkipped > 0 ? "\(highlightSkipped) 个停站无坐标已跳过。" : ""))

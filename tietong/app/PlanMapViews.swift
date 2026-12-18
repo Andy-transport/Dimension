@@ -234,7 +234,8 @@ struct PlanMapView: View {
                     NavigationLink(value: item.id) {
                         PlanMapRow(item: item)
                     }
-                    .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             pendingDelete = item
@@ -390,7 +391,8 @@ private struct PlanMapRow: View {
             }
             Spacer()
         }
-        .padding(.vertical, 4)
+        .padding(12)
+        .ttGlassCard(cornerRadius: 12)
         .task(id: item.id) {
             if thumb == nil {
                 let id = item.id

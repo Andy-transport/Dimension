@@ -464,7 +464,7 @@ struct TimeSpaceDiagramView: View {
                 return CGFloat(runtimes[key] ?? 12)
             }
             let rawTotal = max(gaps.reduce(0, +), 1)
-            let topPad: CGFloat = immersive ? 100 : 30
+            let topPad: CGFloat = immersive ? 124 : 54
             let bottomPad: CGFloat = immersive ? 26 : 30
             let scale = immersive && immersiveHeight > 0
                 ? max(0.15, (immersiveHeight - topPad - bottomPad) / rawTotal)
@@ -544,7 +544,7 @@ struct TimeSpaceDiagramView: View {
                                 if isHour {
                                     Text("\((t / 60) % 24):00")
                                         .font(.caption2).bold().foregroundColor(.secondary)
-                                        .position(x: x(t), y: 12)
+                                        .position(x: x(t), y: topPad - 34)
                                     Text("\((t / 60) % 24):00")
                                         .font(.caption2).bold().foregroundColor(.secondary)
                                         .position(x: x(t), y: chartHeight - 12)
@@ -588,12 +588,17 @@ struct TimeSpaceDiagramView: View {
                                 }
                                 // 车次号：当前车次必标，其余稀疏抽样避碰（见 codeLabels）
                                 if let seg = codeLabels[line.code] {
+                                    // 车次号标到图最上面，标签（胶囊）形式顶部一列排开，
+                                    // 横坐标对齐其轨迹段中点，避碰抽稀沿用 codeLabels
                                     Text(line.code)
                                         .font(.system(size: 8)).bold()
                                         .foregroundColor(labelColor(line))
                                         .opacity(searchQuery.isEmpty || isSearchMatch(line) ? 1 : 0.25)
-                                        .rotationEffect(.degrees(seg.angle))
-                                        .position(seg.mid)
+                                        .padding(.horizontal, 5).padding(.vertical, 2)
+                                        .background(Color(UIColor.secondarySystemGroupedBackground).opacity(0.9),
+                                                    in: Capsule())
+                                        .overlay(Capsule().stroke(labelColor(line).opacity(0.5), lineWidth: 0.7))
+                                        .position(x: seg.mid.x, y: topPad - 14)
                                 }
                                 // 到发时刻标注加回并排版避碰：当前车次（及搜索高亮车次）
                                 // 沿线上下错开、到发分置点两侧，相邻标签相交时抽稀跳过，
@@ -756,8 +761,9 @@ struct TimeSpaceDiagramView: View {
         var out: [String: (mid: CGPoint, angle: Double)] = [:]
         for cand in candidates {
             if out.count >= 40 && !cand.line.isCurrent && !priority.contains(cand.line.code) { break }
-            let w = CGFloat(cand.line.code.count) * 8 + 10
-            let rect = CGRect(x: cand.seg.mid.x - w / 2, y: cand.seg.mid.y - 9,
+            // 顶部标签列：只按横坐标避碰（标签都在图最上面同一行）
+            let w = CGFloat(cand.line.code.count) * 6 + 18
+            let rect = CGRect(x: cand.seg.mid.x - w / 2, y: 0,
                               width: w, height: 18)
             if !cand.line.isCurrent && !priority.contains(cand.line.code) && placed.contains(where: { $0.intersects(rect) }) {
                 continue

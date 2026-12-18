@@ -1,0 +1,40 @@
+#!/bin/bash
+# 铁通 Tietong: bare swiftc build (no Xcode project), unsigned IPA.
+set -e
+cd "$(dirname "$0")"
+echo "Xcode:"; xcodebuild -version
+echo "SDK:"; xcrun -sdk iphoneos --show-sdk-version
+APP_DIR="build/Payload/Tietong.app"
+rm -rf build artifacts
+mkdir -p "$APP_DIR" artifacts
+xcrun -sdk iphoneos swiftc -target arm64-apple-ios16.0 -O -parse-as-library \
+  -module-name Tietong \
+  -framework SwiftUI -framework UIKit -framework Foundation \
+  app/TietongApp.swift app/Models.swift app/Services.swift app/Views.swift app/RoutingViews.swift \
+  -o "$APP_DIR/Tietong"
+cp app/Info.plist "$APP_DIR/Info.plist"
+xcrun ibtool --compile "$APP_DIR/LaunchScreen.storyboardc" --sdk iphoneos app/LaunchScreen.storyboard
+python3 - << 'PY'
+import base64
+pairs = [
+    ("icon/icon-120.png.b64", "build/Payload/Tietong.app/AppIcon60x60@2x.png"),
+    ("icon/icon-180.png.b64", "build/Payload/Tietong.app/AppIcon60x60@3x.png"),
+    ("icon/icon-152.png.b64", "build/Payload/Tietong.app/AppIcon76x76@2x.png"),
+    ("icon/icon-167.png.b64", "build/Payload/Tietong.app/AppIcon83.5x83.5@2x.png"),
+    ("icon/icon-1024.png.b64", "build/Payload/Tietong.app/AppIcon1024.png"),
+]
+for src, dst in pairs:
+    open(dst, "wb").write(base64.b64decode(open(src).read()))
+print("icons decoded")
+PY
+test -f "$APP_DIR/Tietong" || { echo "ERROR binary missing" >&2; exit 1; }
+file "$APP_DIR/Tietong"
+plutil -extract CFBundleIdentifier raw "$APP_DIR/Info.plist"
+plutil -extract CFBundleDisplayName raw "$APP_DIR/Info.plist"
+find "$APP_DIR" -type f | sort
+cd build
+zip -qr "../artifacts/Tietong-1.0.0-unsigned.ipa" Payload
+cd ..
+ls -lh artifacts/Tietong-1.0.0-unsigned.ipa
+unzip -l artifacts/Tietong-1.0.0-unsigned.ipa
+echo "OK Tietong IPA built"

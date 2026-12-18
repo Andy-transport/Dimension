@@ -1,5 +1,4 @@
 version: 2.1
-
 jobs:
   build-ipa:
     macos:
@@ -7,36 +6,11 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Restore app icon (stored as base64 text)
-          command: |
-            base64 -D -i Assets/icon-1024.png.b64 -o Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png
-            base64 -D -i Assets/icon-1024-dark.png.b64 -o Sources/Assets.xcassets/AppIcon.appiconset/icon-1024-dark.png
-            mkdir -p Sources/Assets.xcassets/AppMark.imageset Sources/Resources/SilentTones
-            base64 -D -i Assets/icon-1024.png.b64 -o Sources/Assets.xcassets/AppMark.imageset/AppMark.png
-            for f in Assets/tones/*.b64; do base64 -D -i "$f" -o "Sources/Resources/SilentTones/$(basename "$f" .b64)"; done
-            ls -l Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png Sources/Resources/SilentTones/
-      - run:
-          name: Install XcodeGen and generate project
-          command: |
-            brew install xcodegen
-            xcodegen generate
-      - run:
-          name: Build unsigned IPA
-          command: |
-            xcodebuild -version
-            xcodebuild -project Vitrea.xcodeproj -scheme Vitrea \
-              -configuration Release -sdk iphoneos ARCHS=arm64 \
-              CODE_SIGNING_ALLOWED=NO \
-              CONFIGURATION_BUILD_DIR="$PWD/build" build
-            mkdir -p Payload artifacts
-            cp -R build/Vitrea.app Payload/
-            ls -R Payload/Vitrea.app/PlugIns
-            zip -qr artifacts/Dimension_1.1.3.ipa Payload
-            ls -lh artifacts/Dimension_1.1.3.ipa
+          name: Build Tietong unsigned IPA
+          command: bash tietong/build.sh
       - store_artifacts:
-          path: artifacts
-          destination: vitrea-ipa
-
+          path: tietong/artifacts
+          destination: tietong-ipa
 workflows:
   build:
     jobs:

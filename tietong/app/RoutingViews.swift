@@ -327,14 +327,14 @@ struct RoutingSectionView: View {
                     TimeSpaceDiagramView(nodes: chain, timetables: timetables,
                                          highlight: trainCode)
                         .padding(10)
-                        .ttSolidCard(cornerRadius: 12)
+                        .ttInnerCard(cornerRadius: 12)
 
                     Divider()
                     Text("同一交路全部车次\(chainDay.map { "（\($0)）" } ?? "")")
                         .font(.subheadline).bold()
                     RoutingDiagramView(nodes: chain, highlight: trainCode)
                         .padding(12)
-                        .ttGlassCard(cornerRadius: 12)
+                        .ttInnerCard(cornerRadius: 12)
                     Text("顺序来自运用记录，原生绘制；完整交路以上方交路图为准。")
                         .font(.caption2).foregroundColor(.secondary)
                 }
@@ -353,7 +353,7 @@ struct RoutingSectionView: View {
             }
         }
         .padding()
-        .ttGlassCard()
+        .ttSolidCard()
         .task(id: trainCode) { await load() }
     }
 
@@ -414,7 +414,7 @@ struct RoutingQueryView: View {
                         HStack {
                             TextField("如 G1 或 CRH2A2001", text: $input)
                                 .padding(.horizontal, 12).padding(.vertical, 10)
-                                .ttGlassCard(cornerRadius: 12)
+                                .ttInnerCard(cornerRadius: 12)
                                 .autocapitalization(.allCharacters)
                                 .disableAutocorrection(true)
                                 .submitLabel(.search)
@@ -459,7 +459,7 @@ struct RoutingQueryView: View {
                         }
                     }
                     .padding()
-                    .ttGlassCard()
+                    .ttSolidCard()
 
                     if let code = queriedCode {
                         RoutingSectionView(trainCode: code)
@@ -470,7 +470,7 @@ struct RoutingQueryView: View {
                         Text(emuError).foregroundColor(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(16)
-                            .ttGlassCard()
+                            .ttSolidCard()
                     } else if !emuSightings.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             if let emuCachedAt = emuCachedAt {
@@ -505,12 +505,12 @@ struct RoutingQueryView: View {
                                                      timetables: emuTimetables,
                                                      highlight: "")
                                     .padding(10)
-                                    .ttSolidCard(cornerRadius: 12)
+                                    .ttInnerCard(cornerRadius: 12)
                                 Text("同一交路全部车次\(emuChainDay.map { "（\($0)）" } ?? "")")
                                     .font(.subheadline).bold()
                                 RoutingDiagramView(nodes: emuChain, highlight: "")
                                     .padding(12)
-                                    .ttGlassCard(cornerRadius: 12)
+                                    .ttInnerCard(cornerRadius: 12)
                                 Text("顺序来自运用记录，原生绘制；完整交路以上方交路图为准。")
                                     .font(.caption2).foregroundColor(.secondary)
                             }
@@ -525,7 +525,7 @@ struct RoutingQueryView: View {
                             }
                         }
                         .padding()
-                        .ttGlassCard()
+                        .ttSolidCard()
                     }
                 }
                 .padding()
@@ -609,7 +609,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (4)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (5)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

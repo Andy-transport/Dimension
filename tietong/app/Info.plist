@@ -24,7 +24,9 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>9</string>
+	<string>10</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>在地图上显示你的位置，方便查看附近车站。定位只在本机使用，不上传。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>从相册选择规划图，图片只存到 App 本机，不上传。</string>
 	<key>CFBundleIcons</key>

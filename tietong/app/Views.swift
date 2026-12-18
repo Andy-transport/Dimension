@@ -187,12 +187,32 @@ struct TrainQueryView: View {
                     }
                 }
             }
+            .onAppear { consumeMapPendingStation() }
+            .onReceive(NotificationCenter.default.publisher(for: .ttMapSetStation)) { _ in
+                consumeMapPendingStation()
+            }
             .sheet(isPresented: $pickingFrom) {
                 StationPickerView(title: "选择出发站") { from = $0; pickingFrom = false }
             }
             .sheet(isPresented: $pickingTo) {
                 StationPickerView(title: "选择到达站") { to = $0; pickingTo = false }
             }
+        }
+    }
+
+    private func consumeMapPendingStation() {
+        let defaults = UserDefaults.standard
+        if let name = defaults.string(forKey: "mapPendingFromName"),
+           let code = defaults.string(forKey: "mapPendingFromCode") {
+            from = Station(name: name, code: code, pinyin: "", abbr: "")
+            defaults.removeObject(forKey: "mapPendingFromName")
+            defaults.removeObject(forKey: "mapPendingFromCode")
+        }
+        if let name = defaults.string(forKey: "mapPendingToName"),
+           let code = defaults.string(forKey: "mapPendingToCode") {
+            to = Station(name: name, code: code, pinyin: "", abbr: "")
+            defaults.removeObject(forKey: "mapPendingToName")
+            defaults.removeObject(forKey: "mapPendingToCode")
         }
     }
 
@@ -548,6 +568,14 @@ struct TrainDetailView: View {
                             .font(.caption).foregroundColor(.orange)
                     }
                     Text("离线图定时刻，仅查询不售票；出行请以车站公告为准。")
+                    Button {
+                        UserDefaults.standard.set(train.code, forKey: "mapPendingTrainCode")
+                        NotificationCenter.default.post(name: .ttMapShowTrain, object: nil)
+                    } label: {
+                        Label("在地图查看", systemImage: "mappin.and.ellipse")
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                    }
+                    .ttGlassButton()
                         .font(.caption2).foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

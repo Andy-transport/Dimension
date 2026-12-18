@@ -9,8 +9,8 @@ rm -rf build artifacts
 mkdir -p "$APP_DIR" artifacts
 xcrun -sdk iphoneos swiftc -target arm64-apple-ios16.0 -O -parse-as-library \
   -module-name Tietong \
-  -framework SwiftUI -framework UIKit -framework Foundation -framework PhotosUI -framework ImageIO \
-  app/TietongApp.swift app/Models.swift app/OfflineData.swift app/Services.swift app/Cache.swift app/Views.swift app/RoutingViews.swift app/EmuIcons.swift app/PlanMapViews.swift \
+  -framework SwiftUI -framework UIKit -framework Foundation -framework PhotosUI -framework ImageIO -framework MapKit -framework CoreLocation \
+  app/TietongApp.swift app/Models.swift app/OfflineData.swift app/Services.swift app/Cache.swift app/Views.swift app/RoutingViews.swift app/EmuIcons.swift app/PlanMapViews.swift app/StationCoords.swift app/StationMapViews.swift \
   -o "$APP_DIR/Tietong"
 cp app/Info.plist "$APP_DIR/Info.plist"
 python3 -c "import base64; open('build/Payload/Tietong.app/trains.json.gz','wb').write(base64.b64decode(open('app/trains.json.gz.b64').read()))"

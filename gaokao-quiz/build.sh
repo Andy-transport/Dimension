@@ -98,7 +98,7 @@ PY
 
 # Assets.car: actool 编译 AppIcon（TestFlight 校验要求 CFBundleIconName + 资产目录图标）
 python3 - << 'PYEOF'
-import json, os, shutil
+import base64, json, os, shutil
 base = "build/Assets.xcassets/AppIcon.appiconset"
 os.makedirs(base, exist_ok=True)
 images = [
@@ -110,7 +110,11 @@ images = [
 ]
 entries = []
 for fn, idiom, size, scale in images:
-    shutil.copyfile(os.path.join("icon", fn), os.path.join(base, fn))
+    src = os.path.join("icon", fn)
+    if os.path.exists(src + ".b64"):
+        open(os.path.join(base, fn), "wb").write(base64.b64decode(open(src + ".b64").read()))
+    else:
+        shutil.copyfile(src, os.path.join(base, fn))
     entries.append({"filename": fn, "idiom": idiom, "scale": scale, "size": size})
 json.dump({"images": entries, "info": {"author": "xcode", "version": 1}}, open(os.path.join(base, "Contents.json"), "w"))
 json.dump({"info": {"author": "xcode", "version": 1}}, open("build/Assets.xcassets/Contents.json", "w"))

@@ -105,8 +105,8 @@ echo "Version:"; plutil -extract CFBundleShortVersionString raw "$APP_DIR/Info.p
 plutil -extract CFBundleVersion raw "$APP_DIR/Info.plist"
 echo "Bundle files:"
 find "$APP_DIR" -type f | sort
-cd build
 VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP_DIR/Info.plist")
+cd build
 zip -qr "../artifacts/GaokaoQuiz-$VERSION-unsigned.ipa" Payload
 cd ..
 ls -lh artifacts/GaokaoQuiz-$VERSION-unsigned.ipa

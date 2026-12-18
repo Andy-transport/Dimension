@@ -517,12 +517,12 @@ struct TrainResultsView: View {
 
     private var all: [TrainResult] { OfflineData.shared.query(from: from, to: to, date: date) }
     private var shown: [TrainResult] {
-        filter == "全部" ? all : all.filter { $0.train.prefix == filter }
+        filter == "全部" ? all : all.filter { TrainType.matches(filterID: filter, code: $0.train.code) }
     }
     // 同城其他站替代（站名城市前缀推断，实际发到站逐趟标明）
     private var alternatives: [OfflineData.SameCityAlternative] {
         let list = OfflineData.shared.sameCityAlternatives(from: from, to: to, date: date)
-        return filter == "全部" ? list : list.filter { $0.result.train.prefix == filter }
+        return filter == "全部" ? list : list.filter { TrainType.matches(filterID: filter, code: $0.result.train.code) }
     }
     private var inPack: Bool { OfflineData.shared.dayOffset(for: date) != nil }
 
@@ -539,7 +539,7 @@ struct TrainResultsView: View {
                 } else if shown.isEmpty {
                     VStack(spacing: 8) {
                         Text("当前筛选下没有车次").bold()
-                        Text("当天共 \(all.count) 趟，筛选为「\(filter)」后为 0 趟。")
+                        Text("当天共 \(all.count) 趟，筛选为「\(TrainType.filter(id: filter)?.label ?? filter)」后为 0 趟。")
                             .font(.caption).foregroundColor(.secondary)
                         Button("重置筛选") { filter = "全部" }.ttGlassButton()
                     }
@@ -612,11 +612,15 @@ struct TrainResultsView: View {
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(["全部"] + TrainType.filterPrefixes, id: \.self) { f in
-                    Button { filter = f } label: {
-                        Chip(text: f == "全部" ? "全部" : "\(f) \(TrainType.name(for: f + "1"))",
-                             highlighted: filter == f,
-                             typePrefix: f == "全部" ? nil : f)
+                Button { filter = "全部" } label: {
+                    Chip(text: "全部", highlighted: filter == "全部", typePrefix: nil)
+                }
+                .buttonStyle(.plain)
+                ForEach(TrainType.filters) { f in
+                    Button { filter = f.id } label: {
+                        Chip(text: f.label,
+                             highlighted: filter == f.id,
+                             typePrefix: f.prefix)
                     }
                     .buttonStyle(.plain)
                 }

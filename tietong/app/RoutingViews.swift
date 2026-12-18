@@ -1087,8 +1087,7 @@ struct RoutingQueryView: View {
                                 Image(systemName: "chevron.right")
                                     .font(.caption).foregroundColor(.secondary)
                             }
-                            .padding(.horizontal, 12).padding(.vertical, 10)
-                            .ttGlassCard(cornerRadius: 12)
+                            .padding(.vertical, 4)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

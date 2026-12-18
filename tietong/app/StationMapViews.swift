@@ -125,7 +125,7 @@ struct StationMapView: View {
 
                     if showResults && !results.isEmpty {
                         ScrollView {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 0) {
                                 ForEach(results.prefix(30)) { station in
                                     Button {
                                         focus(station)
@@ -138,14 +138,13 @@ struct StationMapView: View {
                                             }
                                         }
                                         .padding(.horizontal, 12).padding(.vertical, 10)
-                                        .ttGlassCard(cornerRadius: 12)
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
+                                    Divider().padding(.leading, 12)
                                 }
                             }
                         }
-                        .padding(8)
                         .frame(maxHeight: 320)
                         .ttSolidCard(cornerRadius: 12)
                     }

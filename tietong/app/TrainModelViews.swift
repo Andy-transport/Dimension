@@ -214,7 +214,7 @@ struct TrainModelListView: View {
                                 .font(.caption).foregroundColor(.secondary)
                         }
                         .padding()
-                        .ttGlassCard()
+                        .ttSolidCard()
                     }
                     .buttonStyle(.plain)
                 }
@@ -224,7 +224,7 @@ struct TrainModelListView: View {
                     if !rows.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(cat).font(.subheadline).foregroundColor(.secondary)
-                            VStack(spacing: 8) {
+                            VStack(spacing: 0) {
                                 ForEach(Array(rows.enumerated()), id: \.element.id) { idx, m in
                                     NavigationLink {
                                         TrainModelDetailView(model: m, emuNumber: nil)
@@ -241,14 +241,14 @@ struct TrainModelListView: View {
                                             Image(systemName: "chevron.right")
                                                 .font(.caption).foregroundColor(.secondary)
                                         }
-                                        .padding(.horizontal, 12).padding(.vertical, 10)
-                                        .ttGlassCard(cornerRadius: 12)
+                                        .padding(.vertical, 12)
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
+                                    if idx < rows.count - 1 { Divider() }
                                 }
                             }
-                            .padding(12)
+                            .padding(.horizontal)
                             .ttSolidCard()
                         }
                     }
@@ -317,7 +317,7 @@ struct TrainModelDetailView: View {
                 if !related.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("同系列车型").font(.subheadline).foregroundColor(.secondary)
-                        VStack(spacing: 8) {
+                        VStack(spacing: 0) {
                             ForEach(Array(related.enumerated()), id: \.element.id) { idx, m in
                                 NavigationLink {
                                     TrainModelDetailView(model: m, emuNumber: nil)
@@ -332,14 +332,14 @@ struct TrainModelDetailView: View {
                                         Image(systemName: "chevron.right")
                                             .font(.caption).foregroundColor(.secondary)
                                     }
-                                    .padding(.horizontal, 12).padding(.vertical, 10)
-                                    .ttGlassCard(cornerRadius: 12)
+                                    .padding(.vertical, 10)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                if idx < related.count - 1 { Divider() }
                             }
                         }
-                        .padding(12)
+                        .padding(.horizontal)
                         .ttSolidCard()
                     }
                 }
@@ -402,7 +402,7 @@ struct TrainModelDetailView: View {
         if !visible.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).font(.subheadline).foregroundColor(.secondary)
-                VStack(spacing: 8) {
+                VStack(spacing: 0) {
                     ForEach(Array(visible.enumerated()), id: \.offset) { idx, row in
                         HStack {
                             Text(row.0).foregroundColor(.secondary)

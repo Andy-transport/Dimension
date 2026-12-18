@@ -179,8 +179,8 @@ struct StationMapView: View {
             }
             .navigationTitle("地图")
             .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: location.coordinate) { coord in
-                if let coord {
+            .onChange(of: location.updateToken) { _ in
+                if let coord = location.coordinate {
                     region = MKCoordinateRegion(
                         center: coord,
                         span: MKCoordinateSpan(latitudeDelta: 0.2, longitudeDelta: 0.2))
@@ -418,6 +418,7 @@ private struct RailMapView: UIViewRepresentable {
 private final class MapLocationHelper: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var authorized = false
     @Published var coordinate: CLLocationCoordinate2D?
+    @Published var updateToken = 0
     private let manager = CLLocationManager()
 
     override init() {
@@ -444,6 +445,7 @@ private final class MapLocationHelper: NSObject, ObservableObject, CLLocationMan
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         // 系统定位在中国区返回 GCJ-02，可直接用于 MapKit 底图
         coordinate = locations.last?.coordinate
+        updateToken += 1
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}

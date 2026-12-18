@@ -148,7 +148,8 @@ struct AIGenerateView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("出题条件") {
+                Section {
+                    // 出题条件（header 见下，带顶部间距防导航栏遮挡）
                     Picker("科目", selection: $subject) {
                         ForEach(Subject.allCases) { s in Text(s.name).tag(s) }
                     }
@@ -161,6 +162,9 @@ struct AIGenerateView: View {
                     }
                     TextField("或手动输入知识点", text: $point)
                     Stepper("题量：\(count) 题", value: $count, in: 1...10)
+                } header: {
+                    Text("出题条件")
+                        .padding(.top, 14)
                 }
                 if !GeminiClient.hasKey {
                     Section {
@@ -175,6 +179,8 @@ struct AIGenerateView: View {
                         if loading { ProgressView() } else { Label("生成题目", systemImage: "sparkles") }
                     }
                     .disabled(loading || point.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Text("当前服务商：\(AIProvider.current.displayName) · 模型：\(AIProvider.current.model)。报 Key 无效时，先到「我的 → 设置」确认服务商与 Key 同一家，再点「测试连接」验证。")
+                        .font(.footnote).foregroundStyle(.secondary)
                     if let error { Text(error).foregroundStyle(.red).font(.footnote) }
                 }
                 if !preview.isEmpty {
@@ -193,6 +199,7 @@ struct AIGenerateView: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 6) }
             .navigationTitle("人工智能出题")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }

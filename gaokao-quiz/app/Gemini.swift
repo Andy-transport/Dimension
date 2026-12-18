@@ -146,6 +146,53 @@ struct ReasoningDisclosureView: View {
     }
 }
 
+
+/// Key 卫生：粘贴/保存时清理，串填检测只提醒不硬拦（2026-12-18 真机 401 修复）。
+enum KeyHygiene {
+    /// 去掉首尾空格/换行/引号、Bearer 前缀与中间误入的空白字符（Key 本身不含空白）。
+    static func clean(_ raw: String) -> String {
+        var k = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if k.lowercased().hasPrefix("bearer ") {
+            k = String(k.dropFirst(7)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let quotes: Set<Character> = ["\"", "'", "`", "\u{201C}", "\u{201D}", "\u{2018}", "\u{2019}"]
+        while let f = k.first, quotes.contains(f) { k.removeFirst() }
+        while let l = k.last, quotes.contains(l) { k.removeLast() }
+        k = k.components(separatedBy: .whitespacesAndNewlines).joined()
+        while let f = k.first, quotes.contains(f) { k.removeFirst() }
+        while let l = k.last, quotes.contains(l) { k.removeLast() }
+        return k
+    }
+
+    /// 按已知前缀猜 Key 属于哪家；sk- 多家通用，猜不出返回 nil。
+    static func suspectedProvider(for key: String) -> AIProvider? {
+        if key.hasPrefix("AIza") { return .gemini }
+        if key.hasPrefix("sk-ant-") { return .claude }
+        if key.hasPrefix("sk-proj-") { return .chatgpt }
+        return nil
+    }
+
+    /// 保存时提醒文案（nil=无异常）；只提醒，不阻止保存。
+    static func warning(for key: String, provider: AIProvider) -> String? {
+        if let guess = suspectedProvider(for: key), guess != provider {
+            return "提醒：这串 Key 的开头像 \(guess.displayName) 的 Key，你现在选的是 \(provider.displayName)，可能填错服务商。已按你的选择保存；如不对，请切换服务商后重新粘贴，或点「测试连接」验证。"
+        }
+        if provider == .gemini && !key.hasPrefix("AIza") {
+            return "提醒：Gemini 的 Key 一般以 AIza 开头，这串不像，可能复制错了或填错服务商。已保存，可点「测试连接」验证。"
+        }
+        if provider == .claude && !key.hasPrefix("sk-ant-") {
+            return "提醒：Claude 的 Key 一般以 sk-ant- 开头，这串不像，可能复制错了或填错服务商。已保存，可点「测试连接」验证。"
+        }
+        if provider != .gemini && provider != .claude && key.hasPrefix("AIza") {
+            return "提醒：这串 Key 以 AIza 开头，像 Gemini 的 Key，可能填错服务商。已保存，可点「测试连接」验证。"
+        }
+        if key.count < 16 {
+            return "提醒：这串 Key 很短，可能没复制完整。已保存，可点「测试连接」验证。"
+        }
+        return nil
+    }
+}
+
 enum KeychainStore {
     // Gemini 沿用旧 service，老用户已存 Key 不丢；其余服务商各自独立，切换不丢
     private static func service(for provider: AIProvider) -> String {
@@ -154,6 +201,7 @@ enum KeychainStore {
     private static let account = "api-key"
 
     static func save(_ value: String, provider: AIProvider = .current) -> Bool {
+        let value = KeyHygiene.clean(value)
         delete(provider: provider)
         guard !value.isEmpty, let data = value.data(using: .utf8) else { return false }
         let query: [String: Any] = [
@@ -177,7 +225,9 @@ enum KeychainStore {
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
               let data = item as? Data,
               let s = String(data: data, encoding: .utf8), !s.isEmpty else { return nil }
-        return s
+        // 老版本存入的 Key 可能带空格/引号，读出时一并清理
+        let cleaned = KeyHygiene.clean(s)
+        return cleaned.isEmpty ? nil : cleaned
     }
     static func delete(provider: AIProvider = .current) {
         let query: [String: Any] = [
@@ -191,34 +241,66 @@ enum KeychainStore {
 
 enum GeminiError: LocalizedError {
     case noKey
-    case http(Int, String)
+    case http(Int, String, AIProvider)
     case network(String)
     case emptyResponse
     var errorDescription: String? {
         switch self {
         case .noKey: return "还没填 \(AIProvider.current.displayName) 的 API Key。请到「我的 → 设置」里填入你自己的 Key 后再用人工智能功能；刷题等离线功能不受影响。"
-        case .http(let code, let rawMsg):
-            // 脱敏: 服务端 message 里若回显 Key 片段一律打码, 只保留可读原因。
-            var msg = rawMsg
-            if let key = KeychainStore.load(), key.count >= 8 {
-                msg = msg.replacingOccurrences(of: key, with: "***")
-            }
-            msg = msg.replacingOccurrences(of: #"sk-[A-Za-z0-9_\-]{8,}"#, with: "sk-***", options: .regularExpression)
-            msg = msg.replacingOccurrences(of: #"AIza[A-Za-z0-9_\-]{8,}"#, with: "AIza***", options: .regularExpression)
+        case .http(let code, let rawMsg, let provider):
+            let msg = Self.sanitized(rawMsg)
             let lower = msg.lowercased()
+            let name = provider.displayName
             let regionHints = ["location", "region", "country", "not supported in your", "unsupported region",
                                "not available in your", "geo", "地区", "区域", "不支持当前"]
             if regionHints.contains(where: { lower.contains($0) }) {
-                return "当前地区不支持该服务商（\(code)）：\(msg)。请换千问/DeepSeek 等国内服务商，或检查网络出口地区后重试。"
+                return "当前地区不支持 \(name)（\(code)）。请换千问/DeepSeek 等国内服务商，或检查网络出口地区后重试。服务商原话：\(msg)"
             }
-            if code == 400 { return "请求被拒绝（400）：\(msg)。可能是模型名不对，请在设置里检查模型名。" }
-            if code == 401 || code == 403 { return "API Key 无效或无权限（\(code)）：\(msg)。请在设置里检查 Key 是否填对、模型是否有权限。" }
-            if code == 402 { return "账户余额不足（402）：\(msg)。请到 \(AIProvider.current.displayName) 平台充值后再试。" }
-            if code == 429 { return "请求太频繁或额度用尽（429）：\(msg)。请稍后再试。" }
-            return "\(AIProvider.current.displayName) 服务返回错误（\(code)）：\(msg)"
+            if code == 401 {
+                return "Key 无效（401）：\(name) 拒绝了这把 Key。检查三件事：① 设置里选的服务商和 Key 是不是同一家（别把 Gemini 的 Key 填进 DeepSeek 等其他槽位）；② Key 是否复制完整，没漏字符、没带空格引号；③ Key 在平台上是否已被删除或禁用。改好后在设置里点「测试连接」验证。服务商原话：\(msg)"
+            }
+            if code == 403 {
+                return "无权限（403）：\(name) 拒绝访问。可能是 Key 权限不足、模型未开通，或当前地区不支持。检查服务商与 Key 是否同一家、模型是否已开通；国内直连 Gemini/ChatGPT/Claude 常因地区被拒，可换千问/DeepSeek。服务商原话：\(msg)"
+            }
+            if code == 402 || lower.contains("insufficient") || lower.contains("balance") || lower.contains("余额") {
+                return "账户余额不足（\(code)）：请到 \(name) 平台充值后再试。服务商原话：\(msg)"
+            }
+            if code == 404 || lower.contains("model") && (lower.contains("not found") || lower.contains("does not exist") || lower.contains("不存在")) {
+                return "模型不存在或无权使用（\(code)）：检查设置里的模型名是否写对、该模型是否已在 \(name) 平台开通。服务商原话：\(msg)"
+            }
+            if code == 400 {
+                return "请求被拒绝（400）：可能是模型名不对或参数不被该模型支持，请在设置里检查模型名。服务商原话：\(msg)"
+            }
+            if code == 429 {
+                return "请求太频繁或额度用尽（429）：稍后再试，或到 \(name) 平台看额度。服务商原话：\(msg)"
+            }
+            return "\(name) 服务返回错误（\(code)）：\(msg)"
         case .network(let m): return "网络请求失败：\(m)。请检查网络后重试，离线刷题不受影响。"
         case .emptyResponse: return "人工智能没有返回内容，请重试。"
         }
+    }
+
+    /// 脱敏：去掉 Key 全文/尾号、request_id 与长串标识，只留可读原因并截断。
+    static func sanitized(_ raw: String) -> String {
+        var msg = raw
+        for p in AIProvider.allCases {
+            if let key = KeychainStore.load(provider: p), key.count >= 8 {
+                msg = msg.replacingOccurrences(of: key, with: "***")
+            }
+        }
+        let patterns = [
+            #"sk-[A-Za-z0-9_\-]{4,}"#, #"AIza[A-Za-z0-9_\-]{4,}"#,
+            #"\*{2,}[A-Za-z0-9]{2,}"#,                       // ****c309 类 Key 尾号
+            #"\(?\s*request[_ ]?id[:：]?\s*[A-Za-z0-9\-]+\)?"#,
+            #"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"#,  // UUID
+        ]
+        for pat in patterns {
+            msg = msg.replacingOccurrences(of: pat, with: "***", options: .regularExpression)
+        }
+        msg = msg.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if msg.count > 180 { msg = String(msg.prefix(180)) + "…" }
+        return msg.isEmpty ? "无详细信息" : msg
     }
 }
 
@@ -235,17 +317,37 @@ struct GeminiClient {
 
     static func generateResult(prompt: String, imageJPEGData: Data? = nil) async throws -> AIResult {
         guard let key = KeychainStore.load() else { throw GeminiError.noKey }
+        return try await generateResult(prompt: prompt, imageJPEGData: imageJPEGData,
+                                        provider: provider, key: key, model: model)
+    }
+
+    static func generateResult(prompt: String, imageJPEGData: Data?,
+                               provider: AIProvider, key: String, model: String,
+                               maxTokens: Int? = nil) async throws -> AIResult {
+        let key = KeyHygiene.clean(key)
         switch provider {
         case .gemini:
-            return AIResult(content: try await generateGemini(prompt: prompt, imageJPEGData: imageJPEGData, key: key))
+            return AIResult(content: try await generateGemini(prompt: prompt, imageJPEGData: imageJPEGData, key: key, model: model, maxTokens: maxTokens))
         case .claude:
-            return AIResult(content: try await generateClaude(prompt: prompt, imageJPEGData: imageJPEGData, key: key))
+            return AIResult(content: try await generateClaude(prompt: prompt, imageJPEGData: imageJPEGData, key: key, model: model, maxTokens: maxTokens))
         default:
-            return try await generateOpenAICompatible(prompt: prompt, imageJPEGData: imageJPEGData, key: key)
+            return try await generateOpenAICompatible(prompt: prompt, imageJPEGData: imageJPEGData, provider: provider, key: key, model: model, maxTokens: maxTokens)
         }
     }
 
-    private static func postJSON(url: URL, headers: [String: String], body: [String: Any]) async throws -> Data {
+    /// 测试连接：发一条最小请求验证 Key+模型。成功返回中文可用提示，失败抛带中文指引的错误。
+    /// key/model 传设置页当前输入（可未保存）；DeepSeek 测试时关思考模式省时省费。
+    static func testConnection(provider: AIProvider, key: String, model: String) async throws -> String {
+        let key = KeyHygiene.clean(key)
+        guard !key.isEmpty else { throw GeminiError.noKey }
+        let m = KeyHygiene.clean(model).isEmpty ? provider.defaultModel : KeyHygiene.clean(model)
+        _ = try await generateResult(prompt: "只回复两个字：可用", imageJPEGData: nil,
+                                     provider: provider, key: key, model: m, maxTokens: 32)
+        return "\(provider.displayName) 连接可用：Key 与模型 \(m) 验证通过。"
+    }
+
+    private static func postJSON(url: URL, headers: [String: String], body: [String: Any],
+                                 provider: AIProvider) async throws -> Data {
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -266,12 +368,13 @@ struct GeminiClient {
                     msg = (err["message"] as? String) ?? (err["code"] as? String) ?? ""
                 } else if let m = obj["message"] as? String { msg = m }
             }
-            throw GeminiError.http(http.statusCode, msg.isEmpty ? "无详细信息" : msg)
+            throw GeminiError.http(http.statusCode, msg.isEmpty ? "无详细信息" : msg, provider)
         }
         return data
     }
 
-    private static func generateGemini(prompt: String, imageJPEGData: Data?, key: String) async throws -> String {
+    private static func generateGemini(prompt: String, imageJPEGData: Data?, key: String,
+                                       model: String, maxTokens: Int?) async throws -> String {
         let modelName = model.hasPrefix("models/") ? String(model.dropFirst(7)) : model
         guard let encoded = modelName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encoded):generateContent")
@@ -281,8 +384,10 @@ struct GeminiClient {
             parts.append(["inline_data": ["mime_type": "image/jpeg",
                                            "data": imageJPEGData.base64EncodedString()]])
         }
+        var body: [String: Any] = ["contents": [["parts": parts]]]
+        if let maxTokens { body["generationConfig"] = ["maxOutputTokens": maxTokens] }
         let data = try await postJSON(url: url, headers: ["x-goog-api-key": key],
-                                      body: ["contents": [["parts": parts]]])
+                                      body: body, provider: .gemini)
         struct Resp: Decodable {
             struct Candidate: Decodable {
                 struct Content: Decodable {
@@ -302,7 +407,11 @@ struct GeminiClient {
     }
 
     /// DeepSeek / Kimi / 豆包 / 元宝(混元) / 千问(百炼) / ChatGPT 均为 OpenAI 兼容 Chat Completions。
-    private static func generateOpenAICompatible(prompt: String, imageJPEGData: Data?, key: String) async throws -> AIResult {
+    /// 鉴权核查（2026-12-18）：DeepSeek endpoint https://api.deepseek.com/chat/completions，
+    /// 请求头 Authorization: Bearer <Key>，与官方文档一致，无误。
+    private static func generateOpenAICompatible(prompt: String, imageJPEGData: Data?,
+                                                 provider: AIProvider, key: String,
+                                                 model: String, maxTokens: Int?) async throws -> AIResult {
         let endpoint: String
         switch provider {
         case .deepseek: endpoint = "https://api.deepseek.com/chat/completions"
@@ -324,15 +433,19 @@ struct GeminiClient {
             "messages": [["role": "user", "content": content]],
             "stream": false,
         ]
+        if let maxTokens { body["max_tokens"] = maxTokens }
         if provider == .deepseek {
             // DeepSeek 思考模式：开关+强度；不传 temperature/presence_penalty/frequency_penalty。
             // 无 tools 请求，多轮不回传 reasoning_content（本 App 单轮请求，天然不带）。
-            body["thinking"] = ["type": DeepSeekThinking.enabled ? "enabled" : "disabled"]
-            if DeepSeekThinking.enabled {
+            // 测试连接（maxTokens 非空）时强制关思考，避免思维链吃光小额度返回空正文。
+            let thinkingOn = DeepSeekThinking.enabled && maxTokens == nil
+            body["thinking"] = ["type": thinkingOn ? "enabled" : "disabled"]
+            if thinkingOn {
                 body["reasoning_effort"] = DeepSeekThinking.effort
             }
         }
-        let data = try await postJSON(url: url, headers: ["Authorization": "Bearer \(key)"], body: body)
+        let data = try await postJSON(url: url, headers: ["Authorization": "Bearer \(key)"],
+                                      body: body, provider: provider)
         struct Resp: Decodable {
             struct Choice: Decodable {
                 struct Message: Decodable {
@@ -352,7 +465,8 @@ struct GeminiClient {
     }
 
     /// Claude Messages API：x-api-key + anthropic-version，图片为 base64 source 块。
-    private static func generateClaude(prompt: String, imageJPEGData: Data?, key: String) async throws -> String {
+    private static func generateClaude(prompt: String, imageJPEGData: Data?, key: String,
+                                       model: String, maxTokens: Int?) async throws -> String {
         guard let url = URL(string: "https://api.anthropic.com/v1/messages") else {
             throw GeminiError.network("接口地址不合法")
         }
@@ -365,12 +479,12 @@ struct GeminiClient {
         content.append(["type": "text", "text": prompt])
         let body: [String: Any] = [
             "model": model,
-            "max_tokens": 8192,
+            "max_tokens": maxTokens ?? 8192,
             "messages": [["role": "user", "content": content]],
         ]
         let data = try await postJSON(url: url,
                                       headers: ["x-api-key": key, "anthropic-version": "2023-06-01"],
-                                      body: body)
+                                      body: body, provider: .claude)
         struct Resp: Decodable {
             struct Block: Decodable { var type: String?; var text: String? }
             var content: [Block]?

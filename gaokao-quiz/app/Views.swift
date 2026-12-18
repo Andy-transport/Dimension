@@ -486,6 +486,9 @@ struct SettingsView: View {
     @State private var modelInput = AIProvider.current.model
     @State private var message: String? = nil
     @State private var confirmClear = false
+    @State private var testing = false
+    @State private var testResult: String? = nil
+    @State private var testOK = false
     @State private var deepseekThinking = DeepSeekThinking.enabled
     @State private var deepseekEffort = DeepSeekThinking.effort
 
@@ -500,6 +503,7 @@ struct SettingsView: View {
                     keyInput = ""
                     hasKey = KeychainStore.load(provider: p) != nil
                     modelInput = p.model
+                    testResult = nil
                     message = "已切换到 \(p.displayName)，各家 Key 分开保存，切换不丢。"
                 }
                 if hasKey {
@@ -509,16 +513,23 @@ struct SettingsView: View {
                 SecureField(hasKey ? "输入新 Key 可替换" : "粘贴你的 \(provider.displayName) API Key", text: $keyInput)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .onChange(of: keyInput) { v in
+                        // 粘贴清理：去掉空格/换行/引号/Bearer 前缀
+                        let cleaned = KeyHygiene.clean(v)
+                        if cleaned != v { keyInput = cleaned }
+                    }
                 HStack {
                     Button("保存 Key") {
-                        let k = keyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let k = KeyHygiene.clean(keyInput)
                         if KeychainStore.save(k, provider: provider) {
-                            hasKey = true; keyInput = ""; message = "\(provider.displayName) 的 Key 已保存到 Keychain。"
+                            hasKey = true; keyInput = ""
+                            message = "\(provider.displayName) 的 Key 已保存到 Keychain。"
+                                + (KeyHygiene.warning(for: k, provider: provider).map { " " + $0 } ?? "")
                         } else {
                             message = "保存失败：Key 为空或 Keychain 不可用。"
                         }
                     }
-                    .disabled(keyInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(KeyHygiene.clean(keyInput).isEmpty)
                     if hasKey {
                         Button("删除 Key", role: .destructive) {
                             KeychainStore.delete(provider: provider); hasKey = false
@@ -534,9 +545,21 @@ struct SettingsView: View {
                         .autocorrectionDisabled()
                 }
                 Button("保存模型名") {
-                    UserDefaults.standard.set(modelInput.trimmingCharacters(in: .whitespaces),
+                    UserDefaults.standard.set(KeyHygiene.clean(modelInput),
                                               forKey: provider.modelDefaultsKey)
                     message = "\(provider.displayName) 模型名已保存：\(provider.model)"
+                }
+                Button {
+                    Task { await testConnection() }
+                } label: {
+                    if testing { ProgressView() }
+                    else { Label("测试连接（验证 Key 与模型）", systemImage: "bolt.horizontal.circle") }
+                }
+                .disabled(testing || (KeyHygiene.clean(keyInput).isEmpty && !hasKey))
+                if let testResult {
+                    Label(testResult, systemImage: testOK ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(testOK ? .green : .red)
                 }
                 if provider == .deepseek {
                     Toggle("思考模式", isOn: $deepseekThinking)
@@ -566,7 +589,7 @@ struct SettingsView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("隐私说明") {
-                Text("本 App 无账号、无登录，不收集个人信息。刷题记录、错题、收藏、组卷、批改记录与人工智能生成题只保存在本机。仅当你主动点击「人工智能讲解 / 人工智能批改 / 人工智能出题」时，当前题目内容（批改时还包括你的作答、手写草稿图或你选择/拍摄的图片）才会发送给你所选服务商（Gemini / DeepSeek / Kimi / 豆包 / 元宝 / 千问 / ChatGPT / Claude 之一）的接口处理；不点就不联网。相机与相册只用于拍摄/选择手写解答图片供批改。API Key 只存本机 Keychain。")
+                Text("本 App 无账号、无登录，不收集个人信息。刷题记录、错题、收藏、组卷、批改记录与人工智能生成题只保存在本机。仅当你主动点击「人工智能讲解 / 人工智能批改 / 人工智能出题 / 测试连接」时（测试连接只发送一句最小验证文本，不含题目），当前题目内容（批改时还包括你的作答、手写草稿图或你选择/拍摄的图片）才会发送给你所选服务商（Gemini / DeepSeek / Kimi / 豆包 / 元宝 / 千问 / ChatGPT / Claude 之一）的接口处理；不点就不联网。相机与相册只用于拍摄/选择手写解答图片供批改。API Key 只存本机 Keychain。")
                     .font(.footnote)
             }
             Section("数据") {
@@ -579,11 +602,30 @@ struct SettingsView: View {
             }
             Section("关于") {
                 LabeledContent("名称", value: "高考刷题")
-                LabeledContent("版本", value: "1.0.4 (5)")
+                LabeledContent("版本", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))")
                 Text("题库：2024–2026 年全国各卷高考真题（分批收录中，覆盖情况见学习统计，未收全）与原创模拟题，真题与模拟题分开标注；人工智能生成题单独标注为「人工智能生成模拟题」。每道真题标注年份、试卷与题号，答案核对来源见题目页。公式手册为自编整理。人工智能功能由你所选服务商的接口提供（需自填 Key）。本 App 为个人学习工具，与教育考试机构及各服务商无隶属关系。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("设置")
+    }
+
+    /// 用当前输入（未保存也可）或已保存的 Key 发最小请求验证。
+    private func testConnection() async {
+        testing = true; testResult = nil
+        let inputKey = KeyHygiene.clean(keyInput)
+        let key = inputKey.isEmpty ? (KeychainStore.load(provider: provider) ?? "") : inputKey
+        do {
+            testResult = try await GeminiClient.testConnection(
+                provider: provider, key: key, model: KeyHygiene.clean(modelInput))
+            testOK = true
+            if !inputKey.isEmpty {
+                testResult = (testResult ?? "") + "（这是输入框里未保存的 Key，记得点「保存 Key」。）"
+            }
+        } catch {
+            testOK = false
+            testResult = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+        testing = false
     }
 }

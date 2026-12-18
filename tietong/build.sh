@@ -31,11 +31,13 @@ pairs = [
     ("icon/icon-152.png.b64", "build/Payload/Tietong.app/AppIcon76x76@2x.png"),
     ("icon/icon-167.png.b64", "build/Payload/Tietong.app/AppIcon83.5x83.5@2x.png"),
     ("icon/icon-1024.png.b64", "build/Payload/Tietong.app/AppIcon1024.png"),
+    ("icon/splash-288.png.b64", "build/Payload/Tietong.app/SplashIcon.png"),
 ]
 for src, dst in pairs:
     open(dst, "wb").write(base64.b64decode(open(src).read()))
 print("icons decoded")
 PY
+test -f "$APP_DIR/SplashIcon.png" || { echo "ERROR splash icon missing" >&2; exit 1; }
 test -f "$APP_DIR/Tietong" || { echo "ERROR binary missing" >&2; exit 1; }
 file "$APP_DIR/Tietong"
 plutil -extract CFBundleIdentifier raw "$APP_DIR/Info.plist"

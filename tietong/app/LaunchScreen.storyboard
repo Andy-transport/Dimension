@@ -15,7 +15,7 @@
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="AppIcon1024.png" translatesAutoresizingMaskIntoConstraints="NO" id="ico-01-spl">
+                            <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="SplashIcon.png" translatesAutoresizingMaskIntoConstraints="NO" id="ico-01-spl">
                                 <rect key="frame" x="148.5" y="354" width="96" height="96"/>
                                 <constraints>
                                     <constraint firstAttribute="width" constant="96" id="ico-w01-spl"/>
@@ -45,6 +45,6 @@
         </scene>
     </scenes>
     <resources>
-        <image name="AppIcon1024.png" width="1024" height="1024"/>
+        <image name="SplashIcon.png" width="288" height="288"/>
     </resources>
 </document>

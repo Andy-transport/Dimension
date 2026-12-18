@@ -9,10 +9,13 @@ rm -rf build artifacts
 mkdir -p "$APP_DIR" artifacts
 xcrun -sdk iphoneos swiftc -target arm64-apple-ios16.0 -O -parse-as-library \
   -module-name Tietong \
-  -framework SwiftUI -framework UIKit -framework Foundation \
-  app/TietongApp.swift app/Models.swift app/Services.swift app/Cache.swift app/Views.swift app/RoutingViews.swift \
+  -framework SwiftUI -framework UIKit -framework Foundation -framework Compression \
+  app/TietongApp.swift app/Models.swift app/OfflineData.swift app/Services.swift app/Cache.swift app/Views.swift app/RoutingViews.swift \
   -o "$APP_DIR/Tietong"
 cp app/Info.plist "$APP_DIR/Info.plist"
+python3 -c "import base64; open('build/Payload/Tietong.app/trains.json.gz','wb').write(base64.b64decode(open('app/trains.json.gz.b64').read()))"
+test -f "$APP_DIR/trains.json.gz" || { echo "ERROR offline pack missing" >&2; exit 1; }
+ls -lh "$APP_DIR/trains.json.gz"
 cp -R app/en.lproj app/zh-Hans.lproj "$APP_DIR/"
 plutil -lint "$APP_DIR/en.lproj/InfoPlist.strings" "$APP_DIR/zh-Hans.lproj/InfoPlist.strings"
 test -f "$APP_DIR/en.lproj/InfoPlist.strings" || { echo "ERROR en.lproj missing" >&2; exit 1; }

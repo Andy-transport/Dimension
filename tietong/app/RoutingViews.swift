@@ -61,16 +61,12 @@ enum RoutingChain {
         return nil
     }
 
-    /// 给链上每趟车拉 12306 经停时刻（斜杠车次逐个试），拿不到的跳过
+    /// 给链上每趟车取离线数据包经停时刻（本地，不联网），拿不到的跳过
     static func fetchTimetables(nodes: [RoutingNode]) async -> [String: [TrainStop]] {
         var result: [String: [TrainStop]] = [:]
         for node in nodes {
-            for code in expand(node.code) {
-                let stops = await TicketService.shared.timetable(trainCode: code)
-                if !stops.isEmpty {
-                    result[node.code] = stops
-                    break
-                }
+            if let stops = OfflineData.shared.timetable(code: node.code), !stops.isEmpty {
+                result[node.code] = stops
             }
         }
         return result
@@ -277,7 +273,7 @@ struct TimeSpaceDiagramView: View {
 
 // MARK: - 交路区
 
-/// 某车次的交路区：rail.re 运用记录 + 原生时空交路图 + 顺序链图
+/// 某车次的交路区：运用记录（联网）+ 原生时空交路图 + 顺序链图
 struct RoutingSectionView: View {
     var trainCode: String
     @State private var sightings: [Sighting] = []
@@ -323,7 +319,7 @@ struct RoutingSectionView: View {
                         Spacer()
                         Text("共 \(chain.count) 趟").font(.caption).foregroundColor(.secondary)
                     }
-                    Text("数据：运用记录 + 12306 时刻；图为本机原生绘制，横轴时间、纵轴车站。")
+                    Text("数据：运用记录（联网）+ 离线时刻表；图为本机原生绘制，横轴时间、纵轴车站。")
                         .font(.caption2).foregroundColor(.secondary)
                     TimeSpaceDiagramView(nodes: chain, timetables: timetables,
                                          highlight: trainCode)
@@ -403,6 +399,7 @@ struct RoutingQueryView: View {
     @State private var emuError: String? = nil
     @State private var emuLoading = false
     @State private var emuCachedAt: Date? = nil
+    @State private var favorites: [String] = OfflineCache.favorites()
 
     var body: some View {
         NavigationStack {
@@ -422,9 +419,41 @@ struct RoutingQueryView: View {
                             Button("查询") { query() }
                                 .ttProminentButton()
                                 .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
+                            Button {
+                                let code = input.trimmingCharacters(in: .whitespaces).uppercased()
+                                if !code.isEmpty {
+                                    OfflineCache.toggleFavorite(code)
+                                    favorites = OfflineCache.favorites()
+                                }
+                            } label: {
+                                Image(systemName: OfflineCache.isFavorite(input.trimmingCharacters(in: .whitespaces))
+                                      ? "star.fill" : "star")
+                            }
+                            .ttGlassCircleButton()
                         }
-                        Text("车组号支持简略输入提示：完整车组号如 CRH2A-2001、CR400BF-5033；只记得车型时先按车次查。")
+                        Text("车组号可精确查（如 CRH2A2001），也可只输车型模糊查系列（如 CRH2A）。")
                             .font(.caption2).foregroundColor(.secondary)
+                        if !favorites.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(favorites, id: \.self) { fav in
+                                        Button {
+                                            input = fav
+                                            query()
+                                        } label: {
+                                            Chip(text: "★ " + fav)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .contextMenu {
+                                            Button(role: .destructive) {
+                                                OfflineCache.toggleFavorite(fav)
+                                                favorites = OfflineCache.favorites()
+                                            } label: { Label("取消收藏", systemImage: "star.slash") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     .padding()
                     .ttGlassCard()
@@ -450,6 +479,11 @@ struct RoutingQueryView: View {
                                 Text("车型：\(first.modelName)")
                                     .font(.subheadline).foregroundColor(.secondary)
                             }
+                            let seriesEmus = Array(Set(emuSightings.map(\.emuDisplay))).sorted()
+                            if seriesEmus.count > 1 {
+                                Text("该系列共 \(seriesEmus.count) 组有记录：\(seriesEmus.prefix(12).joined(separator: "、"))\(seriesEmus.count > 12 ? " 等" : "")")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
                             if !emuChain.isEmpty {
                                 Divider()
                                 HStack(alignment: .firstTextBaseline) {
@@ -457,7 +491,7 @@ struct RoutingQueryView: View {
                                     Spacer()
                                     Text("共 \(emuChain.count) 趟").font(.caption).foregroundColor(.secondary)
                                 }
-                                Text("数据：运用记录 + 12306 时刻；图为本机原生绘制，横轴时间、纵轴车站。")
+                                Text("数据：运用记录（联网）+ 离线时刻表；图为本机原生绘制，横轴时间、纵轴车站。")
                                     .font(.caption2).foregroundColor(.secondary)
                                 TimeSpaceDiagramView(nodes: emuChain,
                                                      timetables: emuTimetables,
@@ -538,24 +572,31 @@ struct RoutingQueryView: View {
 
 // MARK: - 关于页
 
-// 关于页用系统 List 分组样式，iOS 26 自动呈现液态玻璃质感，低版本为系统材质。
 struct AboutView: View {
+    private var pack: OfflineData { OfflineData.shared }
     var body: some View {
         NavigationStack {
             List {
                 Section("途行 RouteX") {
-                    Text("车次、余票与票价查询，动车组交路与运用查询。")
-                    Text("仅查询，不售票；不登录12306账号，购票请前往12306官方渠道。")
+                    Text("离线列车时刻查询、调图对比，动车组交路与运用查询。")
+                    Text("仅查询，不售票；购票请前往12306官方渠道。")
+                        .foregroundColor(.secondary)
+                }
+                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                Section("离线时刻表") {
+                    Text("车次与调图对比完全离线，使用预置数据包 \(pack.feedVersion)，覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟、\(pack.stationCount) 站。图定时刻，临客加开、停运与晚点不在内。")
+                        .foregroundColor(.secondary)
+                    Text("离线时刻数据：wensimehrp/chinese-railway-gtfs，CC BY 4.0，已做格式转换")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
+                Section("交路") {
+                    Text("交路与运用为联网查询，结果会存到本机，断网时显示上次缓存并标注更新时间。")
                         .foregroundColor(.secondary)
                 }
                 .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
                 Section("声明") {
                     Text("本应用为非官方工具，与中国国家铁路集团及12306无隶属关系。查询结果仅供参考，出行请以车站公告和12306为准。")
-                        .foregroundColor(.secondary)
-                }
-                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
-                Section("离线缓存") {
-                    Text("在线查过的车次、票价、交路和交路图数据会存到本机，断网时显示上次缓存并标注更新时间。余票和票价是实时数据，离线看到的只是上次查询的快照，以12306为准。")
                         .foregroundColor(.secondary)
                 }
                 .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))

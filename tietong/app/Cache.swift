@@ -1,27 +1,15 @@
 import Foundation
 
-// MARK: - 离线缓存
-// 在线查到的数据落本地，断网时显示上次缓存并标注更新时间。
-// 余票/票价是实时数据，缓存只是上次查询的快照，不能当实时。
-
-struct TrainQueryCache: Codable, Identifiable {
-    var key: String            // 出发码-到达码-yyyy-MM-dd
-    var fromCode: String
-    var toCode: String
-    var fromName: String
-    var toName: String
-    var dateText: String       // yyyy-MM-dd
-    var savedAt: Date
-    var trains: [TrainInfo]
-    var id: String { key }
-}
+// MARK: - 交路本地缓存与收藏
+// 车次 / 调图对比 / 站表为离线预置数据包，不走缓存、不联网。
+// 交路联网查到后落本地，断网时显示上次缓存并标注更新时间。
 
 struct RoutingCache: Codable {
     var key: String            // train-G1 / emu-CRH2A2001
     var savedAt: Date
     var sightings: [Sighting]
     var chain: [RoutingNode]
-    var timetables: [String: [TrainStop]] = [:]   // 车次 -> 经停时刻，原生时空图数据
+    var timetables: [String: [TrainStop]] = [:]
 }
 
 enum OfflineCache {
@@ -34,10 +22,6 @@ enum OfflineCache {
         return d
     }
 
-    static func trainKey(from: Station, to: Station, date: Date) -> String {
-        "\(from.code)-\(to.code)-\(dayText(date))"
-    }
-
     static func dayText(_ date: Date) -> String {
         let fmt = DateFormatter()
         fmt.dateFormat = "yyyy-MM-dd"
@@ -45,14 +29,6 @@ enum OfflineCache {
         return fmt.string(from: date)
     }
 
-    static func date(fromDayText text: String) -> Date? {
-        let fmt = DateFormatter()
-        fmt.dateFormat = "yyyy-MM-dd"
-        fmt.timeZone = TimeZone(identifier: "Asia/Shanghai")
-        return fmt.date(from: text)
-    }
-
-    /// 「更新于 HH:mm」，非今天带日期
     static func updatedText(_ date: Date) -> String {
         let fmt = DateFormatter()
         fmt.timeZone = TimeZone(identifier: "Asia/Shanghai")
@@ -60,60 +36,7 @@ enum OfflineCache {
         return "更新于 \(fmt.string(from: date))"
     }
 
-    // MARK: 车次结果
-
-    private static func trainFile(_ key: String) -> URL {
-        dir.appendingPathComponent("train-\(key).json")
-    }
-
-    static func saveTrains(from: Station, to: Station, date: Date, trains: [TrainInfo]) {
-        let cache = TrainQueryCache(
-            key: trainKey(from: from, to: to, date: date),
-            fromCode: from.code, toCode: to.code,
-            fromName: from.name, toName: to.name,
-            dateText: dayText(date), savedAt: Date(), trains: trains)
-        write(cache, to: trainFile(cache.key))
-        pruneTrainCaches()
-    }
-
-    static func loadTrains(from: Station, to: Station, date: Date) -> TrainQueryCache? {
-        read(TrainQueryCache.self, from: trainFile(trainKey(from: from, to: to, date: date)))
-    }
-
-    static func loadTrains(key: String) -> TrainQueryCache? {
-        read(TrainQueryCache.self, from: trainFile(key))
-    }
-
-    /// 票价是列表里逐趟懒加载的，查到后回写进对应缓存，离线时一起显示
-    static func updatePrices(cacheKey: String, trainID: String, prices: [String: String]) {
-        guard !prices.isEmpty,
-              var cache = read(TrainQueryCache.self, from: trainFile(cacheKey)),
-              let idx = cache.trains.firstIndex(where: { $0.id == trainID })
-        else { return }
-        cache.trains[idx].prices = prices
-        write(cache, to: trainFile(cacheKey))
-    }
-
-    /// 最近查询记录（新到旧），离线可点开
-    static func recentTrainQueries(limit: Int = 10) -> [TrainQueryCache] {
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: nil)) ?? []
-        return files
-            .filter { $0.lastPathComponent.hasPrefix("train-") && $0.pathExtension == "json" }
-            .compactMap { read(TrainQueryCache.self, from: $0) }
-            .sorted { $0.savedAt > $1.savedAt }
-            .prefix(limit)
-            .map { $0 }
-    }
-
-    private static func pruneTrainCaches(keep: Int = 20) {
-        let all = recentTrainQueries(limit: 100)
-        for old in all.dropFirst(keep) {
-            try? FileManager.default.removeItem(at: trainFile(old.key))
-        }
-    }
-
-    // MARK: 交路
+    // MARK: 交路缓存
 
     private static func routingFile(_ key: String) -> URL {
         dir.appendingPathComponent("routing-\(key).json")
@@ -128,6 +51,32 @@ enum OfflineCache {
 
     static func loadRouting(key: String) -> RoutingCache? {
         read(RoutingCache.self, from: routingFile(key))
+    }
+
+    // MARK: 交路收藏（车次号 / 车组号，存本机）
+
+    private static let favKey = "routing_favorites"
+
+    static func favorites() -> [String] {
+        UserDefaults.standard.stringArray(forKey: favKey) ?? []
+    }
+
+    static func isFavorite(_ code: String) -> Bool {
+        favorites().contains(code.uppercased())
+    }
+
+    @discardableResult
+    static func toggleFavorite(_ code: String) -> Bool {
+        let c = code.uppercased()
+        var list = favorites()
+        if let i = list.firstIndex(of: c) {
+            list.remove(at: i)
+            UserDefaults.standard.set(list, forKey: favKey)
+            return false
+        }
+        list.insert(c, at: 0)
+        UserDefaults.standard.set(Array(list.prefix(30)), forKey: favKey)
+        return true
     }
 
     // MARK: 读写

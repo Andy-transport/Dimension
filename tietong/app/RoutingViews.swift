@@ -283,12 +283,7 @@ struct TimeSpaceDiagramView: View {
             }
             let rawTotal = max(gaps.reduce(0, +), 1)
             let scale = min(2.2, max(0.45, 430 / rawTotal))
-            var stationY: [String: CGFloat] = [:]
-            var cursor: CGFloat = 0
-            for (i, station) in seq.enumerated() {
-                stationY[station] = cursor
-                if i < gaps.count { cursor += max(15, gaps[i] * scale) }
-            }
+            let (stationY, cursor) = Self.stationPositions(seq: seq, gaps: gaps, scale: scale)
             let topPad: CGFloat = 30
             let bottomPad: CGFloat = 30
             let chartHeight = topPad + cursor + bottomPad
@@ -403,6 +398,18 @@ struct TimeSpaceDiagramView: View {
                     .font(.caption2).foregroundColor(.secondary)
             }
         }
+    }
+
+
+    private static func stationPositions(seq: [String], gaps: [CGFloat], scale: CGFloat)
+        -> ([String: CGFloat], CGFloat) {
+        var stationY: [String: CGFloat] = [:]
+        var cursor: CGFloat = 0
+        for (i, station) in seq.enumerated() {
+            stationY[station] = cursor
+            if i < gaps.count { cursor += max(15, gaps[i] * scale) }
+        }
+        return (stationY, cursor)
     }
 
     private func longestSegment(_ line: Line,

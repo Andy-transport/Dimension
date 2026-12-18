@@ -12,7 +12,7 @@ struct AIGradeView: View {
 var question: Question? = nil
 var initialAnswer: String = ""
 
-@State private var subject: Subject =.math
+@State private var subject: Subject = .math
 @State private var answerText: String = ""
 @State private var image: UIImage? = nil
 @State private var transcription: String = ""

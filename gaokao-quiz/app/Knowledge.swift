@@ -13,12 +13,12 @@ var id: String { subject + "|" + point}
 enum CodingKeys: String, CodingKey { case subject, point, concept, method, pitfalls, formulas}
 init(from decoder: Decoder) throws {
 let c = try decoder.container(keyedBy: CodingKeys.self)
-subject = (try? c.decode(String.self, forKey:.subject))?? ""
-point = (try? c.decode(String.self, forKey:.point))?? ""
-concept = (try? c.decode(String.self, forKey:.concept))?? ""
-method = (try? c.decode(String.self, forKey:.method))?? ""
-pitfalls = (try? c.decode(String.self, forKey:.pitfalls))?? ""
-formulas = (try? c.decode([String].self, forKey:.formulas))?? []
+subject = (try? c.decode(String.self, forKey: .subject)) ?? ""
+point = (try? c.decode(String.self, forKey: .point)) ?? ""
+concept = (try? c.decode(String.self, forKey: .concept)) ?? ""
+method = (try? c.decode(String.self, forKey: .method)) ?? ""
+pitfalls = (try? c.decode(String.self, forKey: .pitfalls)) ?? ""
+formulas = (try? c.decode([String].self, forKey: .formulas)) ?? []
 }
 }
 
@@ -37,9 +37,9 @@ all.first { $0.subject == subject && $0.point == point}
 
 struct KnowledgeHomeView: View {
 @EnvironmentObject var store: Store
-@State private var subject: Subject =.math
+@State private var subject: Subject = .math
 @State private var query = ""
-@State private var favorites: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "knowledgeFavorites")?? [])
+@State private var favorites: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "knowledgeFavorites") ?? [])
 @State private var showExport = false
 
 var groups: [KnowledgeGroup] {
@@ -47,7 +47,7 @@ store.knowledgeGroups.filter { $0.subject == subject.rawValue}
 }
 func matches(_ point: String) -> Bool {
 query.isEmpty || point.contains(query)
-|| (KnowledgeDetailLoader.detail(subject: subject.rawValue, point: point)?.concept.contains(query)?? false)
+|| (KnowledgeDetailLoader.detail(subject: subject.rawValue, point: point)?.concept.contains(query) ?? false)
 }
 var body: some View {
 VStack(spacing: 0) {
@@ -141,7 +141,7 @@ let point: String
 @State private var aiText: String? = nil
 @State private var aiLoading = false
 @State private var aiError: String? = nil
-@State private var favorites: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "knowledgeFavorites")?? [])
+@State private var favorites: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "knowledgeFavorites") ?? [])
 
 var detail: KnowledgeDetail? { KnowledgeDetailLoader.detail(subject: subject.rawValue, point: point)}
 var examples: [Question] {

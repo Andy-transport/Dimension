@@ -260,8 +260,8 @@ font:.systemFont(ofSize: 9), color:.gray, align:.center)
 func ensure(_ height: CGFloat) {
 if y + height > pageSize.height - margin - 12 { newPage()}
 }
-func block(_ text: String, font: UIFont, color: UIColor =.black,
-align: NSTextAlignment =.left, spacingAfter: CGFloat = 6,
+func block(_ text: String, font: UIFont, color: UIColor = .black,
+align: NSTextAlignment = .left, spacingAfter: CGFloat = 6,
 x: CGFloat = margin, width: CGFloat = pageSize.width - margin * 2) {
 let plain = TeXPlain.convert(text)
 let h = textHeight(plain, font: font, width: width, align: align)
@@ -335,7 +335,7 @@ y += 10
 } else {
 y += 8
 }
-if mode ==.withAnswers {
+if mode == .withAnswers {
 block("\(q.answerText)", font:.systemFont(ofSize: 11.5),
 color: UIColor(red: 0.1, green: 0.45, blue: 0.15, alpha: 1), spacingAfter: 3)
 if!q.explanation.isEmpty {
@@ -345,7 +345,7 @@ color:.darkGray, spacingAfter: 10)
 }
 }
 
-if mode ==.answersSeparate {
+if mode == .answersSeparate {
 newPage()
 block(title + " · 参考答案与解析", font:.boldSystemFont(ofSize: 17),
 align:.center, spacingAfter: 14)
@@ -376,11 +376,11 @@ private static func attributes(font: UIFont, color: UIColor, align: NSTextAlignm
 let style = NSMutableParagraphStyle()
 style.alignment = align
 style.lineSpacing = 4
-style.lineBreakMode =.byWordWrapping
+style.lineBreakMode = .byWordWrapping
 return [.font: font,.foregroundColor: color,.paragraphStyle: style]
 }
 private static func textHeight(_ text: String, font: UIFont, width: CGFloat,
-align: NSTextAlignment =.left) -> CGFloat {
+align: NSTextAlignment = .left) -> CGFloat {
 let rect = (text as NSString).boundingRect(
 with: CGSize(width: width, height:.greatestFiniteMagnitude),
 options: [.usesLineFragmentOrigin,.usesFontLeading],
@@ -425,8 +425,8 @@ func makeUIView(context: Context) -> PDFView {
 let view = PDFView()
 view.document = PDFDocument(data: data)
 view.autoScales = true
-view.displayMode =.singlePageContinuous
-view.displayDirection =.vertical
+view.displayMode = .singlePageContinuous
+view.displayDirection = .vertical
 return view
 }
 func updateUIView(_ view: PDFView, context: Context) {
@@ -438,12 +438,12 @@ enum PrintHelper {
 static func printPDF(data: Data, jobName: String) {
 let controller = UIPrintInteractionController.shared
 let info = UIPrintInfo(dictionary: nil)
-info.outputType =.general
+info.outputType = .general
 info.jobName = jobName
 controller.printInfo = info
 controller.printingItem = data
 if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-let window = scene.windows.first(where: { $0.isKeyWindow})?? scene.windows.first {
+let window = scene.windows.first(where: { $0.isKeyWindow}) ?? scene.windows.first {
 controller.present(from: window.bounds, in: window, animated: true, completionHandler: nil)
 } else {
 controller.present(animated: true, completionHandler: nil)
@@ -455,7 +455,7 @@ struct ExportPDFView: View {
 let title: String
 let questions: [Question]
 @Environment(\.dismiss) private var dismiss
-@State private var mode: PDFContentMode =.answersSeparate
+@State private var mode: PDFContentMode = .answersSeparate
 @State private var pdfData: Data? = nil
 @State private var fileURL: URL? = nil
 

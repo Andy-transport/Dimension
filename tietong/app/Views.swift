@@ -398,12 +398,17 @@ struct TrainQueryView: View {
             .padding(.horizontal, 12).padding(.vertical, 10)
             .ttInnerCard(cornerRadius: 12)
             let lines = pack.searchHighSpeedLines(lineKeyword)
+            Text(lineKeyword.isEmpty
+                 ? "全部收录 \(OfflineData.highSpeedLines.count) 条高速铁路/客运专线，点选进运行图"
+                 : "筛选到 \(lines.count)/\(OfflineData.highSpeedLines.count) 条")
+                .font(.caption).foregroundColor(.secondary)
             if lines.isEmpty {
-                Text("没搜到「\(lineKeyword)」这条线路。已收录 \(OfflineData.highSpeedLines.count) 条常用高速线路，可换个关键词（如京沪、沪昆）或站名试试。")
+                Text("没搜到「\(lineKeyword)」这条线路。已收录 \(OfflineData.highSpeedLines.count) 条高速铁路/客运专线，可换个关键词（如京沪、沪昆）或站名试试。")
                     .font(.caption).foregroundColor(.secondary)
             } else {
+                ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(lines.prefix(8))) { line in
+                    ForEach(lines) { line in
                         Button {
                             path.append(.lineDiagram(name: line.name, backbone: line.backbone))
                         } label: {
@@ -424,14 +429,11 @@ struct TrainQueryView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        if line.id != lines.prefix(8).last?.id { Divider() }
-                    }
-                    if lines.count > 8 {
-                        Text("共 \(lines.count) 条，输入关键词可缩小范围。")
-                            .font(.caption2).foregroundColor(.secondary)
-                            .padding(.top, 4)
+                        if line.id != lines.last?.id { Divider() }
                     }
                 }
+                }
+                .frame(maxHeight: 460)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

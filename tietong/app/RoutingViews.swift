@@ -139,6 +139,11 @@ struct TimeSpaceDiagramView: View {
     var highlight: String
     /// 骨架区段站（线路运行图传入线路骨架；交路图不传则用当前车次停站）
     var backboneStations: [String]? = nil
+    /// 沉浸全屏新页（点击运行图进入）：图占满屏幕，控件悬浮，返回退出
+    var immersive: Bool = false
+    var immersiveHeight: CGFloat = 0
+    @Environment(\.dismiss) private var dismiss
+    @State private var showImmersive = false
     @State private var zoom: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
     // 筛选轨迹：类型（空=全部）/ 方向（0 全部 1 下行 2 上行）/ 车次号搜索高亮
@@ -161,6 +166,10 @@ struct TimeSpaceDiagramView: View {
 
     private var lines: [Line] {
         nodes.compactMap { node in
+            // 运行图只留 G/D/C/S 高速类型，N/V/Z/Y 不画（交路图当前车次除外）
+            let pre = String(node.code.prefix(while: { $0.isLetter }))
+            let isCur = RoutingChain.contains(node.code, target: highlight) && !highlight.isEmpty
+            guard ["G", "D", "C", "S"].contains(pre) || isCur else { return nil }
             guard let stops = timetables[node.code], stops.count >= 2 else { return nil }
             var points: [Point] = []
             var dayOffset = 0
@@ -318,7 +327,7 @@ struct TimeSpaceDiagramView: View {
 
     @ViewBuilder
     private func filterBar(allLines: [Line]) -> some View {
-        let presentTypes = TrainType.filters.map(\.prefix).filter { pre in
+        let presentTypes = ["G", "D", "C", "S"].filter { pre in
             allLines.contains { prefix(of: $0.code) == pre }
         }
         let visibleCount = allLines.filter { passesFilter($0) }.count
@@ -386,6 +395,54 @@ struct TimeSpaceDiagramView: View {
     }
 
     var body: some View {
+        if immersive {
+            ZStack(alignment: .topLeading) {
+                Color(UIColor.systemGroupedBackground).ignoresSafeArea()
+                diagramBody
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Button { dismiss() } label: {
+                            Label("返回", systemImage: "chevron.left")
+                                .font(.caption).bold()
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                        Button { zoom = max(0.5, zoom / 1.4) } label: {
+                            Image(systemName: "minus.magnifyingglass")
+                                .padding(9).background(.ultraThinMaterial, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        Button { zoom = min(4, zoom * 1.4) } label: {
+                            Image(systemName: "plus.magnifyingglass")
+                                .padding(9).background(.ultraThinMaterial, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    filterBar(allLines: lines)
+                        .padding(10)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .padding(.horizontal, 12).padding(.top, 10)
+            }
+        } else {
+            diagramBody
+                .fullScreenCover(isPresented: $showImmersive) {
+                    GeometryReader { geo in
+                        TimeSpaceDiagramView(nodes: nodes, timetables: timetables,
+                                             highlight: highlight,
+                                             backboneStations: backboneStations,
+                                             immersive: true,
+                                             immersiveHeight: geo.size.height)
+                    }
+                    .ignoresSafeArea()
+                }
+        }
+    }
+
+    @ViewBuilder
+    private var diagramBody: some View {
         let allLines = lines
         let seq = stationSequence(allLines)
         if allLines.isEmpty || seq.isEmpty {
@@ -399,14 +456,27 @@ struct TimeSpaceDiagramView: View {
                 return CGFloat(runtimes[key] ?? 12)
             }
             let rawTotal = max(gaps.reduce(0, +), 1)
-            let scale = min(2.2, max(0.45, 430 / rawTotal))
+            let topPad: CGFloat = immersive ? 118 : 30
+            let bottomPad: CGFloat = immersive ? 26 : 30
+            let scale = immersive && immersiveHeight > 0
+                ? max(0.15, (immersiveHeight - topPad - bottomPad) / rawTotal)
+                : min(2.2, max(0.45, 430 / rawTotal))
             let (stationY, cursor) = Self.stationPositions(seq: seq, gaps: gaps, scale: scale)
-            let topPad: CGFloat = 30
-            let bottomPad: CGFloat = 30
             let chartHeight = topPad + cursor + bottomPad
             let minMinute = max(0, ((allLines.flatMap { $0.points.map(\.minutes) }.min() ?? 0) / 60) * 60)
             let maxMinute = (((allLines.flatMap { $0.points.map(\.minutes) }.max() ?? 1440) + 59) / 60) * 60
-            filterBar(allLines: allLines)
+            if !immersive {
+                filterBar(allLines: allLines)
+                HStack {
+                    Text("只显示 G/D/C/S 车次轨迹")
+                        .font(.caption2).foregroundColor(.secondary)
+                    Spacer()
+                    Button { showImmersive = true } label: {
+                        Label("沉浸展示", systemImage: "arrow.up.left.and.arrow.down.right")
+                            .font(.caption).bold()
+                    }
+                }
+            }
             GeometryReader { geo in
                 let span = CGFloat(maxMinute - minMinute)
                 let available = max(0, geo.size.width - 80)
@@ -533,6 +603,9 @@ struct TimeSpaceDiagramView: View {
                 }
             }
             .frame(height: chartHeight)
+            .contentShape(Rectangle())
+            .onTapGesture { if !immersive { showImmersive = true } }
+            if !immersive {
             HStack(spacing: 12) {
                 Text("列车运行图：横轴时间（整点标时刻、半点小刻度），纵轴只列骨架区段站与主要中间站，间距按区间运行时分比例；当前/高亮车次到发时刻沿线错开标注并避碰抽稀。双指可缩放，横向滑动看全天。")
                     .font(.caption2).foregroundColor(.secondary)
@@ -548,6 +621,7 @@ struct TimeSpaceDiagramView: View {
             if !missing.isEmpty {
                 Text("没拿到时刻、未画进运行图：\(missing.joined(separator: "、"))（链图里仍收录）")
                     .font(.caption2).foregroundColor(.secondary)
+            }
             }
         }
     }

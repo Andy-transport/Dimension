@@ -216,8 +216,8 @@ struct TrainQueryView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)], spacing: 16) {
-                    VStack(spacing: 12) {
-                        HStack(alignment: .center, spacing: 10) {
+                    VStack(spacing: 16) {
+                        HStack(alignment: .center, spacing: 12) {
                             stationButton(title: "出发站", station: from) { pickingFrom = true }
                             Button {
                                 swap(&from, &to)
@@ -233,7 +233,8 @@ struct TrainQueryView: View {
                             DatePicker("", selection: $date, displayedComponents: .date)
                                 .labelsHidden()
                         }
-                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .frame(minHeight: 48)
                         .ttInnerCard(cornerRadius: 12)
                         if !dateInPack {
                             Text("所选日期不在离线数据包覆盖期（\(pack.feedStartText) 至 \(pack.feedEndText)）内，该日期无开行数据。")
@@ -243,11 +244,11 @@ struct TrainQueryView: View {
                         Button {
                             path.append(.results(from: from, to: to, date: date))
                         } label: {
-                            Text("查询车次").frame(maxWidth: .infinity).padding(.vertical, 6)
+                            Text("查询车次").frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .ttProminentButton()
                     }
-                    .padding()
+                    .padding(16)
                     .ttSolidCard()
 
                     trainCodeCard
@@ -360,13 +361,13 @@ struct TrainQueryView: View {
 
     private func stationButton(title: String, station: Station, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .center, spacing: 4) {
                 Text(title).font(.caption).foregroundColor(.secondary)
                 Text(station.name).font(.title3).bold().foregroundColor(.primary)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .center)
+            .padding(.horizontal, 8).padding(.vertical, 12)
             .ttInnerCard(cornerRadius: 12)
         }
         .buttonStyle(.plain)
@@ -971,13 +972,13 @@ struct CompareView: View {
 
     private func stationButton(title: String, station: Station, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .center, spacing: 4) {
                 Text(title).font(.caption).foregroundColor(.secondary)
                 Text(station.name).font(.title3).bold().foregroundColor(.primary)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .center)
+            .padding(.horizontal, 8).padding(.vertical, 12)
             .ttInnerCard(cornerRadius: 12)
         }
         .buttonStyle(.plain)

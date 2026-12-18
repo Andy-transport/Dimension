@@ -79,6 +79,10 @@ enum OfflineCache {
         read(TrainQueryCache.self, from: trainFile(trainKey(from: from, to: to, date: date)))
     }
 
+    static func loadTrains(key: String) -> TrainQueryCache? {
+        read(TrainQueryCache.self, from: trainFile(key))
+    }
+
     /// 票价是列表里逐趟懒加载的，查到后回写进对应缓存，离线时一起显示
     static func updatePrices(cacheKey: String, trainID: String, prices: [String: String]) {
         guard !prices.isEmpty,

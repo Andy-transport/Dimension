@@ -1,6 +1,5 @@
 import SwiftUI
 
-
 // MARK: - 系统原生液态玻璃（单层，不手搭衬底/描边/阴影）
 // iOS 26+ 用系统 Liquid Glass API；iOS 16-25 回退系统材质。
 extension View {
@@ -24,6 +23,19 @@ extension View {
         } else {
             self.background(highlighted ? Color.blue : Color.blue.opacity(0.12),
                             in: Capsule())
+        }
+    }
+
+    /// 席别小牌玻璃：有票绿 tint / 无票灰 tint
+    @ViewBuilder
+    func ttGlassSeat(hasTicket: Bool) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(hasTicket ? Color.green.opacity(0.55)
+                                                     : Color.gray.opacity(0.35)),
+                             in: RoundedRectangle(cornerRadius: 7))
+        } else {
+            self.background(hasTicket ? Color.green.opacity(0.14) : Color.gray.opacity(0.14),
+                            in: RoundedRectangle(cornerRadius: 7))
         }
     }
 
@@ -72,14 +84,12 @@ struct SeatChipsView: View {
             if train.seats.isEmpty {
                 Text("席别信息以12306为准").font(.caption).foregroundColor(.secondary)
             } else {
-                // 简单换行排布
                 FlowLayout(items: train.seats) { seat in
                     Text(seatText(seat))
                         .font(.caption)
                         .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(seat.hasTicket ? Color.green.opacity(0.14) : Color.gray.opacity(0.14))
                         .foregroundColor(seat.hasTicket ? .green : .secondary)
-                        .cornerRadius(7)
+                        .ttGlassSeat(hasTicket: seat.hasTicket)
                 }
                 if priceLoaded && prices.isEmpty {
                     Text("票价以12306为准").font(.caption2).foregroundColor(.secondary)
@@ -108,12 +118,11 @@ struct SeatChipsView: View {
     }
 }
 
-/// 极简流式布局（iOS 16 Layout 协议）
+/// 极简流式布局：每行最多 3 个
 struct FlowLayout<Item: Identifiable, Content: View>: View {
     var items: [Item]
     var content: (Item) -> Content
     var body: some View {
-        // 用逐行估算的简单实现：每行最多 3 个
         let rows = stride(from: 0, to: items.count, by: 3).map {
             Array(items[$0..<min($0 + 3, items.count)])
         }
@@ -127,7 +136,11 @@ struct FlowLayout<Item: Identifiable, Content: View>: View {
     }
 }
 
-// MARK: - 车次查询页
+// MARK: - 车次主页（一级：只留查询条件 + 最近查询）
+
+enum TrainRoute: Hashable {
+    case results(from: Station, to: Station, date: Date, cachedKey: String?)
+}
 
 struct TrainQueryView: View {
     @EnvironmentObject var stationStore: StationStore
@@ -136,110 +149,63 @@ struct TrainQueryView: View {
     @State private var date = Date()
     @State private var pickingFrom = false
     @State private var pickingTo = false
-    @State private var trains: [TrainInfo] = []
-    @State private var loading = false
-    @State private var errorText: String? = nil
-    @State private var searched = false
-    @State private var filter = "全部"
-    @State private var onlyAvailable = false
-    @State private var cachedAt: Date? = nil
-    @State private var currentCacheKey: String? = nil
+    @State private var path: [TrainRoute] = []
     @State private var recent: [TrainQueryCache] = []
 
-    private let filters = ["全部", "G", "D", "C", "Z", "T", "K", "普速"]
-    private var filtered: [TrainInfo] {
-        trains.filter { t in
-            (filter == "全部" || t.typeCategory == filter) &&
-            (!onlyAvailable || t.hasTicket)
-        }
-    }
-
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                queryCard
-                if loading {
-                    Spacer()
-                    ProgressView("正在从12306查询车次…")
-                    Spacer()
-                } else if let errorText = errorText {
-                    Spacer()
-                    VStack(spacing: 12) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.largeTitle).foregroundColor(.orange)
-                        Text(errorText).multilineTextAlignment(.center)
-                            .foregroundColor(.secondary).padding(.horizontal)
-                        Button("重试") { Task { await search() } }
-                            .ttProminentButton()
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(spacing: 16) {
+                    queryCard
+                    VStack(spacing: 8) {
+                        Image(systemName: "tram.fill")
+                            .font(.system(size: 44)).foregroundColor(.blue.opacity(0.6))
+                        Text("选择出发站、到达站和日期，点查询看车次")
+                            .foregroundColor(.secondary)
+                        Text("仅查询，不售票；购票请前往12306官方渠道")
+                            .font(.footnote).foregroundColor(.secondary)
                     }
-                    Spacer()
-                } else if searched && filtered.isEmpty {
-                    Spacer()
-                    Text(trains.isEmpty ? "该日期没有查到车次，换个日期或车站试试"
-                                        : "当前筛选下没有车次")
-                        .foregroundColor(.secondary).padding()
-                    Spacer()
-                } else if !searched {
-                    ScrollView {
-                        VStack(spacing: 8) {
-                            Image(systemName: "tram.fill")
-                                .font(.system(size: 44)).foregroundColor(.blue.opacity(0.6))
-                            Text("选择出发站、到达站和日期查询车次")
-                                .foregroundColor(.secondary)
-                            Text("仅查询，不售票；购票请前往12306官方渠道")
-                                .font(.footnote).foregroundColor(.secondary)
-                            if !recent.isEmpty {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("最近查询（离线可看）").font(.headline)
-                                    ForEach(recent) { item in
-                                        Button { loadRecent(item) } label: {
-                                            HStack {
-                                                VStack(alignment: .leading, spacing: 2) {
-                                                    Text("\(item.fromName) → \(item.toName)")
-                                                        .foregroundColor(.primary)
-                                                    Text("\(item.dateText) · 共\(item.trains.count)趟 · \(OfflineCache.updatedText(item.savedAt))")
-                                                        .font(.caption).foregroundColor(.secondary)
-                                                }
-                                                Spacer()
-                                                Image(systemName: "chevron.right")
-                                                    .font(.caption).foregroundColor(.secondary)
-                                            }
-                                            .padding(10)
-                                            .ttGlassCard(cornerRadius: 10)
+                    .padding(.top, 8)
+                    if !recent.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("最近查询（离线可看）").font(.headline)
+                            ForEach(recent) { item in
+                                Button {
+                                    let f = Station(name: item.fromName, code: item.fromCode, pinyin: "", abbr: "")
+                                    let t = Station(name: item.toName, code: item.toCode, pinyin: "", abbr: "")
+                                    let d = OfflineCache.date(fromDayText: item.dateText) ?? Date()
+                                    path.append(.results(from: f, to: t, date: d, cachedKey: item.key))
+                                } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text("\(item.fromName) → \(item.toName)")
+                                                .foregroundColor(.primary)
+                                            Text("\(item.dateText) · 共\(item.trains.count)趟 · \(OfflineCache.updatedText(item.savedAt))")
+                                                .font(.caption).foregroundColor(.secondary)
                                         }
+                                        Spacer()
+                                        Image(systemName: "chevron.right")
+                                            .font(.caption).foregroundColor(.secondary)
                                     }
-                                    Text("离线只能看上次查询的缓存，余票和票价不是实时的，以12306为准。")
-                                        .font(.caption2).foregroundColor(.secondary)
+                                    .padding(12)
+                                    .ttGlassCard(cornerRadius: 12)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.top, 16)
                             }
+                            Text("离线只能看上次查询的缓存，余票和票价不是实时的，以12306为准。")
+                                .font(.caption2).foregroundColor(.secondary)
                         }
-                        .padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                } else {
-                    if let cachedAt = cachedAt {
-                        Text("离线缓存 · \(OfflineCache.updatedText(cachedAt))，余票票价以12306为准")
-                            .font(.caption).bold().foregroundColor(.orange)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                            .background(Color.orange.opacity(0.12))
-                    }
-                    filterBar
-                    List(filtered) { train in
-                        NavigationLink(destination: TrainDetailView(train: train, date: date, cacheKey: currentCacheKey)) {
-                            TrainRowView(train: train, date: date, cacheKey: currentCacheKey)
-                                .padding(.horizontal, 12).padding(.vertical, 10)
-                                .ttGlassCard()
-                        }
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                    }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
                 }
+                .padding()
             }
             .navigationTitle("铁通 · 车次")
+            .navigationDestination(for: TrainRoute.self) { route in
+                switch route {
+                case .results(let f, let t, let d, let key):
+                    TrainResultsView(from: f, to: t, date: d, cachedKey: key)
+                }
+            }
             .sheet(isPresented: $pickingFrom) {
                 StationPickerView(title: "出发站") { from = $0 }
             }
@@ -254,7 +220,7 @@ struct TrainQueryView: View {
     }
 
     private var queryCard: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             HStack {
                 Button { pickingFrom = true } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -281,19 +247,19 @@ struct TrainQueryView: View {
                 }
             }
             HStack {
+                // 日期选择区：系统 DatePicker，放在玻璃卡内
                 DatePicker("出发日期", selection: $date,
                            in: Date()...Date().addingTimeInterval(14 * 24 * 3600),
                            displayedComponents: .date)
                     .labelsHidden()
                 Spacer()
                 Button {
-                    Task { await search() }
+                    path.append(.results(from: from, to: to, date: date, cachedKey: nil))
                 } label: {
-                    Text(loading ? "查询中…" : "查询车次")
+                    Text("查询车次")
                         .bold().padding(.horizontal, 18).padding(.vertical, 8)
                 }
                 .ttProminentButton()
-                .disabled(loading)
             }
             if !stationStore.loadedFromNetwork {
                 Text("车站表加载中，暂用常用站；查不到的站稍后再试")
@@ -303,6 +269,134 @@ struct TrainQueryView: View {
         }
         .padding()
         .ttGlassCard()
+    }
+}
+
+// MARK: - 车次结果页（二级）
+
+struct TrainResultsView: View {
+    var from: Station
+    var to: Station
+    var date: Date
+    var cachedKey: String? = nil
+
+    @State private var trains: [TrainInfo] = []
+    @State private var loading = true
+    @State private var errorText: String? = nil
+    @State private var cachedAt: Date? = nil
+    @State private var currentCacheKey: String? = nil
+    @State private var filter = "全部"
+    @State private var onlyAvailable = false
+    @State private var started = false
+
+    private let filters = ["全部", "G", "D", "C", "Z", "T", "K", "普速"]
+    private var filtered: [TrainInfo] {
+        trains.filter { t in
+            (filter == "全部" || t.typeCategory == filter) &&
+            (!onlyAvailable || t.hasTicket)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            headerCard
+            if let cachedAt = cachedAt {
+                Text("离线缓存 · \(OfflineCache.updatedText(cachedAt))，余票票价以12306为准")
+                    .font(.caption).bold().foregroundColor(.orange)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .ttGlassCard(cornerRadius: 10)
+                    .padding(.horizontal).padding(.top, 8)
+            }
+            if loading {
+                Spacer()
+                VStack(spacing: 12) {
+                    ProgressView("正在从12306查询车次…")
+                }
+                .padding(20)
+                .ttGlassCard()
+                Spacer()
+            } else if let errorText = errorText {
+                Spacer()
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.largeTitle).foregroundColor(.orange)
+                    Text(errorText).multilineTextAlignment(.center)
+                        .foregroundColor(.secondary)
+                    Button("重试") { Task { await search() } }
+                        .ttProminentButton()
+                }
+                .padding(20)
+                .ttGlassCard()
+                .padding(.horizontal)
+                Spacer()
+            } else if filtered.isEmpty {
+                Spacer()
+                Text(trains.isEmpty ? "该日期没有查到车次，返回换个日期或车站试试"
+                                    : "当前筛选下没有车次")
+                    .foregroundColor(.secondary)
+                    .padding(20)
+                    .ttGlassCard()
+                    .padding(.horizontal)
+                Spacer()
+            } else {
+                filterBar
+                List(filtered) { train in
+                    NavigationLink(destination: TrainDetailView(train: train, date: date, cacheKey: currentCacheKey)) {
+                        TrainRowView(train: train, date: date, cacheKey: currentCacheKey)
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .ttGlassCard()
+                    }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .navigationTitle("\(from.name) → \(to.name)")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    Task { await search() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .disabled(loading)
+            }
+        }
+        .task {
+            if started { return }
+            started = true
+            if let cachedKey = cachedKey,
+               let cache = OfflineCache.loadTrains(key: cachedKey) {
+                // 最近查询进来：先看离线缓存，点右上角刷新再联网
+                trains = cache.trains
+                currentCacheKey = cache.key
+                cachedAt = cache.savedAt
+                loading = false
+            } else {
+                await search()
+            }
+        }
+    }
+
+    private var headerCard: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(from.name) → \(to.name)").font(.headline)
+                Text(OfflineCache.dayText(date))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Spacer()
+            if !loading && errorText == nil {
+                Text("共 \(filtered.count) 趟")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .padding(12)
+        .ttGlassCard(cornerRadius: 12)
         .padding(.horizontal).padding(.top, 8)
     }
 
@@ -318,12 +412,14 @@ struct TrainQueryView: View {
                     Toggle("只看有票", isOn: $onlyAvailable)
                         .font(.caption).fixedSize()
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, 4)
             }
-            Text("共 \(filtered.count) 趟 · 数据来自12306 · 仅查询，不售票")
+            Text("数据来自12306 · 仅查询，不售票")
                 .font(.caption2).foregroundColor(.secondary)
         }
-        .padding(.vertical, 8)
+        .padding(10)
+        .ttGlassCard(cornerRadius: 12)
+        .padding(.horizontal).padding(.vertical, 8)
     }
 
     private func filterLabel(_ f: String) -> String {
@@ -346,32 +442,17 @@ struct TrainQueryView: View {
             OfflineCache.saveTrains(from: from, to: to, date: date, trains: trains)
             currentCacheKey = OfflineCache.trainKey(from: from, to: to, date: date)
             cachedAt = nil
-            recent = OfflineCache.recentTrainQueries()
-            searched = true
         } catch {
             // 断网/请求失败：有同条件缓存就显示缓存并标注，没有才报错
             if let cache = OfflineCache.loadTrains(from: from, to: to, date: date) {
                 trains = cache.trains
                 currentCacheKey = cache.key
                 cachedAt = cache.savedAt
-                searched = true
             } else {
                 errorText = error.localizedDescription + "\n（该条件还没有离线缓存，在线查过一次后断网也能看）"
-                searched = true
             }
         }
         loading = false
-    }
-
-    private func loadRecent(_ item: TrainQueryCache) {
-        from = Station(name: item.fromName, code: item.fromCode, pinyin: "", abbr: "")
-        to = Station(name: item.toName, code: item.toCode, pinyin: "", abbr: "")
-        if let d = OfflineCache.date(fromDayText: item.dateText) { date = d }
-        trains = item.trains
-        currentCacheKey = item.key
-        cachedAt = item.savedAt
-        errorText = nil
-        searched = true
     }
 }
 
@@ -406,7 +487,7 @@ struct TrainRowView: View {
     }
 }
 
-// MARK: - 车站选择
+// MARK: - 车站选择（搜索框系统样式，行玻璃卡）
 
 struct StationPickerView: View {
     var title: String
@@ -428,8 +509,14 @@ struct StationPickerView: View {
                         Text(station.pinyin).font(.caption).foregroundColor(.secondary)
                         Text(station.code).font(.caption).foregroundColor(.secondary)
                     }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .ttGlassCard(cornerRadius: 12)
                 }
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .searchable(text: $keyword, prompt: "站名 / 拼音 / 电报码")
             .navigationTitle(title)
             .toolbar {
@@ -441,7 +528,7 @@ struct StationPickerView: View {
     }
 }
 
-// MARK: - 车次详情
+// MARK: - 车次详情（三级）
 
 struct TrainDetailView: View {
     var train: TrainInfo

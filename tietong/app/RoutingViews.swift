@@ -209,7 +209,8 @@ struct RoutingQueryView: View {
                             .font(.subheadline).foregroundColor(.secondary)
                         HStack {
                             TextField("如 G1 或 CRH2A2001", text: $input)
-                                .textFieldStyle(.roundedBorder)
+                                .padding(.horizontal, 12).padding(.vertical, 10)
+                                .ttGlassCard(cornerRadius: 12)
                                 .autocapitalization(.allCharacters)
                                 .disableAutocorrection(true)
                                 .submitLabel(.search)
@@ -231,6 +232,9 @@ struct RoutingQueryView: View {
                         HStack { ProgressView(); Text("正在查询车组运用…").foregroundColor(.secondary) }
                     } else if let emuError = emuError {
                         Text(emuError).foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                            .ttGlassCard()
                     } else if !emuSightings.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             if let emuCachedAt = emuCachedAt {
@@ -324,22 +328,28 @@ struct AboutView: View {
                     Text("仅查询，不售票；不登录12306账号，购票请前往12306官方渠道。")
                         .foregroundColor(.secondary)
                 }
+                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
                 Section("数据来源") {
                     Text("车次 / 余票 / 票价：12306（www.12306.cn）公开查询，实时拉取，以12306为准。")
                     Text("交路 / 运用：rail.re；交路信息来源微博 @CRH380AL动车组，运用信息来源 GitHub @Arnie97。")
                 }
+                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
                 Section("声明") {
                     Text("本应用为非官方工具，与中国国家铁路集团、12306及 rail.re 无隶属关系。查询结果仅供参考，出行请以车站公告和12306为准。")
                         .foregroundColor(.secondary)
                 }
+                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
                 Section("离线缓存") {
                     Text("在线查过的车次、票价、交路和交路图会存到本机，断网时显示上次缓存并标注更新时间。余票和票价是实时数据，离线看到的只是上次查询的快照，以12306为准。")
                         .foregroundColor(.secondary)
                 }
+                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
                 Section("版本") {
                     HStack { Text("版本"); Spacer(); Text("1.0.0 (2)").foregroundColor(.secondary) }
                 }
+                .listRowBackground(Color.clear.ttGlassCard(cornerRadius: 12))
             }
+            .scrollContentBackground(.hidden)
             .navigationTitle("关于")
         }
     }

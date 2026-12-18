@@ -15,7 +15,7 @@ struct TietongApp: App {
             // 不做双层交叉淡入，避免开屏闪/跳
             TabView(selection: $selectedTab) {
                 TrainQueryView()
-                    .tabItem { Label("车次", image: selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconGray") }
+                    .tabItem { Label { Text("车次").foregroundStyle(selectedTab == 0 ? Color.blue : Color.white) } icon: { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite") } }
                     .tag(0)
                 RoutingQueryView()
                     .tabItem { Label("交路", systemImage: "arrow.triangle.branch") }

@@ -259,7 +259,7 @@ struct QuizSessionView: View {
             .navigationTitle(config.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("退出") { dismiss() }.glassButtonStyle() }
+                ToolbarItem(placement: .cancellationAction) { Button("退出") { dismiss() } }
                 if !questions.isEmpty && !finished {
                     ToolbarItem(placement: .principal) {
                         Text("\(min(index + 1, questions.count)) / \(questions.count)")
@@ -309,7 +309,7 @@ struct QuestionView: View {
     @State private var submitted = false
     @State private var judgedCorrect: Bool? = nil
     @State private var showScratch = false
-    @State private var aiText: String? = nil
+    @State private var aiResult: AIResult? = nil
     @State private var aiTitle = ""
     @State private var aiLoading = false
     @State private var aiError: String? = nil
@@ -394,8 +394,11 @@ struct QuestionView: View {
                             .padding(.top, 60)
                     } else if let aiError {
                         Text(aiError).foregroundStyle(.red).padding()
-                    } else if let aiText {
-                        RichText(text: aiText, size: 16).padding()
+                    } else if let aiResult {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ReasoningDisclosureView(reasoning: aiResult.reasoning)
+                            RichText(text: aiResult.content, size: 16)
+                        }.padding()
                     }
                 }
                 .navigationTitle(aiTitle)
@@ -557,9 +560,9 @@ struct QuestionView: View {
         .glassSurface(cornerRadius: 12)
     }
 
-    private func runAI(title: String, _ work: @escaping () async throws -> String) async {
-        aiTitle = title; aiText = nil; aiError = nil; aiLoading = true; showAIResult = true
-        do { aiText = try await work() }
+    private func runAI(title: String, _ work: @escaping () async throws -> AIResult) async {
+        aiTitle = title; aiResult = nil; aiError = nil; aiLoading = true; showAIResult = true
+        do { aiResult = try await work() }
         catch { aiError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
         aiLoading = false
     }

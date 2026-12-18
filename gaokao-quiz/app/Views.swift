@@ -59,8 +59,10 @@ struct HomeView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .foregroundStyle(.white)
+                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16))
                     }
-                    .glassButtonStyle(prominent: true)
+                    .buttonStyle(.plain)
                     .disabled(store.questions.isEmpty)
 
                     if let last = store.lastQuiz {
@@ -71,8 +73,10 @@ struct HomeView: View {
                                 Text(last.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .background(Color(uiColor: .secondarySystemGroupedBackground),
+                                        in: RoundedRectangle(cornerRadius: 16))
                         }
-                        .glassButtonStyle()
+                        .buttonStyle(.plain)
                     }
                 }
 
@@ -482,6 +486,8 @@ struct SettingsView: View {
     @State private var modelInput = AIProvider.current.model
     @State private var message: String? = nil
     @State private var confirmClear = false
+    @State private var deepseekThinking = DeepSeekThinking.enabled
+    @State private var deepseekEffort = DeepSeekThinking.effort
 
     var body: some View {
         Form {
@@ -532,6 +538,20 @@ struct SettingsView: View {
                                               forKey: provider.modelDefaultsKey)
                     message = "\(provider.displayName) 模型名已保存：\(provider.model)"
                 }
+                if provider == .deepseek {
+                    Toggle("思考模式", isOn: $deepseekThinking)
+                        .onChange(of: deepseekThinking) { v in DeepSeekThinking.enabled = v }
+                    if deepseekThinking {
+                        Picker("思考强度", selection: $deepseekEffort) {
+                            Text("低（low）").tag("low")
+                            Text("高（high）").tag("high")
+                            Text("最高（max）").tag("max")
+                        }
+                        .onChange(of: deepseekEffort) { v in DeepSeekThinking.effort = v }
+                    }
+                    Text("思考模式默认开启、强度默认高（high）。开启后讲解/批改会先思考，思维链在结果页「思考过程」里折叠查看，最终答案单独显示；强度越高想得越久、费用也越高。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
                 if let url = URL(string: provider.keyURL) {
                     Link(destination: url) {
@@ -559,7 +579,7 @@ struct SettingsView: View {
             }
             Section("关于") {
                 LabeledContent("名称", value: "高考刷题")
-                LabeledContent("版本", value: "1.0.3 (4)")
+                LabeledContent("版本", value: "1.0.4 (5)")
                 Text("题库：2024–2026 年全国各卷高考真题（分批收录中，覆盖情况见学习统计，未收全）与原创模拟题，真题与模拟题分开标注；人工智能生成题单独标注为「人工智能生成模拟题」。每道真题标注年份、试卷与题号，答案核对来源见题目页。公式手册为自编整理。人工智能功能由你所选服务商的接口提供（需自填 Key）。本 App 为个人学习工具，与教育考试机构及各服务商无隶属关系。")
                     .font(.footnote).foregroundStyle(.secondary)
             }

@@ -17,6 +17,7 @@ var initialAnswer: String = ""
 @State private var image: UIImage? = nil
 @State private var transcription: String = ""
 @State private var result: String? = nil
+@State private var reasoning: String = ""
 @State private var loading = false
 @State private var loadingText = ""
 @State private var error: String? = nil
@@ -109,6 +110,7 @@ if let error { Text(error).foregroundStyle(.red).font(.footnote)}
 }
 if let result {
 Section("批改结果（人工智能批改仅供参考，已存本地）") {
+ReasoningDisclosureView(reasoning: reasoning)
 RichText(text: result, size: 15)
 }
 } else if let q = question, let saved = store.gradingRecords[q.id] {
@@ -189,24 +191,25 @@ loading = false
 private func grade() async {
 loading = true; loadingText = "批改中…"; error = nil
 do {
-let text: String
+let graded: AIResult
 if !transcription.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
-text = try await GeminiClient.gradeTranscription(
+graded = try await GeminiClient.gradeTranscription(
 subjectName: subjectName, transcription: transcription,
 question: question, fullScore: fullScore)
 } else if let q = question {
-text = try await GeminiClient.grade(
+graded = try await GeminiClient.grade(
 question: q, studentAnswer: answerText, fullScore: fullScore)
 } else {
-text = try await GeminiClient.gradeTranscription(
+graded = try await GeminiClient.gradeTranscription(
 subjectName: subjectName, transcription: answerText,
 question: nil, fullScore: fullScore)
 }
-result = text
+result = graded.content
+reasoning = graded.reasoning
 if let q = question {
-store.saveGradingRecord(questionID: q.id, text: text, transcription: transcription)
+store.saveGradingRecord(questionID: q.id, text: graded.content, transcription: transcription)
 } else {
-store.standaloneGrading = (transcription.isEmpty ? "": "\n\(transcription)\n\n") + text
+store.standaloneGrading = (transcription.isEmpty ? "": "\n\(transcription)\n\n") + graded.content
 store.saveGrading()
 }
 } catch {

@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import SwiftUI
 
 // Gemini API（Google 官方文档 ai.google.dev，2026-12-18 核实）：
 // POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent
@@ -108,6 +109,43 @@ enum AIProvider: String, CaseIterable, Identifiable {
     }
 }
 
+/// DeepSeek 思考模式（官方文档 2026-12-18 用户提供）：默认开、强度默认 high。
+/// 请求体 thinking:{type:enabled/disabled} + reasoning_effort(low/high/max)；
+/// 思考模式下不传 temperature/presence_penalty/frequency_penalty（本 App 本就不传）。
+enum DeepSeekThinking {
+    static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: "deepseekThinkingEnabled") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "deepseekThinkingEnabled") }
+    }
+    static var effort: String {
+        get { UserDefaults.standard.string(forKey: "deepseekReasoningEffort") ?? "high" }
+        set { UserDefaults.standard.set(newValue, forKey: "deepseekReasoningEffort") }
+    }
+}
+
+/// 人工智能返回：最终答案 content 与思维链 reasoning 分开，结构化解析只吃 content。
+struct AIResult {
+    var content: String
+    var reasoning: String = ""
+}
+
+/// 思维链折叠区（默认收起），无思维链时不显示。
+struct ReasoningDisclosureView: View {
+    let reasoning: String
+    @State private var expanded = false
+    var body: some View {
+        if !reasoning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            DisclosureGroup(isExpanded: $expanded) {
+                RichText(text: reasoning, size: 14)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } label: {
+                Label("思考过程", systemImage: "brain").font(.subheadline)
+            }
+        }
+    }
+}
+
 enum KeychainStore {
     // Gemini 沿用旧 service，老用户已存 Key 不丢；其余服务商各自独立，切换不丢
     private static func service(for provider: AIProvider) -> String {
@@ -159,11 +197,24 @@ enum GeminiError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noKey: return "还没填 \(AIProvider.current.displayName) 的 API Key。请到「我的 → 设置」里填入你自己的 Key 后再用人工智能功能；刷题等离线功能不受影响。"
-        case .http(let code, let msg):
+        case .http(let code, let rawMsg):
+            // 脱敏: 服务端 message 里若回显 Key 片段一律打码, 只保留可读原因。
+            var msg = rawMsg
+            if let key = KeychainStore.load(), key.count >= 8 {
+                msg = msg.replacingOccurrences(of: key, with: "***")
+            }
+            msg = msg.replacingOccurrences(of: #"sk-[A-Za-z0-9_\-]{8,}"#, with: "sk-***", options: .regularExpression)
+            msg = msg.replacingOccurrences(of: #"AIza[A-Za-z0-9_\-]{8,}"#, with: "AIza***", options: .regularExpression)
+            let lower = msg.lowercased()
+            let regionHints = ["location", "region", "country", "not supported in your", "unsupported region",
+                               "not available in your", "geo", "地区", "区域", "不支持当前"]
+            if regionHints.contains(where: { lower.contains($0) }) {
+                return "当前地区不支持该服务商（\(code)）：\(msg)。请换千问/DeepSeek 等国内服务商，或检查网络出口地区后重试。"
+            }
             if code == 400 { return "请求被拒绝（400）：\(msg)。可能是模型名不对，请在设置里检查模型名。" }
-            if code == 401 || code == 403 { return "API Key 无效或无权限（\(code)），请在设置里检查 Key。" }
-            if code == 402 { return "账户余额不足（402），请到 \(AIProvider.current.displayName) 平台充值后再试。" }
-            if code == 429 { return "请求太频繁或额度用尽（429），请稍后再试。" }
+            if code == 401 || code == 403 { return "API Key 无效或无权限（\(code)）：\(msg)。请在设置里检查 Key 是否填对、模型是否有权限。" }
+            if code == 402 { return "账户余额不足（402）：\(msg)。请到 \(AIProvider.current.displayName) 平台充值后再试。" }
+            if code == 429 { return "请求太频繁或额度用尽（429）：\(msg)。请稍后再试。" }
             return "\(AIProvider.current.displayName) 服务返回错误（\(code)）：\(msg)"
         case .network(let m): return "网络请求失败：\(m)。请检查网络后重试，离线刷题不受影响。"
         case .emptyResponse: return "人工智能没有返回内容，请重试。"
@@ -177,13 +228,18 @@ struct GeminiClient {
     static var model: String { provider.model }
     static var hasKey: Bool { KeychainStore.load() != nil }
 
+    /// 只取最终答案（生成模拟题等结构化解析走这里，思维链不混入）。
     static func generate(prompt: String, imageJPEGData: Data? = nil) async throws -> String {
+        try await generateResult(prompt: prompt, imageJPEGData: imageJPEGData).content
+    }
+
+    static func generateResult(prompt: String, imageJPEGData: Data? = nil) async throws -> AIResult {
         guard let key = KeychainStore.load() else { throw GeminiError.noKey }
         switch provider {
         case .gemini:
-            return try await generateGemini(prompt: prompt, imageJPEGData: imageJPEGData, key: key)
+            return AIResult(content: try await generateGemini(prompt: prompt, imageJPEGData: imageJPEGData, key: key))
         case .claude:
-            return try await generateClaude(prompt: prompt, imageJPEGData: imageJPEGData, key: key)
+            return AIResult(content: try await generateClaude(prompt: prompt, imageJPEGData: imageJPEGData, key: key))
         default:
             return try await generateOpenAICompatible(prompt: prompt, imageJPEGData: imageJPEGData, key: key)
         }
@@ -246,7 +302,7 @@ struct GeminiClient {
     }
 
     /// DeepSeek / Kimi / 豆包 / 元宝(混元) / 千问(百炼) / ChatGPT 均为 OpenAI 兼容 Chat Completions。
-    private static func generateOpenAICompatible(prompt: String, imageJPEGData: Data?, key: String) async throws -> String {
+    private static func generateOpenAICompatible(prompt: String, imageJPEGData: Data?, key: String) async throws -> AIResult {
         let endpoint: String
         switch provider {
         case .deepseek: endpoint = "https://api.deepseek.com/chat/completions"
@@ -263,24 +319,36 @@ struct GeminiClient {
             content.append(["type": "image_url",
                             "image_url": ["url": "data:image/jpeg;base64," + imageJPEGData.base64EncodedString()]])
         }
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model,
             "messages": [["role": "user", "content": content]],
             "stream": false,
         ]
+        if provider == .deepseek {
+            // DeepSeek 思考模式：开关+强度；不传 temperature/presence_penalty/frequency_penalty。
+            // 无 tools 请求，多轮不回传 reasoning_content（本 App 单轮请求，天然不带）。
+            body["thinking"] = ["type": DeepSeekThinking.enabled ? "enabled" : "disabled"]
+            if DeepSeekThinking.enabled {
+                body["reasoning_effort"] = DeepSeekThinking.effort
+            }
+        }
         let data = try await postJSON(url: url, headers: ["Authorization": "Bearer \(key)"], body: body)
         struct Resp: Decodable {
             struct Choice: Decodable {
-                struct Message: Decodable { var content: String? }
+                struct Message: Decodable {
+                    var content: String?
+                    var reasoning_content: String?
+                }
                 var message: Message?
             }
             var choices: [Choice]?
         }
         guard let resp = try? JSONDecoder().decode(Resp.self, from: data),
-              let text = resp.choices?.first?.message?.content, !text.isEmpty else {
+              let msg = resp.choices?.first?.message,
+              let text = msg.content, !text.isEmpty else {
             throw GeminiError.emptyResponse
         }
-        return text
+        return AIResult(content: text, reasoning: msg.reasoning_content ?? "")
     }
 
     /// Claude Messages API：x-api-key + anthropic-version，图片为 base64 source 块。
@@ -316,7 +384,7 @@ struct GeminiClient {
     }
 
     // MARK: 三个功能
-    static func explain(question q: Question) async throws -> String {
+    static func explain(question q: Question) async throws -> AIResult {
         let opts = q.options.enumerated().map { "\(letter($0.offset)). \($0.element)" }.joined(separator: "\n")
         let prompt = """
         你是高考\(q.subjectName)老师。请讲解下面这道题：先点明考查的知识点，再逐步推导，最后给出答案并提醒易错点。用中文，公式用 $...$ 包裹的 TeX 写法，不要用 Markdown 表格。
@@ -324,11 +392,11 @@ struct GeminiClient {
         \(q.material.isEmpty ? "" : "材料：\(q.material)\n")题干：\(q.stem)
         \(opts.isEmpty ? "" : "选项：\n\(opts)\n")参考答案：\(q.answerText)
         """
-        return try await generate(prompt: prompt)
+        return try await generateResult(prompt: prompt)
     }
 
     /// 逐点批改：客观题对错+错因；填空/主观按要点给得分、扣分点、订正写法、知识点。
-    static func grade(question q: Question, studentAnswer: String, fullScore: Int) async throws -> String {
+    static func grade(question q: Question, studentAnswer: String, fullScore: Int) async throws -> AIResult {
         let opts = q.options.enumerated().map { "\(letter($0.offset)). \($0.element)" }.joined(separator: "\n")
         let prompt = """
         你是高考\(q.subjectName)阅卷老师，批改下面这道\(q.typeName)（满分 \(fullScore) 分）。要求：
@@ -343,7 +411,7 @@ struct GeminiClient {
         \(opts.isEmpty ? "" : "选项：\n\(opts)\n")参考答案：\(q.answerText)
         学生作答：\(studentAnswer.isEmpty ? "（未作答）" : studentAnswer)
         """
-        return try await generate(prompt: prompt)
+        return try await generateResult(prompt: prompt)
     }
 
     /// 手写识别：图片经所选服务商多模态转写，公式转可读 TeX 文本，供用户核对修改后再批改。
@@ -361,7 +429,7 @@ struct GeminiClient {
 
     /// 按转写文本批改（可无关联题目）。
     static func gradeTranscription(subjectName: String, transcription: String,
-                                   question: Question?, fullScore: Int) async throws -> String {
+                                   question: Question?, fullScore: Int) async throws -> AIResult {
         var prompt = """
         你是高考\(subjectName)阅卷老师。批改下面这份手写解答的转写文本（满分按 \(fullScore) 分估算）：
         1. 得分/满分；2. 逐步指出每一步对错与扣分点；3. 订正写法；4. 涉及知识点与复习建议。
@@ -373,11 +441,11 @@ struct GeminiClient {
             prompt += "\n注意：没有关联原题，只能按解答本身的逻辑与计算批改，请在开头说明这一局限，不要臆测原题条件。"
         }
         prompt += "\n学生解答（手写转写）：\n\(transcription)"
-        return try await generate(prompt: prompt)
+        return try await generateResult(prompt: prompt)
     }
 
     /// 整卷批改报告
-    static func wholePaperReport(title: String, items: [(question: Question, studentAnswer: String, correct: Bool?)]) async throws -> String {
+    static func wholePaperReport(title: String, items: [(question: Question, studentAnswer: String, correct: Bool?)]) async throws -> AIResult {
         var lines: [String] = []
         for (i, item) in items.enumerated() {
             let q = item.question
@@ -389,7 +457,7 @@ struct GeminiClient {
         用中文，公式用 $...$ 包裹，不要 Markdown 表格。结尾注明：人工智能批改仅供参考。
         \(lines.joined(separator: "\n"))
         """
-        return try await generate(prompt: prompt)
+        return try await generateResult(prompt: prompt)
     }
 
     static func generateMockQuestions(subject: Subject, knowledge: String, count: Int) async throws -> [Question] {

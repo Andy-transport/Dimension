@@ -1,73 +1,46 @@
 import SwiftUI
 
-// MARK: - 系统原生单层液态玻璃（用户 2026-12-18 定案）
-// iOS 26+：glassEffect(.regular / .regular.tint / .interactive) 与 .glass / .glassProminent 按钮样式，
-// 全部系统 API，单层，不手搭衬底/描边/阴影。
-// iOS 26 以下：系统 .ultraThinMaterial 单层回退（染色时叠一层低透明色，仍单层材质）。
+// MARK: - 大幅削减玻璃（用户 2026-12-18 真机反馈「不要这么多玻璃」）
+// 只保留：底栏系统玻璃（TabView 原生）、主按钮（.glassProminent）、小胶囊/小圆钮（.glass / glassCapsule）。
+// 其余卡片与页面底全实色：浅灰分组底 + 白卡（深色黑底 + 深灰卡），选中/对错用实色描边+浅填充。
 
 extension View {
-    /// 玻璃卡片/胶囊面。tint 非空为染色玻璃（选中/对错/主按钮）。
-    @ViewBuilder
+    /// 实色卡片面（用户 2026-12-18「不要这么多玻璃」：大面积卡片改实色）。
+    /// 浅色纯白、深色深灰（secondarySystemGroupedBackground）；tint 非空为选中/对错：
+    /// 浅色填充 + 实色描边区分，不靠玻璃染色。
     func glassSurface(cornerRadius: CGFloat = 16, tint: Color? = nil, interactive: Bool = false) -> some View {
+        self.background {
+            RoundedRectangle(cornerRadius: cornerRadius)
+                .fill(tint.map { $0.opacity(0.12) } ?? Color(uiColor: .secondarySystemGroupedBackground))
+        }
+        .overlay {
+            if let tint {
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .strokeBorder(tint, lineWidth: 1.5)
+            }
+        }
+    }
+
+    /// 小胶囊保留系统原生单层液态玻璃（知识点胶囊、状态小标签等小控件）。
+    @ViewBuilder
+    func glassCapsule(tint: Color? = nil, interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             if let tint {
                 self.glassEffect(interactive ? .regular.tint(tint).interactive() : .regular.tint(tint),
-                                 in: RoundedRectangle(cornerRadius: cornerRadius))
+                                 in: Capsule())
             } else {
-                self.glassEffect(interactive ? .regular.interactive() : .regular,
-                                 in: RoundedRectangle(cornerRadius: cornerRadius))
+                self.glassEffect(interactive ? .regular.interactive() : .regular, in: Capsule())
             }
         } else {
             self.background {
-                ZStack {
-                    RoundedRectangle(cornerRadius: cornerRadius).fill(.ultraThinMaterial)
-                    if let tint {
-                        RoundedRectangle(cornerRadius: cornerRadius).fill(tint.opacity(0.22))
-                    }
-                }
+                Capsule().fill(tint.map { $0.opacity(0.18) } ?? Color(uiColor: .secondarySystemGroupedBackground))
             }
         }
     }
 
-    func glassCapsule(tint: Color? = nil, interactive: Bool = false) -> some View {
-        glassSurface(cornerRadius: 999, tint: tint, interactive: interactive)
-    }
-
-    /// 页面背景：浅色渐变 + 科目色晕染，让玻璃有可透的层次；深色自动压暗。
+    /// 页面底：系统设置式浅灰分组底（深色模式黑底），去掉蓝紫渐变晕染。
     func appGlassBackground() -> some View {
-        background { AppGlassBackground().ignoresSafeArea() }
-    }
-}
-
-struct AppGlassBackground: View {
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: scheme == .dark
-                    ? [Color(red: 0.05, green: 0.07, blue: 0.16),
-                       Color(red: 0.10, green: 0.06, blue: 0.20),
-                       Color(red: 0.03, green: 0.12, blue: 0.14)]
-                    : [Color(red: 0.86, green: 0.92, blue: 1.00),
-                       Color(red: 0.93, green: 0.88, blue: 1.00),
-                       Color(red: 0.85, green: 0.97, blue: 0.94)],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-            Circle()
-                .fill(Color.blue.opacity(scheme == .dark ? 0.35 : 0.28))
-                .frame(width: 340, height: 340)
-                .blur(radius: 90)
-                .offset(x: -140, y: -260)
-            Circle()
-                .fill(Color.purple.opacity(scheme == .dark ? 0.32 : 0.24))
-                .frame(width: 320, height: 320)
-                .blur(radius: 90)
-                .offset(x: 160, y: -60)
-            Circle()
-                .fill(Color.teal.opacity(scheme == .dark ? 0.28 : 0.22))
-                .frame(width: 360, height: 360)
-                .blur(radius: 100)
-                .offset(x: 40, y: 320)
-        }
+        background { Color(uiColor: .systemGroupedBackground).ignoresSafeArea() }
     }
 }
 

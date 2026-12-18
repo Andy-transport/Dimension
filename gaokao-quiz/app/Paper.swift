@@ -945,6 +945,7 @@ struct ExamView: View {
     @State private var submitted = false
     @State private var elapsed = 0
     @State private var report: String? = nil
+    @State private var reportReasoning: String = ""
     @State private var reportLoading = false
     @State private var reportError: String? = nil
     @State private var showExport = false
@@ -1004,6 +1005,7 @@ struct ExamView: View {
                             }
                             if let report {
                                 Text("整卷批改报告（人工智能批改仅供参考，已存本地）").font(.headline)
+                                ReasoningDisclosureView(reasoning: reportReasoning)
                                 RichText(text: report, size: 15)
                             } else if let saved = store.paperReports[config.title] {
                                 Text("上次整卷批改报告（本地回看）").font(.headline)
@@ -1035,7 +1037,7 @@ struct ExamView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("退出") { dismiss() }.glassButtonStyle()
+                    Button("退出") { dismiss() }
                 }
             }
             .onReceive(timer) { _ in if !submitted { elapsed += 1 } }
@@ -1149,9 +1151,10 @@ struct ExamView: View {
             return (question: q, studentAnswer: answer, correct: isCorrect(q))
         }
         do {
-            let text = try await GeminiClient.wholePaperReport(title: config.title, items: items)
-            report = text
-            store.savePaperReport(title: config.title, report: text)
+            let r = try await GeminiClient.wholePaperReport(title: config.title, items: items)
+            report = r.content
+            reportReasoning = r.reasoning
+            store.savePaperReport(title: config.title, report: r.content)
         } catch {
             reportError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
@@ -1238,8 +1241,9 @@ struct PaperBrowseView: View {
                             } label: {
                                 row(title: "\(Subject(rawValue: p.subject)?.name ?? p.subject) \(p.year.map { "\($0)年" } ?? "")\(p.paper)",
                                     detail: "\(p.included)/\(p.totalQuestions > 0 ? "\(p.totalQuestions)" : "总题数待核") 题"
-                                        + (p.totalQuestions > 0 && p.included >= p.totalQuestions ? " · 整卷" : " · 收录不全"),
-                                    status: p.totalQuestions > 0 && p.included >= p.totalQuestions ? "整卷" : "可刷（不全）",
+                                        + (p.totalQuestions > 0 && p.included >= p.totalQuestions ? " · 整卷收全"
+                                           : p.totalQuestions > 0 ? " · 缺 \(p.totalQuestions - p.included) 题" : " · 收录不全"),
+                                    status: p.totalQuestions > 0 && p.included >= p.totalQuestions ? "整卷" : "缺题",
                                     color: p.totalQuestions > 0 && p.included >= p.totalQuestions ? .green : .orange,
                                     key: key)
                             }
@@ -1391,7 +1395,6 @@ struct PaperExamView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { showExport = true } label: { Label("导出 PDF", systemImage: "printer") }
-                    .glassButtonStyle()
             }
         }
         .onAppear { load() }

@@ -144,6 +144,7 @@ let subject: Subject
 let point: String
 @State private var quiz: QuizConfig? = nil
 @State private var aiText: String? = nil
+@State private var aiReasoning: String = ""
 @State private var aiLoading = false
 @State private var aiError: String? = nil
 @State private var favorites: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "knowledgeFavorites") ?? [])
@@ -206,7 +207,10 @@ else { Label("人工智能讲解", systemImage: "sparkles")}
 }
 if let aiError { Text(aiError).font(.footnote).foregroundStyle(.red)}
 if let aiText {
+VStack(alignment:.leading, spacing: 8) {
+ReasoningDisclosureView(reasoning: aiReasoning)
 sectionCard("人工智能讲解（仅供参考）", aiText)
+}
 }
 if !examples.isEmpty {
 VStack(alignment:.leading, spacing: 10) {
@@ -255,9 +259,10 @@ UserDefaults.standard.set(Array(favorites), forKey: "knowledgeFavorites")
 private func explain() async {
 aiLoading = true; aiError = nil
 do {
-aiText = try await GeminiClient.generate(prompt: """
+let r = try await GeminiClient.generateResult(prompt: """
 你是高考\(subject.name)老师，讲解知识点「\(point)」：核心概念、解题方法/答题模板、易错易混点、一个小例子。用中文，公式用 $...$ 包裹，不要 Markdown 表格。结尾注明人工智能讲解仅供参考。
 """)
+aiText = r.content; aiReasoning = r.reasoning
 } catch {
 aiError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
 }

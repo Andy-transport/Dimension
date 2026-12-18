@@ -35,6 +35,9 @@ cp app/Info.plist "$APP_DIR/Info.plist"
 if [ -f app/questions.json ]; then
   cp app/questions.json "$APP_DIR/questions.json"
   echo "questions.json from app/"
+elif [ -f data/questions.json.gz.b64 ]; then
+  python3 -c "import base64,gzip;open('$APP_DIR/questions.json','wb').write(gzip.decompress(base64.b64decode(open('data/questions.json.gz.b64','rb').read())) )"
+  echo "questions.json from data/questions.json.gz.b64"
 elif [ -f data/questions.json ]; then
   cp data/questions.json "$APP_DIR/questions.json"
   echo "questions.json from data/"
@@ -103,8 +106,8 @@ plutil -extract CFBundleVersion raw "$APP_DIR/Info.plist"
 echo "Bundle files:"
 find "$APP_DIR" -type f | sort
 cd build
-zip -qr "../artifacts/GaokaoQuiz-1.0.3-unsigned.ipa" Payload
+zip -qr "../artifacts/GaokaoQuiz-1.0.4-unsigned.ipa" Payload
 cd ..
-ls -lh artifacts/GaokaoQuiz-1.0.3-unsigned.ipa
-unzip -l artifacts/GaokaoQuiz-1.0.3-unsigned.ipa
+ls -lh artifacts/GaokaoQuiz-1.0.4-unsigned.ipa
+unzip -l artifacts/GaokaoQuiz-1.0.4-unsigned.ipa
 echo "OK GaokaoQuiz IPA built"

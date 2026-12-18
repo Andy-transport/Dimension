@@ -535,7 +535,7 @@ func fmtMin(_ m: Int) -> String {
     return String(format: "%02d:%02d", v / 60, v % 60)
 }
 func dayLabel(_ m: Int) -> String {
-    switch m / 1440 { case 0: return ""; case 1: return "次日"; case 2: return "第三日"; default: return "第\(m / 1440 + 1)日" }
+    m / 1440 == 0 ? "" : "+\(m / 1440)"
 }
 func fmtDuration(_ min: Int) -> String {
     min >= 60 ? "\(min / 60)时\(String(format: "%02d", min % 60))分" : "\(min)分"

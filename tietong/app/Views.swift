@@ -30,12 +30,12 @@ extension View {
     }
 
     @ViewBuilder
-    func ttGlassChip(highlighted: Bool) -> some View {
+    func ttGlassChip(highlighted: Bool, tint: Color = .blue) -> some View {
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular.tint(highlighted ? Color.blue : Color.blue.opacity(0.35)),
+            self.glassEffect(.regular.tint(highlighted ? tint : tint.opacity(0.35)),
                              in: Capsule())
         } else {
-            self.background(highlighted ? Color.blue : Color.blue.opacity(0.12),
+            self.background(highlighted ? tint : tint.opacity(0.15),
                             in: Capsule())
         }
     }
@@ -70,15 +70,49 @@ extension View {
     }
 }
 
+// 铁路类型颜色方案（用户定）：X #D6283B、Z #FF0000、G #F5B301、T #1E90FF、K #5AC8FA、
+/// D #34C759、S #FF69B4、N #D7B899、V #0B3D91、Y #FF8C42、C 白色
+enum TrainTypeColor {
+    static func color(forPrefix p: String) -> Color {
+        switch p {
+        case "X": return Color(red: 0xD6/255, green: 0x28/255, blue: 0x3B/255)
+        case "Z": return Color(red: 1, green: 0, blue: 0)
+        case "G": return Color(red: 0xF5/255, green: 0xB3/255, blue: 0x01/255)
+        case "T": return Color(red: 0x1E/255, green: 0x90/255, blue: 1)
+        case "K": return Color(red: 0x5A/255, green: 0xC8/255, blue: 0xFA/255)
+        case "D": return Color(red: 0x34/255, green: 0xC7/255, blue: 0x59/255)
+        case "S": return Color(red: 1, green: 0x69/255, blue: 0xB4/255)
+        case "N": return Color(red: 0xD7/255, green: 0xB8/255, blue: 0x99/255)
+        case "V": return Color(red: 0x0B/255, green: 0x3D/255, blue: 0x91/255)
+        case "Y": return Color(red: 1, green: 0x8C/255, blue: 0x42/255)
+        case "C": return .white
+        default: return .blue
+        }
+    }
+    /// 浅色底（G/K/N/Y/C 等）用深字，深色底用白字
+    static func textColor(forPrefix p: String) -> Color {
+        ["G", "K", "N", "Y", "C", "S"].contains(p) ? .black : .white
+    }
+}
+
 struct Chip: View {
     var text: String
     var highlighted: Bool = false
+    var typePrefix: String? = nil
     var body: some View {
+        let tint = typePrefix.map { TrainTypeColor.color(forPrefix: $0) } ?? .blue
         Text(text)
             .font(.caption)
-            .foregroundColor(highlighted ? .white : .primary)
+            .foregroundColor(highlighted
+                ? (typePrefix.map { TrainTypeColor.textColor(forPrefix: $0) } ?? .white)
+                : .primary)
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .ttGlassChip(highlighted: highlighted)
+            .ttGlassChip(highlighted: highlighted, tint: tint)
+            .overlay {
+                if typePrefix == "C" {
+                    Capsule().stroke(Color.secondary.opacity(0.6), lineWidth: 1)
+                }
+            }
     }
 }
 
@@ -392,7 +426,7 @@ struct TrainQueryView: View {
                         Button { openTrain(train) } label: {
                             HStack(spacing: 8) {
                                 Text(train.code).bold().foregroundColor(.primary)
-                                Chip(text: train.typeName)
+                                Chip(text: train.typeName, highlighted: true, typePrefix: train.prefix)
                                 Spacer()
                                 Text("\(train.fromName) → \(train.toName)")
                                     .font(.caption).foregroundColor(.secondary)
@@ -553,7 +587,8 @@ struct TrainResultsView: View {
                 ForEach(["全部"] + TrainType.filterPrefixes, id: \.self) { f in
                     Button { filter = f } label: {
                         Chip(text: f == "全部" ? "全部" : "\(f) \(TrainType.name(for: f + "1"))",
-                             highlighted: filter == f)
+                             highlighted: filter == f,
+                             typePrefix: f == "全部" ? nil : f)
                     }
                     .buttonStyle(.plain)
                 }
@@ -583,7 +618,7 @@ struct TrainRowView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(result.train.code).font(.headline).foregroundColor(.primary)
-                Chip(text: result.train.typeName)
+                Chip(text: result.train.typeName, highlighted: true, typePrefix: result.train.prefix)
                 Spacer()
                 Text(fmtDuration(result.durationMin))
                     .font(.caption).foregroundColor(.secondary)
@@ -671,7 +706,7 @@ struct TrainDetailView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Text(train.code).font(.title2).bold()
-                        Chip(text: train.typeName)
+                        Chip(text: train.typeName, highlighted: true, typePrefix: train.prefix)
                         Spacer()
                         Text(OfflineCache.dayText(date))
                             .font(.caption).foregroundColor(.secondary)
@@ -835,7 +870,7 @@ struct CompareView: View {
                             Button { trainCodeInput = train.code } label: {
                                 HStack(spacing: 8) {
                                     Text(train.code).bold().foregroundColor(.primary)
-                                    Chip(text: train.typeName)
+                                    Chip(text: train.typeName, highlighted: true, typePrefix: train.prefix)
                                     Spacer()
                                     Text("\(train.fromName) → \(train.toName)")
                                         .font(.caption).foregroundColor(.secondary)
@@ -975,7 +1010,7 @@ struct CompareResultsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
                             Text(train.code).font(.title3).bold()
-                            Chip(text: train.typeName)
+                            Chip(text: train.typeName, highlighted: true, typePrefix: train.prefix)
                             Spacer()
                             Text("\(train.fromName) → \(train.toName)")
                                 .font(.caption).foregroundColor(.secondary)
@@ -1051,7 +1086,7 @@ struct CompareResultsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
                                 Text("疑似改号为 \(cand.train.code)").bold().foregroundColor(.primary)
-                                Chip(text: cand.train.typeName)
+                                Chip(text: cand.train.typeName, highlighted: true, typePrefix: cand.train.prefix)
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.caption).foregroundColor(.secondary)
@@ -1115,7 +1150,7 @@ struct CompareResultsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 8) {
                                     Text(pair.new.train.code).bold()
-                                    Chip(text: pair.new.train.typeName)
+                                    Chip(text: pair.new.train.typeName, highlighted: true, typePrefix: pair.new.train.prefix)
                                 }
                                 Text("\(fmtMin(pair.old.departMin))→\(fmtMin(pair.old.arriveMin)) 改为 \(fmtMin(pair.new.departMin))→\(fmtMin(pair.new.arriveMin))")
                                     .font(.caption).foregroundColor(.secondary)
@@ -1133,7 +1168,7 @@ struct CompareResultsView: View {
                                     HStack(spacing: 8) {
                                         Text("疑似改号为 \(pair.new.train.code)（原 \(pair.old.train.code)）").bold()
                                             .foregroundColor(.primary)
-                                        Chip(text: pair.new.train.typeName)
+                                        Chip(text: pair.new.train.typeName, highlighted: true, typePrefix: pair.new.train.prefix)
                                         Spacer()
                                         Image(systemName: "chevron.right")
                                             .font(.caption).foregroundColor(.secondary)
@@ -1209,7 +1244,7 @@ struct CompareResultsView: View {
     private func trainLine(_ r: TrainResult) -> some View {
         HStack(spacing: 8) {
             Text(r.train.code).bold()
-            Chip(text: r.train.typeName)
+            Chip(text: r.train.typeName, highlighted: true, typePrefix: r.train.prefix)
             Spacer()
             Text("\(fmtMin(r.departMin)) → \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) · \(fmtDuration(r.durationMin))")
                 .font(.caption).foregroundColor(.secondary)

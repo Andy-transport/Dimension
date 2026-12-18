@@ -141,5 +141,5 @@ cd build
 zip -qr "../artifacts/GaokaoQuiz-$VERSION-unsigned.ipa" Payload
 cd ..
 ls -lh artifacts/GaokaoQuiz-$VERSION-unsigned.ipa
-unzip -l artifacts/GaokaoQuiz-$VERSION-unsigned.ipa
+unzip -l artifacts/GaokaoQuiz-$VERSION-unsigned.ipa | tail -3
 echo "OK GaokaoQuiz IPA built"

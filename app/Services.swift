@@ -157,9 +157,7 @@ final class TicketService {
         fmt.timeZone = TimeZone(identifier: "Asia/Shanghai")
         let day = fmt.string(from: date)
         let key = "\(train.trainNo)|\(day)|\(train.fromStationNo)|\(train.toStationNo)"
-        lock.lock()
-        let cached = priceCache[key]
-        lock.unlock()
+        let cached = lock.withLock { priceCache[key] }
         if let cached = cached { return cached }
 
         await ensureCookie()
@@ -189,7 +187,7 @@ final class TicketService {
             }
         }
         if !result.isEmpty {
-            lock.lock(); priceCache[key] = result; lock.unlock()
+            lock.withLock { priceCache[key] = result }
         }
         return result
     }

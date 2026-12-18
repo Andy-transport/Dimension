@@ -9,7 +9,7 @@ rm -rf build artifacts
 mkdir -p "$APP_DIR" artifacts
 xcrun -sdk iphoneos swiftc -target arm64-apple-ios16.0 -O -parse-as-library \
   -module-name TuxingLive \
-  -framework SwiftUI -framework UIKit -framework PhotosUI -framework Foundation -framework Compression \
+  -framework SwiftUI -framework UIKit -framework PhotosUI -framework Foundation -lcompression \
   app/TietongApp.swift app/Models.swift app/OfflineData.swift app/Services.swift app/Cache.swift app/Views.swift app/RoutingViews.swift app/EMUIcon.swift \
   -o "$APP_DIR/TuxingLive"
 cp app/Info.plist "$APP_DIR/Info.plist"

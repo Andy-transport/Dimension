@@ -92,9 +92,32 @@ enum TrainRoute: Hashable {
 }
 
 struct TrainQueryView: View {
-    @State private var from = Station(name: "锦州北", code: "JFT", pinyin: "", abbr: "")
-    @State private var to = Station(name: "北京朝阳", code: "IFP", pinyin: "", abbr: "")
+    // 首次打开（无已保存出发/到达）默认北京南 -> 上海虹桥；用户改过后保存，下次打开尊重用户选择
+    @State private var from: Station
+    @State private var to: Station
     @State private var date = Date()
+
+    init() {
+        let defaults = UserDefaults.standard
+        if let fromName = defaults.string(forKey: "queryFromName"),
+           let fromCode = defaults.string(forKey: "queryFromCode"),
+           let toName = defaults.string(forKey: "queryToName"),
+           let toCode = defaults.string(forKey: "queryToCode") {
+            _from = State(initialValue: Station(name: fromName, code: fromCode, pinyin: "", abbr: ""))
+            _to = State(initialValue: Station(name: toName, code: toCode, pinyin: "", abbr: ""))
+        } else {
+            _from = State(initialValue: Station(name: "北京南", code: "VNP", pinyin: "", abbr: ""))
+            _to = State(initialValue: Station(name: "上海虹桥", code: "AOH", pinyin: "", abbr: ""))
+        }
+    }
+
+    private func saveQueryStations() {
+        let defaults = UserDefaults.standard
+        defaults.set(from.name, forKey: "queryFromName")
+        defaults.set(from.code, forKey: "queryFromCode")
+        defaults.set(to.name, forKey: "queryToName")
+        defaults.set(to.code, forKey: "queryToCode")
+    }
     @State private var path: [TrainRoute] = []
     @State private var pickingFrom = false
     @State private var pickingTo = false
@@ -197,6 +220,8 @@ struct TrainQueryView: View {
                     }
                 }
             }
+            .onChange(of: from) { _ in saveQueryStations() }
+            .onChange(of: to) { _ in saveQueryStations() }
             .onAppear { consumeMapPendingStation() }
             .onReceive(NotificationCenter.default.publisher(for: .ttMapSetStation)) { _ in
                 consumeMapPendingStation()

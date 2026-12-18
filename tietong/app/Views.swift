@@ -1,5 +1,53 @@
 import SwiftUI
 
+
+// MARK: - 系统原生液态玻璃（单层，不手搭衬底/描边/阴影）
+// iOS 26+ 用系统 Liquid Glass API；iOS 16-25 回退系统材质。
+extension View {
+    /// 卡片玻璃：glassEffect(.regular) / 回退 ultraThinMaterial
+    @ViewBuilder
+    func ttGlassCard(cornerRadius: CGFloat = 14) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius))
+        } else {
+            self.background(.ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: cornerRadius))
+        }
+    }
+
+    /// 胶囊玻璃（chips）：带系统蓝 tint 的 glassEffect / 回退蓝底
+    @ViewBuilder
+    func ttGlassChip(highlighted: Bool) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(highlighted ? Color.blue : Color.blue.opacity(0.35)),
+                             in: Capsule())
+        } else {
+            self.background(highlighted ? Color.blue : Color.blue.opacity(0.12),
+                            in: Capsule())
+        }
+    }
+
+    /// 主按钮：.glassProminent / 回退 borderedProminent
+    @ViewBuilder
+    func ttProminentButton() -> some View {
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glassProminent)
+        } else {
+            self.buttonStyle(.borderedProminent)
+        }
+    }
+
+    /// 次按钮：.glass / 回退 bordered
+    @ViewBuilder
+    func ttGlassButton() -> some View {
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glass)
+        } else {
+            self.buttonStyle(.bordered)
+        }
+    }
+}
+
 struct Chip: View {
     var text: String
     var highlighted: Bool = false
@@ -7,9 +55,8 @@ struct Chip: View {
         Text(text)
             .font(.caption)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(highlighted ? Color.blue : Color.blue.opacity(0.12))
             .foregroundColor(highlighted ? .white : .blue)
-            .cornerRadius(8)
+            .ttGlassChip(highlighted: highlighted)
     }
 }
 
@@ -123,7 +170,7 @@ struct TrainQueryView: View {
                         Text(errorText).multilineTextAlignment(.center)
                             .foregroundColor(.secondary).padding(.horizontal)
                         Button("重试") { Task { await search() } }
-                            .buttonStyle(.borderedProminent)
+                            .ttProminentButton()
                     }
                     Spacer()
                 } else if searched && filtered.isEmpty {
@@ -158,8 +205,7 @@ struct TrainQueryView: View {
                                                     .font(.caption).foregroundColor(.secondary)
                                             }
                                             .padding(10)
-                                            .background(Color(.secondarySystemBackground))
-                                            .cornerRadius(10)
+                                            .ttGlassCard(cornerRadius: 10)
                                         }
                                     }
                                     Text("离线只能看上次查询的缓存，余票和票价不是实时的，以12306为准。")
@@ -183,9 +229,14 @@ struct TrainQueryView: View {
                     List(filtered) { train in
                         NavigationLink(destination: TrainDetailView(train: train, date: date, cacheKey: currentCacheKey)) {
                             TrainRowView(train: train, date: date, cacheKey: currentCacheKey)
+                                .padding(.horizontal, 12).padding(.vertical, 10)
+                                .ttGlassCard()
                         }
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                     }
                     .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
                 }
             }
             .navigationTitle("铁通 · 车次")
@@ -215,9 +266,12 @@ struct TrainQueryView: View {
                 Button {
                     swap(&from, &to)
                 } label: {
-                    Image(systemName: "arrow.left.arrow.right.circle.fill")
-                        .font(.title2).foregroundColor(.blue)
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(.body).bold().foregroundColor(.blue)
+                        .padding(2)
                 }
+                .ttGlassButton()
+                .buttonBorderShape(.circle)
                 Spacer()
                 Button { pickingTo = true } label: {
                     VStack(alignment: .trailing, spacing: 2) {
@@ -238,7 +292,7 @@ struct TrainQueryView: View {
                     Text(loading ? "查询中…" : "查询车次")
                         .bold().padding(.horizontal, 18).padding(.vertical, 8)
                 }
-                .buttonStyle(.borderedProminent)
+                .ttProminentButton()
                 .disabled(loading)
             }
             if !stationStore.loadedFromNetwork {
@@ -248,8 +302,7 @@ struct TrainQueryView: View {
             }
         }
         .padding()
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(14)
+        .ttGlassCard()
         .padding(.horizontal).padding(.top, 8)
     }
 
@@ -426,8 +479,7 @@ struct TrainDetailView: View {
                     }
                 }
                 .padding()
-                .background(Color(.secondarySystemBackground))
-                .cornerRadius(14)
+                .ttGlassCard()
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("席别 · 票价 · 余票").font(.headline)
@@ -436,8 +488,7 @@ struct TrainDetailView: View {
                         .font(.footnote).foregroundColor(.secondary)
                 }
                 .padding()
-                .background(Color(.secondarySystemBackground))
-                .cornerRadius(14)
+                .ttGlassCard()
 
                 RoutingSectionView(trainCode: train.code)
             }

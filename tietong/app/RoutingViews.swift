@@ -96,6 +96,8 @@ struct RoutingSectionView: View {
                     Divider()
                     Text("同一车组最近一天担当顺序").font(.subheadline).bold()
                     RoutingDiagramView(nodes: chain, highlight: trainCode)
+                        .padding(12)
+                        .ttGlassCard(cornerRadius: 12)
                     Text("顺序来自 rail.re 运用记录；完整交路以下方交路图为准。")
                         .font(.caption2).foregroundColor(.secondary)
                 }
@@ -125,8 +127,7 @@ struct RoutingSectionView: View {
             }
         }
         .padding()
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(14)
+        .ttGlassCard()
         .task(id: trainCode) { await load() }
     }
 
@@ -214,15 +215,14 @@ struct RoutingQueryView: View {
                                 .submitLabel(.search)
                                 .onSubmit { query() }
                             Button("查询") { query() }
-                                .buttonStyle(.borderedProminent)
+                                .ttProminentButton()
                                 .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
                         Text("车组号支持简略输入提示：完整车组号如 CRH2A-2001、CR400BF-5033；只记得车型时先按车次查。")
                             .font(.caption2).foregroundColor(.secondary)
                     }
                     .padding()
-                    .background(Color(.secondarySystemBackground))
-                    .cornerRadius(14)
+                    .ttGlassCard()
 
                     if let code = queriedCode {
                         RoutingSectionView(trainCode: code)
@@ -245,6 +245,8 @@ struct RoutingQueryView: View {
                             if !emuChain.isEmpty {
                                 Text("最近一天担当顺序").font(.subheadline).bold()
                                 RoutingDiagramView(nodes: emuChain, highlight: "")
+                                    .padding(12)
+                                    .ttGlassCard(cornerRadius: 12)
                             }
                             Divider()
                             Text("近期担当车次").font(.subheadline).bold()
@@ -257,8 +259,7 @@ struct RoutingQueryView: View {
                             }
                         }
                         .padding()
-                        .background(Color(.secondarySystemBackground))
-                        .cornerRadius(14)
+                        .ttGlassCard()
                     }
                 }
                 .padding()
@@ -313,6 +314,7 @@ struct RoutingQueryView: View {
 
 // MARK: - 关于页
 
+// 关于页用系统 List 分组样式，iOS 26 自动呈现液态玻璃质感，低版本为系统材质。
 struct AboutView: View {
     var body: some View {
         NavigationStack {

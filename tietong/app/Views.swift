@@ -8,6 +8,12 @@ extension View {
     func ttPageBackground() -> some View {
         self.background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
     }
+    // Duo 展开 / iPad 宽屏：内容限宽居中，避免单列全宽拉长；折叠外屏与 iPhone 不受影响
+    func ttReadableWidth(_ maxWidth: CGFloat = 980) -> some View {
+        self.frame(maxWidth: maxWidth)
+            .frame(maxWidth: .infinity)
+    }
+
     // 实色底卡片（不用液态玻璃）：浅色白、深色深灰，带系统分隔线细边
     func ttSolidCard(cornerRadius: CGFloat = 14) -> some View {
         self.background(Color(UIColor.secondarySystemGroupedBackground),
@@ -166,6 +172,7 @@ struct TrainQueryView: View {
                     .ttSolidCard()
                 }
                 .padding()
+                .ttReadableWidth()
             }
             .ttPageBackground()
             .navigationTitle("车次")
@@ -375,11 +382,13 @@ struct TrainResultsView: View {
                     Text("共 \(shown.count) 趟 · 离线图定时刻")
                         .font(.caption).foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(shown) { result in
-                        Button { onSelect(result, from, to) } label: {
-                            TrainRowView(result: result, fromName: from.name, toName: to.name)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 12, alignment: .top)], spacing: 12) {
+                        ForEach(shown) { result in
+                            Button { onSelect(result, from, to) } label: {
+                                TrainRowView(result: result, fromName: from.name, toName: to.name)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 if inPack {
@@ -387,6 +396,7 @@ struct TrainResultsView: View {
                 }
             }
             .padding()
+            .ttReadableWidth(1180)
         }
         .ttPageBackground()
         .navigationTitle("\(from.name) → \(to.name)")
@@ -411,11 +421,13 @@ struct TrainResultsView: View {
                 Text("按站名城市前缀推断同城站组合（如锦州地区站 × 北京地区站），每趟实际出发/到达站见卡片，请确认车站再出行。")
                     .font(.caption2).foregroundColor(.secondary)
                 if directEmpty || showAlternatives {
-                    ForEach(alts) { alt in
-                        Button { onSelect(alt.result, alt.from, alt.to) } label: {
-                            TrainRowView(result: alt.result, fromName: alt.from.name, toName: alt.to.name)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 12, alignment: .top)], spacing: 12) {
+                        ForEach(alts) { alt in
+                            Button { onSelect(alt.result, alt.from, alt.to) } label: {
+                                TrainRowView(result: alt.result, fromName: alt.from.name, toName: alt.to.name)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -582,6 +594,7 @@ struct TrainDetailView: View {
                 .padding()
                 .ttSolidCard()
 
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: 16, alignment: .top)], spacing: 16) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("停站时刻").font(.headline)
                     if train.onlyFirstLast {
@@ -613,8 +626,10 @@ struct TrainDetailView: View {
                 .ttSolidCard()
 
                 RoutingSectionView(trainCode: train.code)
+                }
             }
             .padding()
+            .ttReadableWidth(1180)
         }
         .ttPageBackground()
         .navigationTitle(train.code)
@@ -666,6 +681,7 @@ struct CompareView: View {
                 .ttSolidCard()
             }
             .padding()
+            .ttReadableWidth(860)
         }
         .ttPageBackground()
         .navigationTitle("调图对比")
@@ -896,6 +912,7 @@ struct CompareResultsView: View {
                 }
             }
             .padding()
+            .ttReadableWidth(980)
         }
         .ttPageBackground()
         .navigationTitle("对比结果")
@@ -1036,6 +1053,7 @@ struct CompareResultsView: View {
                 }
             }
             .padding()
+            .ttReadableWidth(980)
         }
         .ttPageBackground()
         .navigationTitle("对比结果")

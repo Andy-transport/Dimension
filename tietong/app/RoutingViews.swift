@@ -683,6 +683,21 @@ struct RoutingQueryView: View {
                         }
                         Text("车组号可精确查（如 CRH2A2001），也可只输车型模糊查系列（如 CRH2A）。")
                             .font(.caption2).foregroundColor(.secondary)
+                        NavigationLink {
+                            TrainModelListView()
+                        } label: {
+                            HStack {
+                                Label("车型检索", systemImage: "tram.fill")
+                                Spacer()
+                                Text("36 型 · 离线")
+                                    .font(.caption).foregroundColor(.secondary)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         if !favorites.isEmpty {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) {

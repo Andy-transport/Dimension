@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreImage
 
 // MARK: - 大幅削减玻璃（用户 2026-12-18 真机反馈「不要这么多玻璃」）
 // 只保留：底栏系统玻璃（TabView 原生）、主按钮（.glassProminent）、小胶囊/小圆钮（.glass / glassCapsule）。
@@ -147,7 +148,62 @@ extension View {
     }
 }
 
-// MARK: - 原卷真实图显示（白底卡、点图放大，深色不反色）
+// MARK: - 原卷真实图显示（点图放大；深色模式白底线条图反色，彩色图保留白卡）
+// 用户 2026-12-18：「图片适配深浅模式」深色下白底刺眼。
+// 判断保守：采样缩略图，白底占比高且彩色像素极少才认定线条图可反色；
+// 拿不准（彩色图/照片/地图填色）不反色，深色下仍白卡衬底防失真。浅色原样。
+enum FigureDarkAdapter {
+    private static var verdictCache: [String: Bool] = [:]
+    private static var invertedCache: [String: UIImage] = [:]
+    private static let ciContext = CIContext()
+
+    /// 是否白底线条图（可安全反色）。按文件名缓存，同一图只采样一次。
+    static func isInvertibleLineArt(name: String, image: UIImage) -> Bool {
+        if let cached = verdictCache[name] { return cached }
+        let verdict = analyze(image)
+        verdictCache[name] = verdict
+        return verdict
+    }
+
+    private static func analyze(_ image: UIImage) -> Bool {
+        guard let cg = image.cgImage else { return false }
+        let w = 64, h = 64
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8,
+                                  bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var white = 0, saturated = 0, nonWhite = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let r = Int(pixels[i]), g = Int(pixels[i + 1]), b = Int(pixels[i + 2])
+            let mx = max(r, g, b), mn = min(r, g, b)
+            if mn > 235 { white += 1; continue }
+            nonWhite += 1
+            // 明显彩色（通道差大且非近黑）：地图填色/照片/彩色标注
+            if mx - mn > 60 && mx > 80 { saturated += 1 }
+        }
+        let total = Double(w * h)
+        let whiteRatio = Double(white) / total
+        let saturatedRatio = Double(saturated) / total
+        let saturatedOfInk = nonWhite > 0 ? Double(saturated) / Double(nonWhite) : 0
+        // 白底为主 + 彩色极少才反色；阈值保守，宁可不反
+        return whiteRatio >= 0.35 && saturatedRatio < 0.02 && saturatedOfInk < 0.08
+    }
+
+    /// 反色图（黑底白线，灰阶保留），按文件名缓存。
+    static func inverted(name: String, image: UIImage) -> UIImage {
+        if let cached = invertedCache[name] { return cached }
+        guard let ci = CIImage(image: image),
+              let filter = CIFilter(name: "CIColorInvert") else { return image }
+        filter.setValue(ci, forKey: kCIInputImageKey)
+        guard let out = filter.outputImage,
+              let cg = ciContext.createCGImage(out, from: out.extent) else { return image }
+        let result = UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
+        invertedCache[name] = result
+        return result
+    }
+}
+
 enum FigureLoader {
     static func image(named name: String) -> UIImage? {
         guard !name.isEmpty else { return nil }
@@ -165,6 +221,7 @@ enum FigureLoader {
 struct QuestionFigureView: View {
     let question: Question
     @State private var zoomed = false
+    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
         if question.figure.hasPrefix("mock-diagram:") {
             VStack(spacing: 6) {
@@ -176,9 +233,13 @@ struct QuestionFigureView: View {
             .padding(10)
             .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
         } else if let img = FigureLoader.image(named: question.figure) {
+            // 深色 + 白底线条图 -> 反色黑卡；彩色图/浅色 -> 原图白卡
+            let invert = colorScheme == .dark
+                && FigureDarkAdapter.isInvertibleLineArt(name: question.figure, image: img)
+            let shown = invert ? FigureDarkAdapter.inverted(name: question.figure, image: img) : img
             Button { zoomed = true } label: {
                 VStack(spacing: 6) {
-                    Image(uiImage: img)
+                    Image(uiImage: shown)
                         .resizable()
                         .scaledToFit()
                         .frame(maxWidth: .infinity, maxHeight: 420)
@@ -186,11 +247,12 @@ struct QuestionFigureView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(10)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
+                .background(invert ? Color.black : Color.white,
+                            in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
             .sheet(isPresented: $zoomed) {
-                FigureZoomView(image: img, title: question.metaLine)
+                FigureZoomView(image: img, name: question.figure, title: question.metaLine)
             }
         } else if !question.figure.isEmpty {
             Label("原卷图文件缺失（\(question.figure)），待补", systemImage: "photo.badge.exclamationmark")
@@ -201,17 +263,23 @@ struct QuestionFigureView: View {
 
 struct FigureZoomView: View {
     let image: UIImage
+    var name: String = ""
     var title: String
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @State private var scale: CGFloat = 1
     @State private var lastScale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
     var body: some View {
+        // 放大页与列表同口径：深色线条图反色黑底，彩色图白底，浅色白底
+        let invert = colorScheme == .dark
+            && FigureDarkAdapter.isInvertibleLineArt(name: name, image: image)
+        let shown = invert ? FigureDarkAdapter.inverted(name: name, image: image) : image
         NavigationStack {
             ZStack {
-                Color.white.ignoresSafeArea()
-                Image(uiImage: image)
+                (invert ? Color.black : Color.white).ignoresSafeArea()
+                Image(uiImage: shown)
                     .resizable()
                     .scaledToFit()
                     .scaleEffect(scale)

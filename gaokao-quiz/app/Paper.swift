@@ -1631,3 +1631,37 @@ struct PaperExamView: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+
+extension PaperPDF {
+    static func makeTextPDF(title: String, lines: [String]) -> Data {
+        let pageSize = CGSize(width: 595.2, height: 841.8)
+        let margin: CGFloat = 48
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: pageSize))
+        return renderer.pdfData { ctx in
+            var y: CGFloat = margin
+            var page = 0
+            func newPage() {
+                ctx.beginPage()
+                page += 1
+                y = margin
+                let footer = "第 \(page) 页" as NSString
+                footer.draw(in: CGRect(x: margin, y: pageSize.height - 36, width: pageSize.width - margin * 2, height: 14),
+                            withAttributes: [.font: UIFont.systemFont(ofSize: 9), .foregroundColor: UIColor.gray])
+            }
+            newPage()
+            (title as NSString).draw(in: CGRect(x: margin, y: y, width: pageSize.width - margin * 2, height: 26),
+                                     withAttributes: [.font: UIFont.boldSystemFont(ofSize: 18)])
+            y += 40
+            let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11)]
+            for line in lines {
+                let text = TeXPlain.convert(line) as NSString
+                let rect = text.boundingRect(with: CGSize(width: pageSize.width - margin * 2, height: .greatestFiniteMagnitude),
+                                             options: [.usesLineFragmentOrigin], attributes: attrs, context: nil)
+                let h = max(14, ceil(rect.height))
+                if y + h > pageSize.height - margin { newPage() }
+                text.draw(in: CGRect(x: margin, y: y, width: pageSize.width - margin * 2, height: h), withAttributes: attrs)
+                y += h + 4
+            }
+        }
+    }
+}

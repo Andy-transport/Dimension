@@ -141,6 +141,10 @@ struct TimeSpaceDiagramView: View {
     var backboneStations: [String]? = nil
     @State private var zoom: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
+    // 筛选轨迹：类型（空=全部）/ 方向（0 全部 1 下行 2 上行）/ 车次号搜索高亮
+    @State private var selectedTypes: Set<String> = []
+    @State private var directionFilter: Int = 0
+    @State private var codeSearch: String = ""
 
     private struct Point {
         var minutes: Int
@@ -284,6 +288,103 @@ struct TimeSpaceDiagramView: View {
         return h * 60 + m
     }
 
+    private func prefix(of code: String) -> String {
+        String(code.prefix(while: { $0.isLetter }))
+    }
+    /// 方向按车次号奇偶：奇数下行、偶数上行（国铁编排惯例）
+    private func isDown(_ code: String) -> Bool? {
+        guard let n = TrainType.number(for: RoutingChain.expand(code).first ?? code)
+        else { return nil }
+        return n % 2 == 1
+    }
+    private func passesFilter(_ line: Line) -> Bool {
+        if !selectedTypes.isEmpty && !selectedTypes.contains(prefix(of: line.code)) {
+            return false
+        }
+        if directionFilter != 0 {
+            guard let down = isDown(line.code) else { return false }
+            if directionFilter == 1 && !down { return false }
+            if directionFilter == 2 && down { return false }
+        }
+        return true
+    }
+    private var searchQuery: String {
+        codeSearch.trimmingCharacters(in: .whitespaces).uppercased()
+    }
+    private func isSearchMatch(_ line: Line) -> Bool {
+        !searchQuery.isEmpty
+            && RoutingChain.expand(line.code).contains { $0.contains(searchQuery) }
+    }
+
+    @ViewBuilder
+    private func filterBar(allLines: [Line]) -> some View {
+        let presentTypes = TrainType.filters.map(\.prefix).filter { pre in
+            allLines.contains { prefix(of: $0.code) == pre }
+        }
+        let visibleCount = allLines.filter { passesFilter($0) }.count
+        let matchCount = allLines.filter { passesFilter($0) && isSearchMatch($0) }.count
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    filterChip(label: "全部", selected: selectedTypes.isEmpty,
+                               tint: .blue, textColor: .white) {
+                        selectedTypes = []
+                    }
+                    ForEach(presentTypes, id: \.self) { pre in
+                        filterChip(label: pre,
+                                   selected: selectedTypes.contains(pre),
+                                   tint: TrainTypeColor.color(forPrefix: pre),
+                                   textColor: TrainTypeColor.textColor(forPrefix: pre)) {
+                            if selectedTypes.contains(pre) { selectedTypes.remove(pre) }
+                            else { selectedTypes.insert(pre) }
+                        }
+                    }
+                    Divider().frame(height: 22)
+                    filterChip(label: "全部方向", selected: directionFilter == 0,
+                               tint: .blue, textColor: .white) { directionFilter = 0 }
+                    filterChip(label: "下行", selected: directionFilter == 1,
+                               tint: .blue, textColor: .white) { directionFilter = 1 }
+                    filterChip(label: "上行", selected: directionFilter == 2,
+                               tint: .blue, textColor: .white) { directionFilter = 2 }
+                }
+                .padding(.horizontal, 2).padding(.vertical, 2)
+            }
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+                TextField("搜索车次号高亮轨迹，如 G3", text: $codeSearch)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                if !codeSearch.isEmpty {
+                    Button { codeSearch = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                    }
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .background(Color(UIColor.tertiarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 10))
+            Text(searchQuery.isEmpty
+                 ? "筛选轨迹：显示 \(visibleCount)/\(allLines.count) 趟（方向按车次号奇偶：奇数下行、偶数上行）"
+                 : (matchCount > 0
+                    ? "高亮 \(matchCount) 趟匹配「\(searchQuery)」的轨迹，其余变淡"
+                    : "本图没有匹配「\(searchQuery)」的车次"))
+                .font(.caption2).foregroundColor(.secondary)
+        }
+    }
+
+    private func filterChip(label: String, selected: Bool, tint: Color,
+                            textColor: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.caption).bold()
+                .foregroundColor(selected ? textColor : .primary)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(selected ? tint : tint.opacity(0.18), in: Capsule())
+                .overlay(Capsule().stroke(Color.secondary.opacity(0.45), lineWidth: 0.7))
+        }
+        .buttonStyle(.plain)
+    }
+
     var body: some View {
         let allLines = lines
         let seq = stationSequence(allLines)
@@ -305,6 +406,7 @@ struct TimeSpaceDiagramView: View {
             let chartHeight = topPad + cursor + bottomPad
             let minMinute = max(0, ((allLines.flatMap { $0.points.map(\.minutes) }.min() ?? 0) / 60) * 60)
             let maxMinute = (((allLines.flatMap { $0.points.map(\.minutes) }.max() ?? 1440) + 59) / 60) * 60
+            filterBar(allLines: allLines)
             GeometryReader { geo in
                 let span = CGFloat(maxMinute - minMinute)
                 let available = max(0, geo.size.width - 80)
@@ -317,14 +419,16 @@ struct TimeSpaceDiagramView: View {
                 let y: (String) -> CGFloat = { topPad + (stationY[$0] ?? 0) }
                 let seqSet = Set(seq)
                 // 只画骨架/入选站名线上的点，区段外与未入选支线站的点不进图
-                let drawLines: [Line] = allLines.compactMap { line in
+                let drawLines: [Line] = allLines.filter { passesFilter($0) }.compactMap { line in
                     var l = line
                     l.points = line.points.filter { seqSet.contains($0.station) }
                     return l.points.count >= 2 ? l : nil
                 }
                 // 车次号标注：当前车次必标，其余按最长区间段优先稀疏抽样并避碰，
                 // 放不下就不标（修车次号堆叠）
+                let priorityCodes = Set(drawLines.filter { isSearchMatch($0) }.map(\.code))
                 let codeLabels = Self.codeLabels(drawLines, x: x, y: y,
+                                                 priority: priorityCodes,
                                                  longest: { self.longestSegment($0, x: x, y: y) })
                 // 初始定位到当前车次时段（无当前车次则定位最早一趟）
                 let focusMinute = (drawLines.first(where: { $0.isCurrent }) ?? drawLines.first)?
@@ -382,20 +486,21 @@ struct TimeSpaceDiagramView: View {
                                         if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
                                     }
                                 }
-                                .stroke(line.isCurrent ? Color.blue : Color.primary.opacity(0.55),
-                                        lineWidth: line.isCurrent ? 3 : 1.2)
+                                .stroke(strokeColor(line),
+                                        lineWidth: (line.isCurrent || isSearchMatch(line)) ? 3.2 : 1.2)
                                 // 车次号：当前车次必标，其余稀疏抽样避碰（见 codeLabels）
                                 if let seg = codeLabels[line.code] {
                                     Text(line.code)
                                         .font(.caption2).bold()
-                                        .foregroundColor(line.isCurrent ? .blue : .primary)
+                                        .foregroundColor(labelColor(line))
+                                        .opacity(searchQuery.isEmpty || isSearchMatch(line) ? 1 : 0.25)
                                         .padding(.horizontal, 2)
                                         .background(Color(UIColor.secondarySystemGroupedBackground).opacity(0.85))
                                         .rotationEffect(.degrees(seg.angle))
                                         .position(seg.mid)
                                 }
                                 // 到发时刻只标当前车次，其余车次不标（修时刻堆叠）
-                                if line.isCurrent {
+                                if line.isCurrent && (searchQuery.isEmpty || isSearchMatch(line)) {
                                     ForEach(Array(line.points.enumerated()), id: \.offset) { _, point in
                                         Text(point.label)
                                             .font(.system(size: 9)).bold()
@@ -444,6 +549,30 @@ struct TimeSpaceDiagramView: View {
     }
 
 
+    private func strokeColor(_ line: Line) -> Color {
+        if !searchQuery.isEmpty {
+            if isSearchMatch(line) {
+                let pre = prefix(of: line.code)
+                return pre == "C" ? .gray : TrainTypeColor.color(forPrefix: pre)
+            }
+            return Color.primary.opacity(0.07)
+        }
+        if line.isCurrent { return .blue }
+        if !selectedTypes.isEmpty {
+            let pre = prefix(of: line.code)
+            return (pre == "C" ? Color.gray : TrainTypeColor.color(forPrefix: pre))
+                .opacity(0.85)
+        }
+        return Color.primary.opacity(0.55)
+    }
+    private func labelColor(_ line: Line) -> Color {
+        if isSearchMatch(line) {
+            let pre = prefix(of: line.code)
+            return pre == "C" ? .gray : TrainTypeColor.color(forPrefix: pre)
+        }
+        return line.isCurrent ? .blue : .primary
+    }
+
     private static func stationPositions(seq: [String], gaps: [CGFloat], scale: CGFloat)
         -> ([String: CGFloat], CGFloat) {
         var stationY: [String: CGFloat] = [:]
@@ -460,6 +589,7 @@ struct TimeSpaceDiagramView: View {
     private static func codeLabels(_ drawLines: [Line],
                                    x: (Int) -> CGFloat,
                                    y: (String) -> CGFloat,
+                                   priority: Set<String> = [],
                                    longest: (Line) -> (mid: CGPoint, angle: Double)?)
         -> [String: (mid: CGPoint, angle: Double)] {
         var candidates: [(line: Line, seg: (mid: CGPoint, angle: Double), len: CGFloat)] = []
@@ -475,17 +605,19 @@ struct TimeSpaceDiagramView: View {
             candidates.append((line, seg, len))
         }
         candidates.sort {
-            if $0.line.isCurrent != $1.line.isCurrent { return $0.line.isCurrent }
+            let aPri = $0.line.isCurrent || priority.contains($0.line.code)
+            let bPri = $1.line.isCurrent || priority.contains($1.line.code)
+            if aPri != bPri { return aPri }
             return $0.len > $1.len
         }
         var placed: [CGRect] = []
         var out: [String: (mid: CGPoint, angle: Double)] = [:]
         for cand in candidates {
-            if out.count >= 28 && !cand.line.isCurrent { break }
+            if out.count >= 40 && !cand.line.isCurrent && !priority.contains(cand.line.code) { break }
             let w = CGFloat(cand.line.code.count) * 8 + 10
             let rect = CGRect(x: cand.seg.mid.x - w / 2, y: cand.seg.mid.y - 9,
                               width: w, height: 18)
-            if !cand.line.isCurrent && placed.contains(where: { $0.intersects(rect) }) {
+            if !cand.line.isCurrent && !priority.contains(cand.line.code) && placed.contains(where: { $0.intersects(rect) }) {
                 continue
             }
             placed.append(rect)
@@ -961,7 +1093,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (27)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (28)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

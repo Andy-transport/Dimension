@@ -38,6 +38,21 @@ for src, dst in pairs:
 print("icons decoded")
 PY
 test -f "$APP_DIR/SplashIcon.png" || { echo "ERROR splash icon missing" >&2; exit 1; }
+# Asset catalog app icon (App Store Connect requires Assets.car + CFBundleIconName)
+rm -rf /tmp/Assets.xcassets
+mkdir -p /tmp/Assets.xcassets/AppIcon.appiconset
+cp "$APP_DIR/AppIcon60x60@2x.png" "$APP_DIR/AppIcon60x60@3x.png" "$APP_DIR/AppIcon76x76@2x.png" "$APP_DIR/AppIcon83.5x83.5@2x.png" "$APP_DIR/AppIcon1024.png" /tmp/Assets.xcassets/AppIcon.appiconset/
+cat > /tmp/Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
+{"images":[
+{"filename":"AppIcon60x60@2x.png","idiom":"iphone","scale":"2x","size":"60x60"},
+{"filename":"AppIcon60x60@3x.png","idiom":"iphone","scale":"3x","size":"60x60"},
+{"filename":"AppIcon76x76@2x.png","idiom":"ipad","scale":"2x","size":"76x76"},
+{"filename":"AppIcon83.5x83.5@2x.png","idiom":"ipad","scale":"2x","size":"83.5x83.5"},
+{"filename":"AppIcon1024.png","idiom":"ios-marketing","scale":"1x","size":"1024x1024"}
+],"info":{"author":"xcode","version":1}}
+JSON
+xcrun actool --compile "$APP_DIR" --platform iphoneos --minimum-deployment-target 16.0 --app-icon AppIcon --output-partial-info-plist /tmp/partial-info.plist /tmp/Assets.xcassets
+test -f "$APP_DIR/Assets.car" || { echo "ERROR Assets.car missing" >&2; exit 1; }
 test -f "$APP_DIR/Tietong" || { echo "ERROR binary missing" >&2; exit 1; }
 file "$APP_DIR/Tietong"
 plutil -extract CFBundleIdentifier raw "$APP_DIR/Info.plist"

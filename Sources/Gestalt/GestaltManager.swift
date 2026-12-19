@@ -39,8 +39,9 @@ final class GestaltManager: ObservableObject {
         let defaults = UserDefaults.standard
         let deviceID = defaults.string(forKey: "GestaltX.installationID") ?? UUID().uuidString
         defaults.set(deviceID, forKey: "GestaltX.installationID")
-        let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("GestaltX/Backups", isDirectory: true)
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let directory = support.appendingPathComponent("GestaltX/Backups", isDirectory: true)
         files = GestaltFileStore(deviceURL: URL(fileURLWithPath: GestaltKeys.devicePath), backupDirectory: directory,
                                 deviceID: deviceID, acquire: {
             #if targetEnvironment(simulator)
@@ -511,7 +512,9 @@ final class GestaltManager: ObservableObject {
         catch { failed(error) }
     }
     func reloadBackups() async {
-        do { backups = try await files.backups() } catch { failed(error) }
+        // Silent: a backup-listing hiccup must not mask the connect result
+        // or pop an alert on entry.
+        do { backups = try await files.backups() } catch { log(error.localizedDescription) }
     }
     func restoreHardwareIdentity(from record: BackupRecord? = nil) async {
         guard !isBusy, let before = snapshot else { return }

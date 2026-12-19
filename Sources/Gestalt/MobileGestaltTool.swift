@@ -11,7 +11,10 @@ import UniformTypeIdentifiers
 
 struct MobileGestaltTool: View {
     @EnvironmentObject private var appModel: AppModel
-    @StateObject private var model = GestaltManager()
+    // Lazily created only after the user taps Connect/Import on the intro
+    // screen: entering this page must never run worse_query by itself
+    // (1.1.7 auto-connected in .task and crashed on tap for the user).
+    @State private var model: GestaltManager?
     @State private var sharesFile: TemporaryExport?
     @State private var showsChanges = false
     @State private var asksRespring = false
@@ -19,9 +22,59 @@ struct MobileGestaltTool: View {
     @State private var showsImporter = false
     @State private var importOffer: PlistImportOffer?
     @State private var showsImportConfirmation = false
-    @State private var didAutoRead = false
+    @State private var didStartConnect = false
 
     var body: some View {
+        Group {
+            if let model {
+                mainList(model)
+            } else {
+                introList
+            }
+        }
+    }
+
+    private var introList: some View {
+        List {
+            Section {
+                Label("修改 MobileGestalt 可能导致系统不稳定、功能异常，严重时需要恢复设备。写入前会自动备份，请先导出一份原始 plist 保存到电脑。", systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .eyeCareRow()
+                Text("官方支持 iOS / iPadOS 27.0–27.3 beta 1（worse_query）；27.4 beta 有用户反馈可用，未官方确认。本页不按版本拦截，能否读取以实际结果为准。签名需带可用 App Group。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .eyeCareRow()
+            }
+            Section(L("Device")) {
+                LabeledContent(L("Model"), value: UIDevice.current.model)
+                    .eyeCareRow()
+                LabeledContent("iOS", value: UIDevice.current.systemVersion)
+                    .eyeCareRow()
+                LabeledContent(L("Status"), value: L("Not Loaded"))
+                    .eyeCareRow()
+            }
+            Section {
+                Button { model = GestaltManager() } label: {
+                    Label("连接并读取 MobileGestalt", systemImage: "cpu")
+                }
+                .eyeCareRow()
+                Button {
+                    model = GestaltManager()
+                    showsImporter = true
+                } label: {
+                    Label(L("Import Plist"), systemImage: "square.and.arrow.down")
+                }
+                .eyeCareRow()
+            } footer: {
+                Text("点「连接」后才会尝试读取本机 MobileGestalt；连接失败会在本页显示原因，不影响其他工具。")
+            }
+        }
+        .navigationTitle("MobileGestalt")
+        .eyeCareList()
+    }
+
+    private func mainList(_ model: GestaltManager) -> some View {
         List {
             Section {
                 Label("修改 MobileGestalt 可能导致系统不稳定、功能异常，严重时需要恢复设备。写入前会自动备份，请先导出一份原始 plist 保存到电脑。", systemImage: "exclamationmark.triangle")
@@ -65,7 +118,7 @@ struct MobileGestaltTool: View {
             Section(L("Presets")) {
                 ForEach(CapabilityCategory.allCases) { category in
                     NavigationLink {
-                        CategoryView(category: category)
+                        CategoryView(category: category).environmentObject(model)
                     } label: {
                         Label(L(category.rawValue), systemImage: category.symbol)
                     }
@@ -76,20 +129,20 @@ struct MobileGestaltTool: View {
 
             Section {
                 NavigationLink {
-                    FieldsView()
+                    FieldsView().environmentObject(model)
                 } label: {
                     Label(L("MG Control"), systemImage: "slider.horizontal.3")
                 }
                 .disabled(!model.hasDocument || model.isBusy)
                 .eyeCareRow()
                 NavigationLink {
-                    GXBackupsView(share: { sharesFile = $0 })
+                    GXBackupsView(share: { sharesFile = $0 }).environmentObject(model)
                 } label: {
                     Label(L("Backups"), systemImage: "clock.arrow.circlepath")
                 }
                 .eyeCareRow()
                 NavigationLink {
-                    GXSessionLogView()
+                    GXSessionLogView().environmentObject(model)
                 } label: {
                     Label(L("Session Log"), systemImage: "text.alignleft")
                 }
@@ -157,10 +210,13 @@ struct MobileGestaltTool: View {
             }
         }
         .task {
-            guard !didAutoRead else { return }
-            didAutoRead = true
+            // Runs only after the user tapped Connect on the intro screen
+            // (model is nil until then). Import-only entry skips the device
+            // read so importing never triggers worse_query either.
+            guard !didStartConnect, !showsImporter else { return }
+            didStartConnect = true
             await model.reloadBackups()
-            await model.connect(showErrorAlert: false)
+            await model.connect()
         }
         .fileImporter(isPresented: $showsImporter,
                       allowedContentTypes: [.propertyList, .data],

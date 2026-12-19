@@ -28,8 +28,9 @@ struct DevicePlistIdentity: Sendable {
 
     init(plist data: Data) throws {
         try SharedPlistInbox.validate(data)
-        let root = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as! [String: Any]
-        try self.init(properties: root["CacheExtra"] as! [String: Any])
+        guard let root = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+              let extra = root["CacheExtra"] as? [String: Any] else { throw Self.incomplete }
+        try self.init(properties: extra)
     }
 
     func mergingTrusted(_ other: Self) throws -> Self {

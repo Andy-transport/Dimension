@@ -570,15 +570,26 @@ struct TrainResultsView: View {
     @State private var ticketLoading = false
     @State private var ticketMessage: String?
     @State private var ticketQueriedAt: Date?
+    // 滑动抽风修复：查询结果只算一次并缓存。原 computed property 每次 body 求值都
+    // 重跑全包 query + 同城替代（body 内多处访问 all/shown/alternatives），滚动时反复重算掉帧。
+    @State private var cachedAll: [TrainResult] = []
+    @State private var cachedAlternatives: [OfflineData.SameCityAlternative] = []
+    @State private var resultsLoaded = false
 
-    private var all: [TrainResult] { OfflineData.shared.query(from: from, to: to, date: date) }
+    private var all: [TrainResult] { cachedAll }
     private var shown: [TrainResult] {
         filter == "全部" ? all : all.filter { TrainType.matches(filterID: filter, code: $0.train.code) }
     }
     // 同城其他站替代（站名城市前缀推断，实际发到站逐趟标明）
     private var alternatives: [OfflineData.SameCityAlternative] {
-        let list = OfflineData.shared.sameCityAlternatives(from: from, to: to, date: date)
-        return filter == "全部" ? list : list.filter { TrainType.matches(filterID: filter, code: $0.result.train.code) }
+        filter == "全部" ? cachedAlternatives
+            : cachedAlternatives.filter { TrainType.matches(filterID: filter, code: $0.result.train.code) }
+    }
+    private func loadResultsIfNeeded() {
+        guard !resultsLoaded else { return }
+        resultsLoaded = true
+        cachedAll = OfflineData.shared.query(from: from, to: to, date: date)
+        cachedAlternatives = OfflineData.shared.sameCityAlternatives(from: from, to: to, date: date)
     }
     private var inPack: Bool { OfflineData.shared.dayOffset(for: date) != nil }
     // 12306 补查到、离线包未收录的车次（调图后 T/K 新字头等）：不再丢弃，单独成节显示。
@@ -644,6 +655,7 @@ struct TrainResultsView: View {
             .ttReadableWidth(1180)
         }
         .ttPageBackground()
+        .onAppear { loadResultsIfNeeded() }
         .navigationTitle("\(from.name) → \(to.name)")
         .navigationBarTitleDisplayMode(.inline)
     }

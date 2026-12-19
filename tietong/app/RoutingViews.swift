@@ -1532,11 +1532,8 @@ struct AppIconPickerView: View {
     @State private var current: String? = UIApplication.shared.alternateIconName
     private let options: [(name: String?, title: String, preview: String)] = [
         (nil, "经典深色", "SplashIcon"),
-        ("AppIconBlue", "深蓝", "SplashBlue"),
-        ("AppIconGold", "金色", "SplashGold"),
-        ("AppIconRed", "红色", "SplashRed"),
-        ("AppIconLight", "浅色", "SplashLight"),
-        ("AppIconTrain", "车头旧版", "SplashTrain"),
+        ("AppIconGoldwhite", "金白车头", "SplashGoldwhite"),
+        ("AppIconSilverred", "银红车头", "SplashSilverred"),
     ]
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {

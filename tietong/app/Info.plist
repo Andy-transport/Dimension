@@ -14,35 +14,23 @@
 	<dict>
 		<key>CFBundleAlternateIcons</key>
 		<dict>
-			<key>AppIconBlue</key>
+			<key>AppIconGoldwhite</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
-				<array><string>AppIconBlue60x60</string></array>
-				<key>UIPrerenderedIcon</key><false/>
+				<array>
+					<string>AppIconGoldwhite60x60</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
 			</dict>
-			<key>AppIconGold</key>
+			<key>AppIconSilverred</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
-				<array><string>AppIconGold60x60</string></array>
-				<key>UIPrerenderedIcon</key><false/>
-			</dict>
-			<key>AppIconRed</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIconRed60x60</string></array>
-				<key>UIPrerenderedIcon</key><false/>
-			</dict>
-			<key>AppIconLight</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIconLight60x60</string></array>
-				<key>UIPrerenderedIcon</key><false/>
-			</dict>
-			<key>AppIconTrain</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIconTrain60x60</string></array>
-				<key>UIPrerenderedIcon</key><false/>
+				<array>
+					<string>AppIconSilverred60x60</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
 			</dict>
 		</dict>
 		<key>CFBundlePrimaryIcon</key>
@@ -61,35 +49,27 @@
 	<dict>
 		<key>CFBundleAlternateIcons</key>
 		<dict>
-			<key>AppIconBlue</key>
+			<key>AppIconGoldwhite</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
-				<array><string>AppIconBlue60x60</string><string>AppIconBlue76x76</string><string>AppIconBlue83.5x83.5</string></array>
-				<key>UIPrerenderedIcon</key><false/>
+				<array>
+					<string>AppIconGoldwhite60x60</string>
+					<string>AppIconGoldwhite76x76</string>
+					<string>AppIconGoldwhite83.5x83.5</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
 			</dict>
-			<key>AppIconGold</key>
+			<key>AppIconSilverred</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
-				<array><string>AppIconGold60x60</string><string>AppIconGold76x76</string><string>AppIconGold83.5x83.5</string></array>
-				<key>UIPrerenderedIcon</key><false/>
-			</dict>
-			<key>AppIconRed</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIconRed60x60</string><string>AppIconRed76x76</string><string>AppIconRed83.5x83.5</string></array>
-				<key>UIPrerenderedIcon</key><false/>
-			</dict>
-			<key>AppIconLight</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIconLight60x60</string><string>AppIconLight76x76</string><string>AppIconLight83.5x83.5</string></array>
-				<key>UIPrerenderedIcon</key><false/>
-			</dict>
-			<key>AppIconTrain</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIconTrain60x60</string><string>AppIconTrain76x76</string><string>AppIconTrain83.5x83.5</string></array>
-				<key>UIPrerenderedIcon</key><false/>
+				<array>
+					<string>AppIconSilverred60x60</string>
+					<string>AppIconSilverred76x76</string>
+					<string>AppIconSilverred83.5x83.5</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
 			</dict>
 		</dict>
 		<key>CFBundlePrimaryIcon</key>

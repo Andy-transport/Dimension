@@ -93,5 +93,4 @@ cd build
 zip -qr "../artifacts/Tuxing-1.0.0-unsigned.ipa" Payload
 cd ..
 ls -lh artifacts/Tuxing-1.0.0-unsigned.ipa
-unzip -l artifacts/Tuxing-1.0.0-unsigned.ipa | head -30 || true
 echo "OK Tietong IPA built"

@@ -1180,7 +1180,7 @@ struct CompareResultsView: View {
                 g.unchanged.append(r)
             }
         }
-        var addedPool = unmatchedAfter
+        let addedPool = unmatchedAfter
         // 疑似改号配对：始发终到相同、本站发到时刻相近（各差 <=30 分），
         // 按时刻差最小贪心配对；只是推测，界面注明疑似。
         var usedAdded = Set<String>()

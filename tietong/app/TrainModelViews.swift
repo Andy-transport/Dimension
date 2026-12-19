@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 // MARK: - 列车型号检索（离线自有事实表，纯文字无图片）
 // 数据为公开事实（型号/制造商/速度/编组/定员）逐项整理随包，不联网、不搬运第三方站点原文与图片。
@@ -163,6 +164,67 @@ enum TrainModelData {
     }
 }
 
+
+enum TrainModelHistory {
+    static let key = "ttModelHistory"
+    static func all() -> [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
+    static func record(_ name: String) {
+        var list = all().filter { $0 != name }; list.insert(name, at: 0)
+        UserDefaults.standard.set(Array(list.prefix(30)), forKey: key)
+    }
+    static func clear() { UserDefaults.standard.removeObject(forKey: key) }
+}
+enum TrainModelImage {
+    static var dir: URL {
+        let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("model-images", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+    static func url(_ name: String) -> URL { dir.appendingPathComponent(name + ".jpg") }
+    static func image(_ name: String) -> UIImage? {
+        guard let data = try? Data(contentsOf: url(name)) else { return nil }
+        return UIImage(data: data)
+    }
+    static func save(_ img: UIImage, name: String) {
+        let maxSide: CGFloat = 1600
+        let scale = min(1, maxSide / max(img.size.width, img.size.height))
+        let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
+        let out = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+        try? out.jpegData(compressionQuality: 0.85)?.write(to: url(name))
+    }
+    static func remove(_ name: String) { try? FileManager.default.removeItem(at: url(name)) }
+}
+struct TrainModelHistoryView: View {
+    @State private var names = TrainModelHistory.all()
+    var body: some View {
+        List {
+            if names.isEmpty {
+                Text("暂无历史记录").foregroundColor(.secondary)
+            }
+            ForEach(names, id: \.self) { name in
+                if let m = TrainModelData.all.first(where: { $0.name == name }) {
+                    NavigationLink { TrainModelDetailView(model: m, emuNumber: nil) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.name).font(.headline)
+                            Text(m.paramLine).font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("历史记录")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("清空", role: .destructive) { TrainModelHistory.clear(); names = [] }
+                    .disabled(names.isEmpty)
+            }
+        }
+        .onAppear { names = TrainModelHistory.all() }
+    }
+}
+
 // MARK: - 车型检索页（轻地铁「车型检索」同款形态，纯文字）
 
 struct TrainModelListView: View {
@@ -271,6 +333,14 @@ struct TrainModelListView: View {
         .ttPageBackground()
         .navigationTitle("车型检索")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { TrainModelHistoryView() } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                }
+                .accessibilityLabel("历史记录")
+            }
+        }
     }
 }
 
@@ -283,10 +353,23 @@ struct TrainModelDetailView: View {
     @State private var loading = false
     @State private var errorText: String? = nil
     @State private var queried = false
+    @State private var photoItem: PhotosPickerItem?
+    @State private var imageRefresh = 0
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let img = TrainModelImage.image(model.name) {
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Image(uiImage: img).resizable().scaledToFit()
+                            .frame(maxWidth: .infinity)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                        Button("删除图片", role: .destructive) {
+                            TrainModelImage.remove(model.name); imageRefresh += 1
+                        }.font(.caption)
+                    }
+                    .id(imageRefresh)
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.name).font(.title2).bold()
                     Text("\(model.category) · \(model.maker)")
@@ -394,6 +477,24 @@ struct TrainModelDetailView: View {
         .ttPageBackground()
         .navigationTitle(model.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    Image(systemName: "photo.badge.plus")
+                }
+                .accessibilityLabel("添加图片")
+            }
+        }
+        .onAppear { TrainModelHistory.record(model.name) }
+        .onChange(of: photoItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let img = UIImage(data: data) {
+                    await MainActor.run { TrainModelImage.save(img, name: model.name); imageRefresh += 1 }
+                }
+            }
+        }
     }
 
     @ViewBuilder

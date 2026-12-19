@@ -41,13 +41,13 @@ file "$APP_DIR/TuxingLive"
 plutil -extract CFBundleIdentifier raw "$APP_DIR/Info.plist"
 plutil -extract CFBundleDisplayName raw "$APP_DIR/Info.plist"
 test "$(plutil -extract CFBundleIdentifier raw "$APP_DIR/Info.plist")" = "com.andytransport.tuxinglive" || { echo "ERROR bundle id mismatch" >&2; exit 1; }
-test "$(plutil -extract CFBundleVersion raw "$APP_DIR/Info.plist")" = "2" || { echo "ERROR build version mismatch" >&2; exit 1; }
+test "$(plutil -extract CFBundleVersion raw "$APP_DIR/Info.plist")" = "3" || { echo "ERROR build version mismatch" >&2; exit 1; }
 strings "$APP_DIR/TuxingLive" | grep -q "kyfw.12306.cn" || { echo "ERROR 12306 host missing in binary" >&2; exit 1; }
 if strings "$APP_DIR/TuxingLive" | grep -q "WKWebView"; then echo "ERROR WebView found" >&2; exit 1; fi
 find "$APP_DIR" -type f | sort
 cd build
-zip -qr "../artifacts/TuxingLive-1.0.1-unsigned.ipa" Payload
+zip -qr "../artifacts/TuxingLive-1.0.2-unsigned.ipa" Payload
 cd ..
-ls -lh artifacts/TuxingLive-1.0.1-unsigned.ipa
-unzip -l artifacts/TuxingLive-1.0.1-unsigned.ipa
+ls -lh artifacts/TuxingLive-1.0.2-unsigned.ipa
+unzip -l artifacts/TuxingLive-1.0.2-unsigned.ipa
 echo "OK TuxingLive IPA built"

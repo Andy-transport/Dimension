@@ -613,7 +613,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.1 (2)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.2 (3)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(.secondarySystemGroupedBackground))
             }

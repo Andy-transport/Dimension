@@ -77,7 +77,7 @@ struct TietongApp: App {
 
 
 // 底栏/iPad 顶栏选中实心、未选中空心：深色选中白、浅色选中黑，文字系统默认不变色
-// （车次默认车头：选中黑（深色白）/未选中灰白）。
+// （车次默认车头：选中与未选中同图，浅色黑、深色白）。
 // (27) 在 View 层读 colorScheme 后文字已随深浅变白/变黑，但交路选中图标仍看不见：
 // 真根因是交路符号的 .fill 变体不存在（arrow.triangle.branch 无填充版），
 // Image(systemName:) 静默渲染为空，选中格只剩黑底。其余 tab 的 .fill 符号均存在。
@@ -91,11 +91,13 @@ enum CustomTrainIcon {
     static var selectedURL: URL { dir.appendingPathComponent("custom-train-icon-selected.png") }
     static var unselectedURL: URL { dir.appendingPathComponent("custom-train-icon-unselected.png") }
     static func image(selected: Bool) -> UIImage? {
-        let url = selected ? selectedURL : unselectedURL
-        guard let data = try? Data(contentsOf: url), let img = UIImage(data: data) else { return nil }
-        // 抠图去底、仅保留线条：选中线条黑、未选中线条灰，底透明。
-        // 旧版整图压暗的黑块/灰块存图读取时同样提取线条恢复。
-        return lineIcon(img, selected: selected)
+        // 选中与未选中同图：始终读选中图并渲染黑色线条；
+        // 旧版未选中灰图不再使用，更新后未选中也与选中一致。
+        _ = selected
+        guard let data = try? Data(contentsOf: selectedURL), let img = UIImage(data: data) else { return nil }
+        // 抠图去底、仅保留线条：选中/未选中均为黑色线条，底透明。
+        // 旧版整图压暗的黑块存图读取时同样提取线条恢复。
+        return lineIcon(img, selected: true)
     }
     static func save(_ source: UIImage) {
         // 中心裁方后高分辨率提取线条，存 28pt@3x 透明底线条图
@@ -106,8 +108,11 @@ enum CustomTrainIcon {
         let fmt = UIGraphicsImageRendererFormat.default(); fmt.scale = 3; fmt.opaque = false
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 84, height: 84), format: fmt)
         let big = renderer.image { _ in square.draw(in: CGRect(x: 0, y: 0, width: 84, height: 84)) }
-        if let black = lineIcon(big, selected: true) { try? black.pngData()?.write(to: selectedURL) }
-        if let gray = lineIcon(big, selected: false) { try? gray.pngData()?.write(to: unselectedURL) }
+        if let black = lineIcon(big, selected: true), let data = black.pngData() {
+            try? data.write(to: selectedURL)
+            // 未选中与选中同图，兼容旧文件位置也写同一张。
+            try? data.write(to: unselectedURL)
+        }
         NotificationCenter.default.post(name: .ttCustomTrainIconChanged, object: nil)
     }
     static func reset() {
@@ -117,7 +122,7 @@ enum CustomTrainIcon {
     }
 
     // 线条提取：边缘梯度 + 局部暗线，背景（边框主色）距离做前景掩膜，
-    // 输出透明底、线条单色（选中黑 / 未选中灰）。已是透明线条图则只换色。
+    // 输出透明底、黑色线条。已是透明线条图则只换色。
     private static func lineIcon(_ img: UIImage, selected: Bool) -> UIImage? {
         guard let cg0 = img.cgImage else { return nil }
         let n = cg0.width >= 168 ? 252 : 84
@@ -268,7 +273,7 @@ struct RootTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             TrainQueryView()
-                .tabItem { Label { Text("车次") } icon: { Group { if let custom = CustomTrainIcon.image(selected: selectedTab == 0) { Image(uiImage: custom).resizable().scaledToFit().frame(width: 28, height: 28).clipped() } else { Image(selectedTab == 0 ? (colorScheme == .dark ? "TrainTabIconWhite" : "TrainTabIconBlack") : "TrainTabIconWhite").resizable().scaledToFit().frame(width: 28, height: 28) } }.id(iconRefresh) } }
+                .tabItem { Label { Text("车次") } icon: { Group { if let custom = CustomTrainIcon.image(selected: selectedTab == 0) { Image(uiImage: custom).resizable().scaledToFit().frame(width: 28, height: 28).clipped() } else { Image(colorScheme == .dark ? "TrainTabIconWhite" : "TrainTabIconBlack").resizable().scaledToFit().frame(width: 28, height: 28) } }.id(iconRefresh) } }
                 .tag(0)
             RoutingQueryView()
                 .tabItem { Label { Text("交路") } icon: { Image(systemName: "arrow.triangle.branch").fontWeight(selectedTab == 1 ? .black : .regular) } }

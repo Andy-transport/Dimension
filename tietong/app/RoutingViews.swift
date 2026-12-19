@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import Photos
+import StoreKit
 
 // MARK: - 交路链工具
 
@@ -1473,60 +1474,337 @@ struct RoutingQueryView: View {
     }
 }
 
-// MARK: - 关于页
+// MARK: - 关于页（仿轻地铁结构，途行内容）
+//
+// 结构与轻地铁关于页一致：居中图标 + App 名 + Version 行在上，
+// 全宽行（去评分 / 功能介绍 / 版本更新）在前，数据与法律类行在后，
+// 底部居中免责说明、《法律声明》《隐私政策》链接与版权行。
+// 内容全部换成途行自己的功能、数据来源与声明；原有 App 图标、
+// 车次图标设置保留为行入口进二级页，不丢功能。
 
 struct AboutView: View {
     private var pack: OfflineData { OfflineData.shared }
+    @State private var showUpdateResult = false
+    @State private var headerRefresh = 0
+
+    private var appIcon: UIImage? {
+        if let custom = UIImage(contentsOfFile: CustomAppIconStore.url.path) {
+            return custom
+        }
+        if let alternate = UIApplication.shared.alternateIconName,
+           let img = UIImage(named: "Splash" + String(alternate.dropFirst(7))) {
+            return img
+        }
+        return UIImage(named: "SplashIcon")
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                Section("途行 TrackGo") {
-                    Text("离线列车时刻查询、调图对比，动车组交路与运用查询。")
-                    Text("仅查询，不售票；购票请前往12306官方渠道。")
-                        .foregroundColor(.secondary)
+            ScrollView {
+                VStack(spacing: 0) {
+                    header
+                    mainRows
+                    secondaryRows
+                    footer
                 }
-                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
-                Section("离线时刻表") {
-                    Text("车次与调图对比完全离线，使用预置数据包 \(pack.feedVersion)，覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟、\(pack.stationCount) 站。图定时刻，临客加开、停运与晚点不在内。")
-                        .foregroundColor(.secondary)
-                    Text("离线时刻数据：wensimehrp/chinese-railway-gtfs，CC BY 4.0，已做格式转换")
-                        .font(.caption).foregroundColor(.secondary)
-                }
-                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
-                Section("交路") {
-                    Text("交路与运用为联网查询，结果会存到本机，断网时显示上次缓存并标注更新时间。")
-                        .foregroundColor(.secondary)
-                }
-                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
-                Section("声明") {
-                    Text("本应用为非官方工具，与中国国家铁路集团及12306无隶属关系。查询结果仅供参考，出行请以车站公告和12306为准。")
-                        .foregroundColor(.secondary)
-                }
-                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
-
-                Section("App 图标") {
-                    AppIconPickerView()
-                    CustomAppIconView()
-                }
-                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
-
-                Section("车次图标") {
-                    TrainIconPickerView()
-                }
-                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
-                Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (50)").foregroundColor(.secondary) }
-                }
-                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+                .padding(.bottom, 36)
+                .ttReadableWidth(860)
             }
-            .scrollContentBackground(.hidden)
-            .ttReadableWidth(860)
-            .ttPageBackground()
+            .background(Color(UIColor.systemBackground).ignoresSafeArea())
             .navigationTitle("关于")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear { headerRefresh += 1 }
+            .alert("版本更新", isPresented: $showUpdateResult) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text("当前版本 1.0.0 (51)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            }
         }
+    }
+
+    private var header: some View {
+        VStack(spacing: 10) {
+            if let icon = appIcon {
+                Image(uiImage: icon).resizable().scaledToFit()
+                    .frame(width: 72, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            Text("途行").font(.title3.weight(.semibold))
+            Text("Version 1.0.0 (51)").font(.body).foregroundColor(.primary)
+            Text("TrackGo").font(.footnote).foregroundColor(.secondary)
+        }
+        .id(headerRefresh)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 48)
+        .padding(.bottom, 36)
+    }
+
+    private var mainRows: some View {
+        VStack(spacing: 0) {
+            hairline
+            actionRow("去评分") { requestReview() }
+            navRow("功能介绍") { AboutFeatureView(pack: pack) }
+            actionRow("版本更新") { showUpdateResult = true }
+        }
+    }
+
+    private var secondaryRows: some View {
+        VStack(spacing: 0) {
+            navRow("App 图标") { AboutAppIconSettingsView() }
+            navRow("车次图标") { AboutTrainIconSettingsView() }
+            navRow("数据来源") { AboutDataSourcesView(pack: pack) }
+            navRow("版权") { AboutCopyrightView() }
+        }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 10) {
+            Text("途行 TrackGo 为非官方查询工具，与中国国家铁路集团及 12306 无隶属关系。查询结果仅供参考，出行请以车站公告和 12306 为准。")
+                .font(.footnote).foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            HStack(spacing: 18) {
+                NavigationLink {
+                    AboutLegalView()
+                } label: {
+                    Text("《法律声明》")
+                }
+                .buttonStyle(.plain)
+                NavigationLink {
+                    AboutPrivacyView()
+                } label: {
+                    Text("《隐私政策》")
+                }
+                .buttonStyle(.plain)
+            }
+            .font(.footnote)
+            .foregroundColor(Color(red: 0.341, green: 0.420, blue: 0.584))
+            Text("途行 TrackGo 版权所有")
+                .font(.footnote).foregroundColor(.secondary)
+            Text("Copyright © 2026 TrackGo. All rights reserved.")
+                .font(.footnote).foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 44)
+        .padding(.horizontal, 24)
+    }
+
+    private var hairline: some View {
+        Divider().padding(.leading, 20)
+    }
+
+    private func rowLabel(_ title: String, value: String? = nil) -> some View {
+        HStack(spacing: 8) {
+            Text(title).foregroundColor(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer()
+            if let value = value {
+                Text(value).foregroundColor(.secondary)
+            }
+            Image(systemName: "chevron.right").font(.footnote).foregroundColor(.secondary)
+        }
+        .padding(.horizontal, 20)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
+    }
+
+    private func actionRow(_ title: String, value: String? = nil,
+                           action: @escaping () -> Void) -> some View {
+        VStack(spacing: 0) {
+            Button(action: action) { rowLabel(title, value: value) }
+                .buttonStyle(.plain)
+            hairline
+        }
+    }
+
+    private func navRow<Destination: View>(_ title: String,
+                                           @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        VStack(spacing: 0) {
+            NavigationLink(destination: destination) { rowLabel(title) }
+                .buttonStyle(.plain)
+            hairline
+        }
+    }
+
+    private func requestReview() {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) else { return }
+        SKStoreReviewController.requestReview(in: scene)
     }
 }
 
+private struct AboutTextSection: Identifiable {
+    let title: String
+    let body: String
+    var id: String { title }
+}
+
+private struct AboutTextPage: View {
+    let title: String
+    let sections: [AboutTextSection]
+
+    var body: some View {
+        List {
+            ForEach(sections) { section in
+                Section(section.title) {
+                    Text(section.body)
+                        .foregroundColor(.secondary)
+                }
+                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .ttReadableWidth(860)
+        .ttPageBackground()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct AboutFeatureView: View {
+    let pack: OfflineData
+
+    var body: some View {
+        AboutTextPage(title: "功能介绍", sections: [
+            AboutTextSection(
+                title: "途行 TrackGo",
+                body: "离线列车时刻查询、调图对比，动车组交路与运用查询。仅查询，不售票；购票请前往 12306 官方渠道。"),
+            AboutTextSection(
+                title: "车次与调图对比",
+                body: "车次、站名搜索、同城替代站与调图对比完全离线。预置数据包 \(pack.feedVersion)，覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟、\(pack.stationCount) 站。图定时刻，临客加开、停运与晚点不在内。"),
+            AboutTextSection(
+                title: "交路与运行图",
+                body: "按车次号或车组号查询交路与运用，结果存到本机，断网时显示上次缓存并标注更新时间。专业列车运行图可按线路查看，并可保存为图片或 PDF。"),
+            AboutTextSection(
+                title: "车型与配属",
+                body: "离线检索车型参数、介绍与车头图，查看常见配属路局；配属记录可手动添加图片与备注，只存本机。"),
+            AboutTextSection(
+                title: "余票、价格与列车标识",
+                body: "手动点查询时才联网查余票、价格和复、智、静、敬、兑、折、铺等列车标识。不登录、不售票、不自动刷新；标识只按当次查询返回显示。"),
+            AboutTextSection(
+                title: "规划图与地图",
+                body: "规划图由用户从相册选入，只存本机。地图显示车站位置、全国线网示意与单趟车次停站连线。"),
+        ])
+    }
+}
+
+private struct AboutDataSourcesView: View {
+    let pack: OfflineData
+
+    var body: some View {
+        AboutTextPage(title: "数据来源", sections: [
+            AboutTextSection(
+                title: "离线时刻表",
+                body: "预置数据包 \(pack.feedVersion)，覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟、\(pack.stationCount) 站。离线时刻数据：wensimehrp/chinese-railway-gtfs，CC BY 4.0，已做格式转换。图定时刻不含临客加开、停运与晚点。"),
+            AboutTextSection(
+                title: "交路与运用",
+                body: "交路与运用为联网查询，结果缓存到本机并标注更新时间。运用记录可能延迟或不完整，请以实际担当车组为准。"),
+            AboutTextSection(
+                title: "余票、价格与列车标识",
+                body: "仅在用户手动点查询时联网获取当次余票、价格与列车标识；不登录、不售票、不自动轮询。查不到时显示未知，不作推测。"),
+            AboutTextSection(
+                title: "车型与配属",
+                body: "车型参数与介绍参考公开资料自有整理，未核实字段留空；车头图为用户提供图片抠图或自行渲染示意，涂装细节以实车为准。常见配属路局为车型级整理，不是逐车组配属库，调拨以实车为准。"),
+            AboutTextSection(
+                title: "地图",
+                body: "地图使用 Apple MapKit；车站坐标与离线数据包对齐，全国线网为站间连线示意，不是实际轨道几何。"),
+        ])
+    }
+}
+
+private struct AboutCopyrightView: View {
+    var body: some View {
+        AboutTextPage(title: "版权", sections: [
+            AboutTextSection(
+                title: "本 App 的权利",
+                body: "途行 TrackGo 的程序与原创内容版权归开发者所有（Copyright © 2026 TrackGo. All rights reserved.）。未经许可，不得复制、分发或用于商业用途。"),
+            AboutTextSection(
+                title: "第三方数据",
+                body: "离线时刻数据来自 wensimehrp/chinese-railway-gtfs，按 CC BY 4.0 使用并已做格式转换。车站、线路、车型等名称与相关标识的权利归其各自权利方所有，本 App 仅为查询识别而使用。"),
+            AboutTextSection(
+                title: "图片",
+                body: "车型车头图为用户提供图片抠图或自行渲染示意；用户自选照片、规划图与备注只存本机。如权利方认为某项展示不当，可通过 TestFlight 或 App Store 反馈渠道联系开发者处理。"),
+        ])
+    }
+}
+
+private struct AboutLegalView: View {
+    var body: some View {
+        AboutTextPage(title: "法律声明", sections: [
+            AboutTextSection(
+                title: "非官方说明",
+                body: "途行 TrackGo 为个人开发的非官方信息查询工具，与中国国家铁路集团、12306 及各铁路运输企业无隶属、合作或授权关系，不代表任何官方立场。"),
+            AboutTextSection(
+                title: "仅供参考",
+                body: "时刻、交路、车型、配属、余票、价格与列车标识仅供查询参考，不构成运营承诺，也不保证完整、准确、及时。实际开行、停运、晚点、担当车组、余票与票价以车站公告和 12306 官方发布为准。标注为预计、预估或疑似的内容为估算或推测。"),
+            AboutTextSection(
+                title: "商标与标识",
+                body: "铁路企业、车站、线路、车型等名称及相关标识归其各自权利方所有。本 App 仅为信息展示与查询识别而使用，不主张任何权利，也不表示权利方对本 App 的认可或背书。"),
+            AboutTextSection(
+                title: "使用规范",
+                body: "请勿干扰本 App 的正常运行，包括批量抓取、绕过限制或传播误导性信息；请勿将本 App 的数据用于违法用途，或冒充官方发布。"),
+            AboutTextSection(
+                title: "服务变更与免责",
+                body: "本 App 的功能与数据可能随版本更新而调整、增加或停止。本 App 按现状提供；在法律允许的范围内，开发者不对因数据误差或运营调整产生的间接损失承担责任。重要出行前请核对官方信息。"),
+        ])
+    }
+}
+
+private struct AboutPrivacyView: View {
+    var body: some View {
+        AboutTextPage(title: "隐私政策", sections: [
+            AboutTextSection(
+                title: "账号与本机数据",
+                body: "本 App 不提供账号注册与登录。收藏、搜索与车型历史、交路缓存、规划图、车型照片与备注、配属记录、自定义图标等只存本机，不上传到开发者服务器；本 App 没有自有用户数据服务器。"),
+            AboutTextSection(
+                title: "联网查询",
+                body: "车次与调图对比离线完成。查询交路与运用时，输入的车次号或车组号会发送给相应查询服务；手动查询余票、价格与列车标识时，区间、日期或车次信息会发送给相应查询服务。不会自动轮询，也不会登录或售票。"),
+            AboutTextSection(
+                title: "定位与相册",
+                body: "定位只在用户主动使用地图定位并授权后用于显示当前位置，本 App 不把定位存入自有服务器；Apple 地图服务的数据处理按系统与 Apple 的隐私规则。相册只读取用户主动选中的图片，选入的规划图、车型照片与图标图只存本机。"),
+            AboutTextSection(
+                title: "统计与广告",
+                body: "本 App 未接入广告与第三方统计 SDK，不使用广告标识符进行跨 App 跟踪。"),
+            AboutTextSection(
+                title: "政策更新",
+                body: "本政策如有更新，会在新版 App 中公布；继续使用即表示接受更新后的政策。"),
+        ])
+    }
+}
+
+private struct AboutAppIconSettingsView: View {
+    var body: some View {
+        List {
+            Section("App 图标") {
+                AppIconPickerView()
+                CustomAppIconView()
+            }
+            .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+        }
+        .scrollContentBackground(.hidden)
+        .ttReadableWidth(860)
+        .ttPageBackground()
+        .navigationTitle("App 图标")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct AboutTrainIconSettingsView: View {
+    var body: some View {
+        List {
+            Section("车次图标") {
+                TrainIconPickerView()
+            }
+            .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+        }
+        .scrollContentBackground(.hidden)
+        .ttReadableWidth(860)
+        .ttPageBackground()
+        .navigationTitle("车次图标")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
 
 struct AppIconPickerView: View {
     @State private var current: String? = UIApplication.shared.alternateIconName
@@ -1718,7 +1996,7 @@ struct TrainIconPickerView: View {
             VStack(spacing: 4) {
                 Group {
                     if let img = CustomTrainIcon.image(selected: false) { Image(uiImage: img).resizable() }
-                    else { Image("TrainTabIconWhite").resizable() }
+                    else { Image("TrainTabIconBlack").resizable() }
                 }.frame(width: 44, height: 44)
                 Text("未选中").font(.caption).foregroundColor(.secondary)
             }
@@ -1731,7 +2009,7 @@ struct TrainIconPickerView: View {
             }
         }
         .id(refresh)
-        Text("自选图只存本机，自动抠图去底仅保留线条：选中线条黑色、未选中灰色，底透明；不选则用默认黑色车头。")
+        Text("自选图只存本机，自动抠图去底仅保留线条：选中与未选中同图，均为黑色线条，底透明；不选则用默认黑色车头，选中与未选中也同图。")
             .font(.caption).foregroundColor(.secondary)
         .onChange(of: item) { newItem in
             guard let newItem else { return }

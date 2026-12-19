@@ -942,13 +942,30 @@ struct RoutingSectionView: View {
                 Text(errorText).font(.subheadline).foregroundColor(.secondary)
             } else {
                 if let latest = sightings.first {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 10) {
-                            EmuIconView(model: latest.modelName)
-                            Text("车型：\(latest.modelName)").bold()
+                    // 交路查到车组后显示对应车型图标：有专属车头图用抠图，否则系列线条图标
+                    let iconModel = TrainModelData.iconModelName(forEmu: latest.emuNo)
+                    let model = TrainModelData.all.first { $0.name == iconModel }
+                    HStack(spacing: 12) {
+                        TrainModelIconView(modelName: iconModel, size: 64)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("车型：\(iconModel)").bold()
+                            Text("最近担当车组：\(latest.emuDisplay)（\(latest.dateText)）")
+                                .font(.subheadline).foregroundColor(.secondary)
+                            if let model = model {
+                                NavigationLink {
+                                    TrainModelDetailView(model: model,
+                                                         emuNumber: latest.emuDisplay)
+                                } label: {
+                                    HStack(spacing: 2) {
+                                        Text("车型详情")
+                                        Image(systemName: "chevron.right")
+                                            .font(.caption2)
+                                    }
+                                    .font(.caption).bold()
+                                }
+                            }
                         }
-                        Text("最近担当车组：\(latest.emuDisplay)（\(latest.dateText)）")
-                            .font(.subheadline).foregroundColor(.secondary)
+                        Spacer()
                     }
                 } else {
                     Text("暂未收录该车次的运用记录")
@@ -1091,7 +1108,25 @@ struct RoutingQueryView: View {
                                     .foregroundColor(.primary)
                                 Text("车型检索")
                                 Spacer()
-                                Text("36 型 · 离线")
+                                Text("\(TrainModelData.all.count) 型 · 离线")
+                                    .font(.caption).foregroundColor(.secondary)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        NavigationLink {
+                            EmuAssignmentView()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "building.2")
+                                    .frame(width: 28, height: 28)
+                                    .foregroundColor(.primary)
+                                Text("配属查询")
+                                Spacer()
+                                Text("车号 / 车型 / 配属")
                                     .font(.caption).foregroundColor(.secondary)
                                 Image(systemName: "chevron.right")
                                     .font(.caption).foregroundColor(.secondary)

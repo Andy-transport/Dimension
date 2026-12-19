@@ -10,7 +10,7 @@ mkdir -p "$APP_DIR" artifacts
 xcrun -sdk iphoneos swiftc -target arm64-apple-ios16.0 -O -parse-as-library \
   -module-name Tietong \
   -framework SwiftUI -framework UIKit -framework Foundation -framework PhotosUI -framework ImageIO -framework MapKit -framework CoreLocation \
-  app/TietongApp.swift app/Models.swift app/OfflineData.swift app/Services.swift app/Cache.swift app/Views.swift app/RoutingViews.swift app/EmuIcons.swift app/PlanMapViews.swift app/StationCoords.swift app/StationMapViews.swift app/TrainModelViews.swift \
+  app/TietongApp.swift app/Models.swift app/OfflineData.swift app/Services.swift app/Cache.swift app/Views.swift app/RoutingViews.swift app/EmuIcons.swift app/PlanMapViews.swift app/StationCoords.swift app/StationMapViews.swift app/TrainModelViews.swift app/EmuAssignmentViews.swift app/TicketViews.swift \
   -o "$APP_DIR/Tietong"
 cp app/Info.plist "$APP_DIR/Info.plist"
 python3 -c "import base64; open('build/Payload/Tietong.app/trains.json.gz','wb').write(base64.b64decode(open('app/trains.json.gz.b64').read()))"
@@ -48,6 +48,13 @@ for name in ["Classic","Blue","Gold","Red","Light","Train"]:
 print("alt icons decoded")
 PY2
 test -f "$APP_DIR/SplashIcon.png" || { echo "ERROR splash icon missing" >&2; exit 1; }
+python3 - << 'PY3'
+import base64, glob, os
+for src in sorted(glob.glob("icon/model-heads/*.png.b64")):
+    key = os.path.basename(src)[:-8]
+    open(f"build/Payload/Tietong.app/ModelHead-{key}.png", "wb").write(base64.b64decode(open(src).read()))
+print("model head images decoded")
+PY3
 # Asset catalog app icon (App Store Connect requires Assets.car + CFBundleIconName)
 rm -rf /tmp/Assets.xcassets
 mkdir -p /tmp/Assets.xcassets/AppIcon.appiconset /tmp/Assets.xcassets/TrainTabIcon.imageset /tmp/Assets.xcassets/TrainTabIconWhite.imageset /tmp/Assets.xcassets/ModelTrainIcon.imageset

@@ -546,6 +546,11 @@ struct TrainResultsView: View {
     var onSelect: (TrainResult, Station, Station) -> Void
     @State private var filter = "全部"
     @State private var showAlternatives = false
+    // 余票/标识：手动点查询才连12306，不自动刷新；按车次号对齐直达车次行
+    @State private var liveByCode: [String: LiveTrain] = [:]
+    @State private var ticketLoading = false
+    @State private var ticketMessage: String?
+    @State private var ticketQueriedAt: Date?
 
     private var all: [TrainResult] { OfflineData.shared.query(from: from, to: to, date: date) }
     private var shown: [TrainResult] {
@@ -562,6 +567,7 @@ struct TrainResultsView: View {
         ScrollView {
             VStack(spacing: 12) {
                 filterBar
+                ticketCard
                 if !inPack {
                     emptyCard(title: "日期超出数据包覆盖期",
                               message: "离线数据包覆盖 \(OfflineData.shared.feedStartText) 至 \(OfflineData.shared.feedEndText)，\(OfflineCache.dayText(date)) 无开行数据。")
@@ -585,7 +591,8 @@ struct TrainResultsView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12, alignment: .top)], spacing: 12) {
                         ForEach(shown) { result in
                             Button { onSelect(result, from, to) } label: {
-                                TrainRowView(result: result, fromName: from.name, toName: to.name)
+                                TrainRowView(result: result, fromName: from.name, toName: to.name,
+                                             live: liveByCode[result.train.code])
                             }
                             .buttonStyle(.plain)
                         }
@@ -601,6 +608,76 @@ struct TrainResultsView: View {
         .ttPageBackground()
         .navigationTitle("\(from.name) → \(to.name)")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // 余票和列车标识（复/静/敬等）：手动查询卡，查到后直达车次行显示标识与席别余票；
+    // 票价在车次详情里查本趟。同城替代车次不在本次查询区间内，不显示余票。
+    private var ticketCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("余票和列车标识").font(.subheadline).bold()
+                Spacer()
+                if let ticketQueriedAt {
+                    Text("查询时间 \(TicketSectionView.timeText(ticketQueriedAt))")
+                        .font(.caption2).foregroundColor(.secondary)
+                }
+            }
+            if let ticketMessage {
+                Text(ticketMessage).font(.caption).foregroundColor(.orange)
+            } else if ticketQueriedAt != nil {
+                Text("已按车次号对齐 \(liveByCode.count) 趟，标识与余票见各车次行；票价点进车次详情查。")
+                    .font(.caption).foregroundColor(.secondary)
+            } else {
+                Text("点查询连12306查本区间余票和标识（复/智/静/敬/兑/折/铺）。仅查询，不登录、不售票、不自动刷新。")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            if !TicketService.inPresaleWindow(date) {
+                Text("所选日期不在今天起15天预售期内，12306查不到余票，未发请求。")
+                    .font(.caption).foregroundColor(.orange)
+            }
+            Button {
+                Task { await queryTickets() }
+            } label: {
+                if ticketLoading {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("正在查询12306…")
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                } else {
+                    Text(ticketQueriedAt == nil ? "查询余票和标识" : "重新查询")
+                        .frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+            }
+            .ttProminentButton()
+            .disabled(ticketLoading || !TicketService.inPresaleWindow(date))
+            if ticketQueriedAt != nil {
+                TrainBadgeLegend()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .ttSolidCard(cornerRadius: 12)
+    }
+
+    private func queryTickets() async {
+        ticketLoading = true
+        ticketMessage = nil
+        defer { ticketLoading = false }
+        do {
+            let trains = try await TicketService.shared.queryTrains(date: date, from: from, to: to)
+            var byCode: [String: LiveTrain] = [:]
+            for train in trains where byCode[train.code] == nil {
+                byCode[train.code] = train
+            }
+            liveByCode = byCode
+            ticketQueriedAt = Date()
+            if trains.isEmpty {
+                ticketMessage = "12306当次没有返回车次，余票未知；以下为离线时刻。"
+            }
+        } catch {
+            ticketMessage = "查询失败：\(error.localizedDescription) 余票未知，以下为离线时刻。"
+        }
     }
 
     @ViewBuilder
@@ -677,12 +754,16 @@ struct TrainRowView: View {
     var result: TrainResult
     var fromName: String
     var toName: String
+    var live: LiveTrain? = nil   // 手动查12306后才有：标识 + 席别余票
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(result.train.code).font(.headline).foregroundColor(.primary)
                 Chip(text: result.train.typeName, highlighted: true, typePrefix: result.train.prefix)
+                if let live, !live.badges.isEmpty {
+                    TrainBadgeRow(badges: live.badges)
+                }
                 Spacer()
                 Text(fmtDuration(result.durationMin))
                     .font(.caption).foregroundColor(.secondary)
@@ -711,6 +792,15 @@ struct TrainRowView: View {
                         Text("仅首末站时刻").font(.caption2).foregroundColor(.orange)
                     }
                 }
+            }
+            if let live {
+                // 席别余票一行摘要（票价在详情查本趟）
+                Text(live.seats.isEmpty
+                     ? "余票：12306未返回席别信息"
+                     : live.seats.map { "\($0.name) \($0.availabilityText)" }.joined(separator: " · "))
+                    .font(.caption2)
+                    .foregroundColor(live.hasTicket ? .green : .secondary)
+                    .lineLimit(2)
             }
         }
         .padding(12)
@@ -784,7 +874,7 @@ struct TrainDetailView: View {
                         Text("该车次在所选日期不开行（离线开行日历），下方为图定时刻。")
                             .font(.caption).foregroundColor(.orange)
                     }
-                    Text("离线图定时刻，仅查询不售票；出行请以车站公告为准。")
+                    Text("离线图定时刻；余票票价可手动连12306查（仅查询不售票），出行请以车站公告为准。")
                     Button {
                         UserDefaults.standard.set(train.code, forKey: "mapPendingTrainCode")
                         NotificationCenter.default.post(name: .ttMapShowTrain, object: nil)
@@ -798,6 +888,10 @@ struct TrainDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
                 .ttSolidCard()
+
+                // 余票和价格 + 列车标识：手动连12306查本趟，不自动刷新
+                TicketSectionView(code: train.code, from: from, to: to, date: date,
+                                  departText: fmtMin(result.departMin))
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)], spacing: 16) {
                 VStack(alignment: .leading, spacing: 10) {

@@ -26,9 +26,90 @@ struct TrainModel: Identifiable, Hashable {
 }
 
 enum TrainModelData {
-    static let coverageNote = "本批收录主力动车组型号 36 型，长尾型号后续批次补充；参数为公开事实整理，定员随席位布局可能不同，未核实字段留空。车型图标为自绘线条示意，按系列区分车头形态。"
+    static let coverageNote = "本批收录主力动车组型号 93 型，长尾型号后续批次补充；参数为公开事实整理，定员随席位布局可能不同，未核实字段留空。车型车头图为用户提供图片抠图或自行渲染示意，涂装细节以实车为准。"
+
+    /// 车头图（用户提供图抠图 + 自行渲染补齐，随包 ModelHead-<key>.png），key 为车型名或 freight
+    static let headImages: [String: String] = [
+        "CR450BF": "CR450BF", "CR450AF": "CR450AF",
+        // A 系列（16辆长编组）车头图标同母型，用户 2026-12-19 定
+        "CR450BF-A": "CR450BF", "CR450AF-A": "CR450AF",
+        "CR450AF-J-0004": "CR450AF-J-0004", "CR450BF-J-0005": "CR450BF-J-0005",
+        "CR400BF-J-0001": "CR400BF-J-0001", "CR400BF-J-0002": "CR400BF-J-0002",
+        "CR400BF-J-0003": "CR400BF-J-0003",
+        "高速货运动车组": "freight",
+        "CR400BF-X": "CR400BF-X", "CR400BF-S": "CR400BF-S",
+        "CR400BF-Z": "CR400BF-Z", "CR400BF-Z-0524": "CR400BF-Z-0524",
+        "CR400BF-0031": "CR400BF-0031", "CR400BFG-0051": "CR400BFG-0051",
+        // 2026-12-19 追加 10 图 8 组（/ 为同图多型）；2 张余图存 icon/model-heads/alt/ 待用户确认，未入包
+        "CR400BF-C": "CR400BF-C", "CR400BF-C-5162": "CR400BF-C-5162",
+        "CR400BF": "CR400BF", "CR400BF-A": "CR400BF",
+        "CR400BF-G": "CR400BF", "CR400BF-B": "CR400BF",
+        "CR400AF-X": "CR400AF-X",
+        "CR400AF-S": "CR400AF-S", "CR400AF-BS": "CR400AF-S", "CR400AF-AE": "CR400AF-S",
+        "CR400AF": "CR400AF", "CR400AF-A": "CR400AF",
+        "CR300BF二阶段": "CR300BF-2stage", "CR300BF-H": "CR300BF-H",
+        // 2026-12-19 追加 3 图：CR300AF(2.0) 两图，用户定第二图写实版为主图，第一图卡通版存 alt/
+        "CR300AF(2.0)": "CR300AF-20", "CR300AF-H(2.0)": "CR300AF-H-20",
+        // 2026-12-19 追加 5 图：CR200J 系列
+        "LCR200J3-B": "LCR200J3-B", "CR200JC-9101": "CR200JC-9101",
+        "CR200J-C": "CR200J-C", "CR200J": "CR200J", "CR200J-H": "CR200J-H",
+        // 2026-12-19 追加 9 图 10 名：第 6、7 图内容相同（CR200JG-B(2.0)/CR200JS-A(2.0) 共用一图）；
+        // CR200J-A 无单独图，暂共用该图，待用户确认
+        "CR200J3-B": "CR200J3-B", "CR200J3-B-2.0": "CR200J3-B-20",
+        "CR200J1-D": "CR200J1-D", "CR200J1-D(2.0)": "CR200J1-D-20",
+        "CR200JS-G": "CR200JS-G",
+        "CR200JG-B(2.0)": "CR200JG-B-20", "CR200JS-A(2.0)": "CR200JG-B-20",
+        "CR200J-A": "CR200JG-B-20",
+        "CRH380AM": "CRH380AM", "CRH380BJ-0301": "CRH380BJ-0301",
+        // 2026-12-19 追加 8 图 7 组（/ 为同图多型）+ AF 换新图：
+        // 第 6 图白蓝统型风存 alt/alt-CRH380A-tong.png 待用户确认，未入包；
+        // CRH380AF-0251 主图为追加新图（银红橙），原第 7 图存 alt/alt-CRH380AF-0251-1.png
+        "CRH380BJ-A-0504": "CRH380BJ-A-0504", "CRH380AJ": "CRH380AJ",
+        "CRH380D": "CRH380D",
+        "CRH380CL": "CRH380B", "CRH380BG": "CRH380B", "CRH380B": "CRH380B",
+        "CRH380BL": "CRH380B", "CRH380B货运": "CRH380B",
+        "CRH380A": "CRH380A", "CRH380AL": "CRH380A", "CRH380AN": "CRH380A",
+        "CRH380AF-0251": "CRH380AF-0251",
+        "CJ6": "CJ6",
+        // 2026-12-19 追加 8 图：CJ6F/CJ6F(2.0)/CRH5G/CRH5E/CRH5J-0501/CRH5A/CRH3A/CRH3A沈阳 各一图
+        "CJ6F": "CJ6F", "CJ6F(2.0)": "CJ6F-20",
+        "CRH5G": "CRH5G", "CRH5E": "CRH5E", "CRH5J-0501": "CRH5J-0501",
+        "CRH5A": "CRH5A", "CRH3A": "CRH3A", "CRH3A沈阳": "CRH3A-shenyang",
+        // 2026-12-19 自行渲染补齐没图车型（用户「你自己渲染啊/渲染图片」）：13 张渲染图覆盖 19 型，
+        // 同车头形态同图（CRH1A-A/1B 同 CRH1A，CRH2B/2C 同 CRH2A，CRH6A-A 同 CRH6A，CRH6F-A 同 CRH6F）；
+        // 渲染图源存 icon/model-heads/render-src/，涂装为示意、以实车为准
+        "CR400AF-Z": "CR400AF-Z", "CR300AF": "CR300AF", "CR300BF": "CR300BF",
+        // 2026-12-19 末批 10 图 13 名：顺序映射，CRH2G纵向/横向动卧同图，
+        // 末图 CRH1E NG/CRH1E/CRH1B/CRH1A 同图（10 图少于 13 名，待用户确认是否补图）
+        "CRH1A": "CRH1E-NG", "CRH1A-A": "CRH1A-A", "CRH1B": "CRH1E-NG", "CRH1E": "CRH1E-NG", "CRH1E NG": "CRH1E-NG",
+        "CRH2A": "CRH2A", "CRH2A-2460": "CRH2A-2460", "CRH2B": "CRH2B", "CRH2C": "CRH2C", "CRH2E": "CRH2E",
+        "CRH2G": "CRH2G", "CRH2G纵向动卧": "CRH2G-sleeper", "CRH2G横向动卧": "CRH2G-sleeper",
+        "CRH2J-0205": "CRH2J-0205",
+        "CRH3C": "CRH3C",
+        "CRH6A": "CRH6A", "CRH6A-A": "CRH6A", "CRH6F": "CRH6F", "CRH6F-A": "CRH6F",
+        "CJ1": "CJ1", "CJ2": "CJ2", "CJ5": "CJ5",
+    ]
 
     static let all: [TrainModel] = [
+        // 复兴号 CR450（样车，未投入运营）
+        .init(name: "CR450BF", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 400, designSpeed: 450, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CR450 样车「科技之光」，2024年12月29日发布，试验速度450 km/h，尚未投入运营。"),
+        .init(name: "CR450BF-A", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 400, designSpeed: 450, formation: "16辆长编组", powerConfig: "8M8T", capacity: nil,
+              note: "CR450BF 的16辆长编组型（A系列），车头图标同 CR450BF；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR450AF", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 400, designSpeed: 450, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CR450 样车「锐龙追梦」，2024年12月29日发布，试验速度450 km/h，尚未投入运营。"),
+        .init(name: "CR450AF-A", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 400, designSpeed: 450, formation: "16辆长编组", powerConfig: "8M8T", capacity: nil,
+              note: "CR450AF 的16辆长编组型（A系列），车头图标同 CR450AF；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR450AF-J-0004", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 400, designSpeed: 450, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CR450 平台高速综合检测列车（用户提供图名），具体参数待核，涂装以实车为准。"),
+        .init(name: "CR450BF-J-0005", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 400, designSpeed: 450, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CR450 平台高速综合检测列车（用户提供图名），具体参数待核，涂装以实车为准。"),
         // 复兴号
         .init(name: "CR400AF", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
               opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: 576,
@@ -39,24 +120,123 @@ enum TrainModelData {
         .init(name: "CR400AF-Z", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
               opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
               note: "智能动车组，配智能座舱等设施。"),
+        .init(name: "CR400AF-S", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "技术提升型智能动车组；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR400AF-BS", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "17辆超长编组", powerConfig: "8M9T", capacity: nil,
+              note: "技术提升型智能动车组超长编组型，车头图标同 CR400AF-S；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR400AF-AE", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "16辆长编组", powerConfig: "8M8T", capacity: nil,
+              note: "技术提升型智能动车组长编组型，车头图标同 CR400AF-S；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR400AF-X", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "智能3.0迭代升级型；具体参数待核，涂装以实车为准。"),
         .init(name: "CR400BF", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
               opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: 576,
               note: "复兴号中国标准动车组，时速350公里级。"),
         .init(name: "CR400BF-A", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
               opSpeed: 350, designSpeed: 400, formation: "16辆长编组", powerConfig: "8M8T", capacity: 1193,
               note: "CR400BF 的16辆长编组型。"),
+        .init(name: "CR400BF-G", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "耐高寒型，车头图标同 CR400BF；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR400BF-B", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "17辆超长编组", powerConfig: "8M9T", capacity: nil,
+              note: "超长编组型，车头图标同 CR400BF；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR400BF-C", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "智能动车组；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR400BF-C-5162", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CR400BF-C 车组 5162，冬奥主题涂装（雪花纹）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR400BF-0031", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CR400BF 车组 0031（用户提供图名），金色色带涂装；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR400BFG-0051", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CR400BFG 车组 0051，金色色带涂装；具体参数待核，涂装以实车为准。"),
         .init(name: "CR400BF-Z", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
               opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
               note: "智能动车组，配智能座舱等设施。"),
+        .init(name: "CR400BF-Z-0524", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: 578,
+              note: "杭州亚运主题列车「润泽江南」，虹韵紫涂装，2023年9月16日载客运行。"),
+        .init(name: "CR400BF-S", category: "复兴号", maker: "中车长春轨道客车股份有限公司/中车唐山机车车辆有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "技术提升型智能动车组，客室空间扩大、定员增加，2024年起交付。"),
+        .init(name: "CR400BF-X", category: "复兴号", maker: "中车长春轨道客车股份有限公司/中车唐山机车车辆有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: 619,
+              note: "智能3.0迭代升级型，应用CR450创新成果，2026年9月起投运（公开口径）。"),
+        .init(name: "CR400BF-J-0001", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 400, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "高速综合检测列车，CR450项目试验车，试验速度达453 km/h，车体下方警戒黄涂装。"),
+        .init(name: "CR400BF-J-0002", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 350, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "高速综合检测列车（用户提供图名）；公开口径同编号检测车为 CR400AF-J-0002，本条参数待核，涂装以实车为准。"),
+        .init(name: "CR400BF-J-0003", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 380, designSpeed: 400, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "高速综合检测列车，日常检测用途，龙凤呈祥检测版涂装（金色色带），2023年9月投用。"),
+        .init(name: "高速货运动车组", category: "复兴号", maker: "中车唐山机车车辆有限公司/中车长春轨道客车股份有限公司",
+              opSpeed: 350, designSpeed: 350, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "时速350公里高速货运动车组，货舱容积约820 m³、载重不低于110吨（唐山型公开口径），2020年12月下线。"),
         .init(name: "CR300AF", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
               opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "4M4T", capacity: 613,
               note: "复兴号时速250公里级动车组。"),
+        .init(name: "CR300AF(2.0)", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CR300AF 2.0 型（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR300AF-H(2.0)", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CR300AF 2.0 耐高寒型（用户提供图名）；具体参数待核，涂装以实车为准。"),
         .init(name: "CR300BF", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
               opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "4M4T", capacity: 613,
               note: "复兴号时速250公里级动车组。"),
+        .init(name: "CR300BF二阶段", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CR300BF 二阶段型（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR300BF-H", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "耐高寒型；具体参数待核，涂装以实车为准。"),
         .init(name: "CR200J", category: "复兴号", maker: "中车大连/大同/株洲等（动力集中型）",
               opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: nil, capacity: nil,
               note: "复兴号动力集中型动车组（绿巨人），编组辆数随交路调整。"),
+        .init(name: "CR200J-C", category: "复兴号", maker: "中车大连/大同/株洲等（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: nil, capacity: nil,
+              note: "CR200J 长编组型（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR200JC-9101", category: "复兴号", maker: "中车大连/大同/株洲等（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: nil, capacity: nil,
+              note: "CR200J-C 车组 9101（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR200J-H", category: "复兴号", maker: "中车大连/大同/株洲等（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: nil, capacity: nil,
+              note: "CR200J 耐高寒型（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "LCR200J3-B", category: "复兴号", maker: "待核（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: nil, capacity: nil,
+              note: "LCR200J3-B（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR200J3-B", category: "复兴号", maker: "待核（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: "1M8T", capacity: nil,
+              note: "CR200J3-B（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR200J3-B-2.0", category: "复兴号", maker: "待核（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: nil, capacity: nil,
+              note: "CR200J3-B 2.0 型（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR200J1-D", category: "复兴号", maker: "待核（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: "1M8T", capacity: nil,
+              note: "CR200J1-D（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR200J1-D(2.0)", category: "复兴号", maker: "待核（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: nil, capacity: nil,
+              note: "CR200J1-D 2.0 型（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR200JS-G", category: "复兴号", maker: "待核（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: "3M9T", capacity: nil,
+              note: "CR200JS-G（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR200JG-B(2.0)", category: "复兴号", maker: "待核（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: nil, capacity: nil,
+              note: "CR200JG-B 2.0 型（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR200JS-A(2.0)", category: "复兴号", maker: "待核（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: nil, capacity: nil,
+              note: "CR200JS-A 2.0 型（用户提供图名），车头图与 CR200JG-B(2.0) 相同；具体参数待核，涂装以实车为准。"),
+        .init(name: "CR200J-A", category: "复兴号", maker: "待核（动力集中型）",
+              opSpeed: 160, designSpeed: 160, formation: "动力集中编组", powerConfig: nil, capacity: nil,
+              note: "CR200J-A（用户提供图名），暂无单独车头图、暂共用 CR200JG-B(2.0) 图；具体参数待核，涂装以实车为准。"),
         // 和谐号 380 系列
         .init(name: "CRH380A", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
               opSpeed: 350, designSpeed: 380, formation: "8辆编组", powerConfig: "6M2T", capacity: 494,
@@ -76,6 +256,30 @@ enum TrainModelData {
         .init(name: "CRH380D", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
               opSpeed: 350, designSpeed: 380, formation: "8辆编组", powerConfig: "4M4T", capacity: 557,
               note: "新一代高速动车组。"),
+        .init(name: "CRH380AM", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 450, designSpeed: nil, formation: "6辆编组", powerConfig: nil, capacity: nil,
+              note: "高速试验列车（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CRH380BJ-0301", category: "和谐号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 400, designSpeed: 400, formation: "8辆编组", powerConfig: "6M2T", capacity: nil,
+              note: "高速综合检测列车 CRH380BJ 车组 0301（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CRH380BJ-A-0504", category: "和谐号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 385, designSpeed: nil, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "高速综合检测列车 CRH380BJ-A 车组 0504（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CRH380AJ", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 400, designSpeed: nil, formation: "8辆编组", powerConfig: "7M1T", capacity: nil,
+              note: "高速综合检测列车，含 0201、0202～0203、2808、2818（原公务车）等车组，车头图标同图；具体参数待核，涂装以实车为准。"),
+        .init(name: "CRH380BG", category: "和谐号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 350, designSpeed: 380, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "耐高寒型，车头图标同 CRH380B；具体参数待核，涂装以实车为准。"),
+        .init(name: "CRH380B货运", category: "和谐号", maker: "中车长春轨道客车股份有限公司/中车唐山机车车辆有限公司",
+              opSpeed: 350, designSpeed: 380, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CRH380B 货运型，车头图标同 CRH380B；具体参数待核，涂装以实车为准。"),
+        .init(name: "CRH380AN", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 350, designSpeed: 380, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "永磁电机试验车，车头图标同 CRH380A；具体参数待核，涂装以实车为准。"),
+        .init(name: "CRH380AF-0251", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 310, designSpeed: 350, formation: "8辆编组", powerConfig: "6M2T", capacity: 581,
+              note: "用户图名 CRH380AF-0251/0252～0259；公开口径为港铁动感号 CRH380A-0251～0259，银红橙涂装，涂装以实车为准。"),
         // 和谐号 CRH1
         .init(name: "CRH1A", category: "和谐号", maker: "青岛四方庞巴迪铁路运输设备有限公司",
               opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "5M3T", capacity: 668,
@@ -89,6 +293,9 @@ enum TrainModelData {
         .init(name: "CRH1E", category: "和谐号", maker: "青岛四方庞巴迪铁路运输设备有限公司",
               opSpeed: 250, designSpeed: 250, formation: "16辆长编组", powerConfig: "10M6T", capacity: 618,
               note: "卧铺动车组。"),
+        .init(name: "CRH1E NG", category: "和谐号", maker: "青岛四方庞巴迪铁路运输设备有限公司",
+              opSpeed: 250, designSpeed: nil, formation: "16辆长编组", powerConfig: nil, capacity: nil,
+              note: "CRH1E NG 型（用户提供图名）；具体参数待核，涂装以实车为准。"),
         // 和谐号 CRH2
         .init(name: "CRH2A", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
               opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "4M4T", capacity: 610,
@@ -102,10 +309,28 @@ enum TrainModelData {
         .init(name: "CRH2E", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
               opSpeed: 250, designSpeed: 250, formation: "16辆长编组", powerConfig: "8M8T", capacity: nil,
               note: "卧铺动车组。"),
+        .init(name: "CRH2A-2460", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CRH2A 车组 2460（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CRH2G", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 250, designSpeed: nil, formation: "8辆编组", powerConfig: nil, capacity: nil,
+              note: "耐高寒型（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CRH2G纵向动卧", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 250, designSpeed: nil, formation: "16辆长编组", powerConfig: nil, capacity: nil,
+              note: "纵向卧铺动车组，车头图标同横向动卧；具体参数待核，涂装以实车为准。"),
+        .init(name: "CRH2G横向动卧", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 250, designSpeed: nil, formation: "16辆长编组", powerConfig: nil, capacity: nil,
+              note: "横向卧铺动车组，车头图标同纵向动卧；具体参数待核，涂装以实车为准。"),
+        .init(name: "CRH2J-0205", category: "和谐号", maker: "中车青岛四方机车车辆股份有限公司",
+              opSpeed: 250, designSpeed: nil, formation: "8辆编组", powerConfig: nil, capacity: nil,
+              note: "综合检测列车 CRH2J 车组 0205（用户提供图名）；具体参数待核，涂装以实车为准。"),
         // 和谐号 CRH3 / CRH5
         .init(name: "CRH3A", category: "和谐号", maker: "中车长春轨道客车股份有限公司",
               opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
               note: "和谐号动车组。"),
+        .init(name: "CRH3A沈阳", category: "和谐号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
+              note: "CRH3A 沈阳局涂装（用户提供图名）；具体参数待核，涂装以实车为准。"),
         .init(name: "CRH3C", category: "和谐号", maker: "中车唐山机车车辆有限公司",
               opSpeed: 350, designSpeed: 350, formation: "8辆编组", powerConfig: "4M4T", capacity: 556,
               note: "时速350公里级动车组。"),
@@ -118,6 +343,9 @@ enum TrainModelData {
         .init(name: "CRH5G", category: "和谐号", maker: "中车长春轨道客车股份有限公司",
               opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "5M3T", capacity: nil,
               note: "耐高寒抗风沙型动车组。"),
+        .init(name: "CRH5J-0501", category: "和谐号", maker: "中车长春轨道客车股份有限公司",
+              opSpeed: 275, designSpeed: nil, formation: "8辆编组", powerConfig: "5M3T", capacity: nil,
+              note: "CRH5J 综合检测车 0501（用户提供图名）；具体参数待核，涂装以实车为准。"),
         // 城际市域
         .init(name: "CRH6A", category: "城际市域", maker: "中车青岛四方机车车辆股份有限公司",
               opSpeed: 200, designSpeed: 200, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
@@ -143,6 +371,12 @@ enum TrainModelData {
         .init(name: "CJ6", category: "城际市域", maker: "中车长春轨道客车股份有限公司",
               opSpeed: 160, designSpeed: 160, formation: "4辆编组", powerConfig: nil, capacity: nil,
               note: "城际动车组。"),
+        .init(name: "CJ6F", category: "城际市域", maker: "待核",
+              opSpeed: 160, designSpeed: nil, formation: "4辆编组", powerConfig: nil, capacity: nil,
+              note: "城际市域动车组（用户提供图名）；具体参数待核，涂装以实车为准。"),
+        .init(name: "CJ6F(2.0)", category: "城际市域", maker: "待核",
+              opSpeed: 160, designSpeed: nil, formation: "4辆编组", powerConfig: nil, capacity: nil,
+              note: "CJ6F 2.0 型（用户提供图名）；具体参数待核，涂装以实车为准。"),
     ]
 
     static let categories = ["复兴号", "和谐号", "城际市域"]
@@ -161,6 +395,68 @@ enum TrainModelData {
         let rest = String(s.dropFirst(m.name.count))
         let digits = rest.hasPrefix("-") ? String(rest.dropFirst()) : rest
         return !digits.isEmpty && digits.allSatisfy { $0.isNumber }
+    }
+
+    /// 交路查到的车组号 → 车型图标用型号名。
+    /// 特殊车组（有专属车头图）优先精确匹配，其次 S/Z/X/A 等变体归对应车型，
+    /// 再其次最长前缀母型；都对不上时回退去尾号的型号串（系列线条图标按前缀识别）。
+    static func iconModelName(forEmu emu: String) -> String {
+        let compact = emu.uppercased()
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "-", with: "")
+        let special: [String: String] = [
+            "CR400BF0031": "CR400BF-0031",
+            "CR400BFG0051": "CR400BFG-0051",
+            "CR400BFZ0524": "CR400BF-Z-0524",
+            "CR450AFJ0004": "CR450AF-J-0004",
+            "CR450BFJ0005": "CR450BF-J-0005",
+            "CR400BFJ0001": "CR400BF-J-0001",
+            "CR400BFJ0002": "CR400BF-J-0002",
+            "CR400BFJ0003": "CR400BF-J-0003",
+            "CR400BFC5162": "CR400BF-C-5162",
+            "CR200JC9101": "CR200JC-9101",
+            "CRH380BJ0301": "CRH380BJ-0301",
+            "CRH380BJA0504": "CRH380BJ-A-0504",
+            "CRH5J0501": "CRH5J-0501", "CRH2J0205": "CRH2J-0205", "CRH2A2460": "CRH2A-2460",
+            "CRH380AJ0201": "CRH380AJ", "CRH380AJ0202": "CRH380AJ",
+            "CRH380AJ0203": "CRH380AJ", "CRH380AJ2808": "CRH380AJ",
+            "CRH380AJ2818": "CRH380AJ",
+            // AF-0251/0252～0259（公开口径 CRH380A-0251～0259 港铁动感号）；0205 为用户追加写法一并归此图
+            "CRH380AF0251": "CRH380AF-0251", "CRH380A0251": "CRH380AF-0251",
+            "CRH380AF0252": "CRH380AF-0251", "CRH380A0252": "CRH380AF-0251",
+            "CRH380AF0253": "CRH380AF-0251", "CRH380A0253": "CRH380AF-0251",
+            "CRH380AF0254": "CRH380AF-0251", "CRH380A0254": "CRH380AF-0251",
+            "CRH380AF0255": "CRH380AF-0251", "CRH380A0255": "CRH380AF-0251",
+            "CRH380AF0256": "CRH380AF-0251", "CRH380A0256": "CRH380AF-0251",
+            "CRH380AF0257": "CRH380AF-0251", "CRH380A0257": "CRH380AF-0251",
+            "CRH380AF0258": "CRH380AF-0251", "CRH380A0258": "CRH380AF-0251",
+            "CRH380AF0259": "CRH380AF-0251", "CRH380A0259": "CRH380AF-0251",
+            "CRH380AF0205": "CRH380AF-0251", "CRH380A0205": "CRH380AF-0251",
+        ]
+        if let hit = special[compact] { return hit }
+        var base = compact
+        while let last = base.last, last.isNumber { base.removeLast() }
+        let variants: [String: String] = [
+            "CR450AFA": "CR450AF-A", "CR450BFA": "CR450BF-A",
+            "CR400AFA": "CR400AF-A", "CR400AFZ": "CR400AF-Z",
+            "CR400BFA": "CR400BF-A", "CR400BFZ": "CR400BF-Z",
+            "CR400BFS": "CR400BF-S", "CR400BFX": "CR400BF-X",
+            "CR400BFC": "CR400BF-C", "CR400BFG": "CR400BF-G", "CR400BFB": "CR400BF-B",
+            "CR400AFX": "CR400AF-X", "CR400AFS": "CR400AF-S",
+            "CR400AFBS": "CR400AF-BS", "CR400AFAE": "CR400AF-AE",
+            "CR300BFH": "CR300BF-H", "CR300AFH": "CR300AF-H(2.0)",
+            "CR200JC": "CR200J-C", "CR200JH": "CR200J-H", "LCR200J3B": "LCR200J3-B",
+            "CR200J3B": "CR200J3-B", "CR200J1D": "CR200J1-D",
+            "CR200JSG": "CR200JS-G", "CR200JGB": "CR200JG-B(2.0)",
+            "CR200JSA": "CR200JS-A(2.0)", "CR200JA": "CR200J-A",
+            "CRH380BG": "CRH380BG", "CRH380AN": "CRH380AN",
+            "CRH5J": "CRH5J-0501", "CJ6F": "CJ6F",
+            "CRH1AA": "CRH1A-A", "CRH6AA": "CRH6A-A", "CRH6FA": "CRH6F-A",
+        ]
+        if let hit = variants[base] { return hit }
+        if all.contains(where: { $0.name == base }) { return base }
+        if let m = model(forEmu: emu) { return m.name }
+        return base.isEmpty ? emu : base
     }
 }
 
@@ -240,6 +536,8 @@ struct TrainModelIconView: View {
                          windshield: Int, lights: Int, nose: Int) {
         let n = modelName.uppercased()
         switch true {
+        case n.hasPrefix("CR450AF"): return ("CR450AF 系列", .red, 16, 11, 0, 0, 0)
+        case n.hasPrefix("CR450BF"): return ("CR450BF 系列", .cyan, 16, 11, 0, 0, 1)
         case n.hasPrefix("CR400AF"): return ("CR400AF 系列", .red, 17, 12, 0, 0, 0)
         case n.hasPrefix("CR400BF"): return ("CR400BF 系列", .orange, 15, 13, 0, 1, 1)
         case n.hasPrefix("CR300"): return ("CR300 系列", .blue, 18, 15, 0, 2, 0)
@@ -260,6 +558,17 @@ struct TrainModelIconView: View {
     var seriesName: String { series.key }
 
     var body: some View {
+        if let key = TrainModelData.headImages[modelName],
+           let img = UIImage(named: "ModelHead-\(key)") {
+            Image(uiImage: img).resizable().scaledToFit()
+                .frame(width: size, height: size)
+                .accessibilityLabel("\(modelName)车头图")
+        } else {
+            lineIcon
+        }
+    }
+
+    private var lineIcon: some View {
         Canvas { ctx, sz in
             let k = sz.width / 100
             let line = colorScheme == .dark ? Color.white : Color.black
@@ -384,6 +693,7 @@ struct TrainModelListView: View {
         if q.isEmpty { return TrainModelData.all }
         return TrainModelData.all.filter {
             $0.name.uppercased().contains(q) || $0.maker.contains(search) || $0.category.contains(search)
+                || ($0.note?.contains(search) ?? false)
         }
     }
 

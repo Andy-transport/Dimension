@@ -1563,7 +1563,7 @@ struct TrainIconPickerView: View {
             VStack(spacing: 4) {
                 Group {
                     if let img = CustomTrainIcon.image(selected: true) { Image(uiImage: img).resizable() }
-                    else { Image("TrainTabIcon").resizable() }
+                    else { Image("TrainTabIconBlack").resizable() }
                 }.frame(width: 44, height: 44)
                 Text("选中").font(.caption).foregroundColor(.secondary)
             }
@@ -1578,12 +1578,12 @@ struct TrainIconPickerView: View {
             VStack(alignment: .trailing, spacing: 8) {
                 PhotosPicker(selection: $item, matching: .images) { Text("从相册选图") }
                 if CustomTrainIcon.image(selected: true) != nil {
-                    Button("恢复默认蓝色车头", role: .destructive) { CustomTrainIcon.reset(); refresh += 1 }
+                    Button("恢复默认黑色车头", role: .destructive) { CustomTrainIcon.reset(); refresh += 1 }
                 }
             }
         }
         .id(refresh)
-        Text("自选图只存本机，自动抠图去底仅保留线条：选中线条黑色、未选中灰色，底透明；不选则用默认蓝色车头。")
+        Text("自选图只存本机，自动抠图去底仅保留线条：选中线条黑色、未选中灰色，底透明；不选则用默认黑色车头。")
             .font(.caption).foregroundColor(.secondary)
         .onChange(of: item) { newItem in
             guard let newItem else { return }

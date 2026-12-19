@@ -29,6 +29,81 @@ struct TrainModel: Identifiable, Hashable {
         if let c = capacity { parts.append("定员 \(c) 人") }
         return parts.joined(separator: " · ")
     }
+
+    /// 用途定位（公开事实自有整理）
+    var purpose: String {
+        let n = name
+        if n.contains("-J") || n.contains("J-0") || n.hasPrefix("CRH380AJ") || n.hasPrefix("CRH380BJ")
+            || n.hasPrefix("CRH5J") || n.hasPrefix("CRH2J") { return "高速综合检测 / 试验" }
+        if n.contains("货运") { return "高速货运" }
+        if n.contains("动卧") || n.hasSuffix("E") && n.hasPrefix("CRH") { return "卧铺动车组" }
+        if category == "城际市域" { return "城际 / 市域客运" }
+        if n.hasPrefix("CR200J") || n.hasPrefix("LCR200J") { return "普速干线客运（动力集中）" }
+        if opSpeed >= 350 { return "高速干线客运" }
+        return "快速 / 城际客运"
+    }
+
+    /// 车型介绍：参考公开资料的事实（平台、速度等级、编组与用途）自有整理成文，
+    /// 不搬运第三方站点原文；未核实的具体参数不在此编造。
+    var introduction: String {
+        let n = name
+        var parts: [String] = []
+        // 平台与来历
+        if n.hasPrefix("CR450") {
+            parts.append("\(n) 属于 CR450 科技创新工程，是复兴号中国标准动车组的下一代产品。2024年12月29日，CR450AF 与 CR450BF 两列样车在北京国家铁道试验中心亮相，目标运营时速 400 公里、试验时速 450 公里。公开报道称其通过气动减阻、全要素轻量化和永磁牵引等技术，力争在 400 公里时速下把能耗、噪声和制动距离控制在与既有复兴号 350 公里时速运行时相当的水平；样车之后还要经历线路试验与运用考核，何时批量投入商业运营以国铁集团公布为准。")
+        } else if n.hasPrefix("CR400") {
+            parts.append("\(n) 属于复兴号 CR400 系列，即中国标准动车组。这一平台 2013 年启动研制，2017 年 6 月定名「复兴号」并在京沪高铁首发，随后承担时速 350 公里运营。不同厂家生产的同速度等级列车采用统一标准，可重联运行、互相救援，关键部件统型互换；8 辆编组为 4 动 4 拖，长编组与超长编组在此基础上扩编，以适应京沪、京广等大客流干线。")
+            if n.contains("-Z") || n.contains("-S") || n.contains("-X") {
+                parts.append("带 Z、S、X 后缀的为智能型及后续技术提升型，在标准型基础上强化智能服务与旅客界面，如智能座舱、座椅服务设施、车厢状态感知等；其中智能动车组曾在京张高铁等线路承担自动驾驶（ATO）等智能化运用。具体配置随批次不同，以实车为准。")
+            }
+            if n.contains("-C") {
+                parts.append("带 C 后缀的为耐高寒型，针对严寒地区做了抗风、沙、雨、雪、雾等适应性设计，可在零下 40 摄氏度环境下运行，主要服务京哈等寒冷地区干线。")
+            }
+            if n.contains("-G") && !n.contains("-J") {
+                parts.append("带 G 后缀的为高寒型，针对严寒地区做了抗风、沙、雨、雪、雾等适应性设计，可在零下 40 摄氏度环境下运行。")
+            }
+        } else if n.hasPrefix("CR300") {
+            parts.append("\(n) 属于复兴号 CR300 系列，是时速 250 公里级的动力分散型动车组，2020 年底起陆续投入运营。它承接中国标准动车组的统型思路，面向 250 公里级客运专线和城际铁路，用来逐步更新早期和谐号 250 公里级车型；8 辆编组、4 动 4 拖，可重联运行。")
+        } else if n.hasPrefix("CR200J") || n.hasPrefix("LCR200J") {
+            parts.append("\(n) 属于复兴号 CR200J 系列，是时速 160 公里级的动力集中型动车组，2019 年春运起投入运营，因绿色涂装被车迷称为「绿巨人」。它由动力车、拖车和控制车组成，动力集中在动力车上，编组辆数可按客流调整；主要用于普速干线提质升级，替代部分既有普速旅客列车，乘坐环境和运行品质较传统绿皮车有明显提升。")
+        } else if n.hasPrefix("CRH380") {
+            parts.append("\(n) 属于和谐号 CRH380 系列，是 2010 年前后推出的新一代高速动车组，设计时速 380 公里、运营时速 350 公里，曾是京沪、沪杭等高速干线的主力车型。CRH380A/AL 为四方平台，CRH380B/BL/CL 为长客与唐山平台，CRH380D 为四方平台；长编组车型以 16 辆编组承担大客流区段。")
+        } else if n.hasPrefix("CRH1") {
+            parts.append("\(n) 属于和谐号 CRH1 系列，由青岛四方庞巴迪生产，源于庞巴迪 Regina 平台，时速 250 公里级，5 动 3 拖（16 辆长编组为 10 动 6 拖）。该系列早期主要用于广深、沪宁等城际与快速客运，其中 CRH1E 为 16 辆卧铺动车组。")
+        } else if n.hasPrefix("CRH2") {
+            parts.append("\(n) 属于和谐号 CRH2 系列，由中车四方生产，技术源于日本新干线 E2 系平台并国产化改进。CRH2A 为时速 250 公里级 8 辆编组，CRH2B 为 16 辆长编组，CRH2C 提升到时速 350 公里级并曾用于京津城际，CRH2E 为卧铺动车组；该系列是中国动车组国产化的早期主力之一。")
+        } else if n.hasPrefix("CRH3") {
+            parts.append("\(n) 属于和谐号 CRH3 系列，技术源于西门子 Velaro 平台。CRH3C 为时速 350 公里级 8 辆编组，曾用于京津城际等高速线路；CRH3A 为时速 250 公里级车型，由中车长客生产，面向快速与城际客运。")
+        } else if n.hasPrefix("CRH5") {
+            parts.append("\(n) 属于和谐号 CRH5 系列，由中车长客生产，技术源于阿尔斯通 Pendolino 平台，时速 250 公里级、5 动 3 拖。该系列以耐寒设计见长，长期用于东北、西北等寒冷地区；CRH5G 为耐高寒抗风沙型，曾服务兰新高铁，CRH5E 为卧铺动车组。")
+        } else if n.hasPrefix("CRH6") {
+            parts.append("\(n) 属于和谐号 CRH6 系列城际动车组，由中车四方生产，面向城际铁路站距短、停站密的特点，强调快起快停、大载客量和快速乘降。CRH6A 为时速 200 公里级，CRH6F 为时速 160 公里级，均有 8 辆与 4 辆编组，短编组可重联运行。")
+        } else if n.hasPrefix("CJ") {
+            parts.append("\(n) 属于 CJ 系列城际市域动车组，时速 160 公里级，面向城际与市域铁路通勤化运营，强调快起快停和大载客量，通常为 4 辆编组并可重联。")
+        } else if n.contains("货运") {
+            parts.append("时速 350 公里高速货运动车组 2020 年 12 月下线，把动车组技术用于高附加值货物与快递运输，货舱为大开门、模块化装载设计，公开口径载重不低于 110 吨。它不载客，运用方式与客运列车不同。")
+        } else {
+            parts.append("\(n) 为\(category)动车组，公开资料相对有限，本页只列已核实的平台与参数，未核实内容留空。")
+        }
+        // 特殊用途补充
+        if purpose.contains("检测") {
+            parts.append("带 J 的为综合检测列车，车上装有轨道、接触网、信号等检测设备，定期在高速线路上运行采集数据，为线路养护和新线开通提供依据；它不承担载客任务，涂装和设备配置与载客列车不同。")
+        }
+        if n.contains("动卧") {
+            parts.append("动卧即卧铺动车组，用于夕发朝至的长途夜间运行；纵向与横向指铺位布置方向不同，纵向铺位私密性更好，横向铺位更接近传统卧铺布局。")
+        }
+        if n.hasPrefix("CRH380AF-0251") {
+            parts.append("该车组公开口径为港铁「动感号」，用于广深港高铁香港段，2018 年随香港段开通投入服务，定员 581 人。")
+        }
+        // 本车参数小结（只写已收录字段）
+        var spec = "本条收录参数：\(formation)，运营时速 \(opSpeed) 公里"
+        if let d = designSpeed { spec += "，设计时速 \(d) 公里" }
+        if let pc = powerConfig { spec += "，动力配置 \(pc)" }
+        if let c = capacity { spec += "，定员约 \(c) 人（随席位布局可能不同）" }
+        spec += "；制造商为\(maker)。未收录的字段表示公开口径尚未核实，不作推测。"
+        parts.append(spec)
+        return parts.joined(separator: "\n\n")
+    }
 }
 
 enum TrainModelData {
@@ -857,6 +932,18 @@ struct TrainModelDetailView: View {
                 .padding()
                 .ttSolidCard()
 
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("车型介绍").font(.subheadline).foregroundColor(.secondary)
+                    Text(model.introduction)
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("介绍参考公开资料自有整理，参数以实车与运营单位公布为准。")
+                        .font(.caption2).foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+                .ttSolidCard()
+
                 paramGroup("性能", rows: [
                     ("运营速度", "\(model.opSpeed) km/h"),
                     ("设计速度", model.designSpeed.map { "\($0) km/h" }),
@@ -865,6 +952,11 @@ struct TrainModelDetailView: View {
                 ])
                 paramGroup("载客", rows: [
                     ("定员", model.capacity.map { "\($0) 人" }),
+                ])
+                paramGroup("基本信息", rows: [
+                    ("类别", model.category),
+                    ("制造商", model.maker),
+                    ("用途", model.purpose),
                 ])
 
                 // 同系列相关车型

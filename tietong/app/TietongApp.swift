@@ -75,7 +75,7 @@ struct TietongApp: App {
 
 
 // 底栏/iPad 顶栏选中实心、未选中空心：深色选中白、浅色选中黑，文字系统默认不变色
-// （车次蓝车头例外，选中蓝/未选中白）。
+// （车次默认车头：选中黑（深色白）/未选中灰白）。
 // (27) 在 View 层读 colorScheme 后文字已随深浅变白/变黑，但交路选中图标仍看不见：
 // 真根因是交路符号的 .fill 变体不存在（arrow.triangle.branch 无填充版），
 // Image(systemName:) 静默渲染为空，选中格只剩黑底。其余 tab 的 .fill 符号均存在。
@@ -266,7 +266,7 @@ struct RootTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             TrainQueryView()
-                .tabItem { Label { Text("车次") } icon: { Group { if let custom = CustomTrainIcon.image(selected: selectedTab == 0) { Image(uiImage: custom).resizable().scaledToFit().frame(width: 28, height: 28).clipped() } else { Image(selectedTab == 0 ? "TrainTabIcon" : "TrainTabIconWhite").resizable().scaledToFit().frame(width: 28, height: 28) } }.id(iconRefresh) } }
+                .tabItem { Label { Text("车次") } icon: { Group { if let custom = CustomTrainIcon.image(selected: selectedTab == 0) { Image(uiImage: custom).resizable().scaledToFit().frame(width: 28, height: 28).clipped() } else { Image(selectedTab == 0 ? (colorScheme == .dark ? "TrainTabIconWhite" : "TrainTabIconBlack") : "TrainTabIconWhite").resizable().scaledToFit().frame(width: 28, height: 28) } }.id(iconRefresh) } }
                 .tag(0)
             RoutingQueryView()
                 .tabItem { Label { Text("交路") } icon: { Image(systemName: "arrow.triangle.branch").fontWeight(selectedTab == 1 ? .black : .regular) } }

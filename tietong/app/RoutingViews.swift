@@ -223,8 +223,12 @@ struct TimeSpaceDiagramView: View {
         return allLines.max(by: { $0.stationOrder.count < $1.stationOrder.count })?.stationOrder ?? []
     }
 
-    /// 站名线顺序：只保留骨架区段站；支线/中间插入站只收「夹在两个骨架站之间」
-    /// 且停靠车次较多的，上限封顶，区段外站不进图（修站名线塞满支线站）。
+    /// 站名线顺序：骨架站按给定顺序，中间插入站只收「夹在两个相邻骨架站之间」
+    /// 的站（区段投票），区段内按各车次停站时刻位置的中位数排序。
+    /// 旧单趟插入会被跳站/支线车次带偏：如哈大 G701 跳沈阳北经沈阳到四平东，
+    /// 把四平东/铁岭西插到沈阳北之后、南段营口东/海城西错位（2026-12-19 真机图）。
+    /// 区段投票只认相邻骨架站之间的停靠，跳站车次（前后骨架站不相邻）不投票，
+    /// 支线站（如长春/吉林之于哈大）进不了图；排序取中位数不受单趟带偏。
     private func stationSequence(_ allLines: [Line]) -> [String] {
         let backbone: [String]
         if let given = backboneStations, given.count >= 2 {
@@ -234,43 +238,69 @@ struct TimeSpaceDiagramView: View {
         } else if let longest = allLines.max(by: { $0.stationOrder.count < $1.stationOrder.count }) {
             backbone = longest.stationOrder
         } else { return [] }
-        var seq: [String] = []
-        for st in backbone where !seq.contains(st) { seq.append(st) }
-        let backboneSet = Set(seq)
-        // 候选插入站：某趟车上位于两个骨架站之间（前后都有骨架站），按停靠趟数排序
-        var freq: [String: Int] = [:]
+        var backboneSeq: [String] = []
+        for st in backbone where !backboneSeq.contains(st) { backboneSeq.append(st) }
+        guard backboneSeq.count >= 2 else { return backboneSeq }
+        var backboneIndex: [String: Int] = [:]
+        for (i, st) in backboneSeq.enumerated() { backboneIndex[st] = i }
+        // 区段投票：候选站 -> 区段号（骨架站 i 与 i+1 之间）-> 票数/位置分数
+        var segmentVotes: [String: [Int: Int]] = [:]
+        var segmentFractions: [String: [Int: [Double]]] = [:]
         for line in allLines {
             let order = line.stationOrder
-            guard let firstB = order.firstIndex(where: { backboneSet.contains($0) }),
-                  let lastB = order.lastIndex(where: { backboneSet.contains($0) }),
-                  lastB > firstB else { continue }
-            for st in order[firstB...lastB] where !backboneSet.contains(st) {
-                freq[st, default: 0] += 1
+            var firstMinute: [String: Int] = [:]
+            for point in line.points where firstMinute[point.station] == nil {
+                firstMinute[point.station] = point.minutes
             }
-        }
-        let cap = backboneStations != nil ? 20 : 12
-        let allowed = Set(freq.sorted { $0.value > $1.value }.prefix(cap).map(\.key))
-        // 插入站必须夹在两个已入图站之间（前后都有已知站），区段外/支线尾巴站不进图
-        for line in allLines {
-            for (i, station) in line.stationOrder.enumerated()
-            where allowed.contains(station) && !seq.contains(station) && i > 0 {
-                guard let idx = seq.firstIndex(of: line.stationOrder[i - 1]),
-                      let nk = line.stationOrder.dropFirst(i + 1).first(where: { seq.contains($0) }),
-                      let nIdx = seq.firstIndex(of: nk), nIdx != idx else { continue }
-                if nIdx < idx {
-                    seq.insert(station, at: idx)
-                } else if nIdx > idx + 1,
-                          let t0 = line.points.first(where: { $0.station == line.stationOrder[i - 1] })?.minutes,
-                          let t1 = line.points.first(where: { $0.station == station })?.minutes,
-                          let t2 = line.points.first(where: { $0.station == nk })?.minutes,
-                          t2 > t0 {
-                    let frac = Double(t1 - t0) / Double(t2 - t0)
-                    let pos = idx + max(1, min(nIdx - idx, Int((frac * Double(nIdx - idx)).rounded())))
-                    seq.insert(station, at: pos)
-                } else {
-                    seq.insert(station, at: idx + 1)
+            var seenInLine = Set<String>()
+            for (i, station) in order.enumerated() where backboneIndex[station] == nil {
+                guard seenInLine.insert(station).inserted,
+                      let prev = order[..<i].last(where: { backboneIndex[$0] != nil }),
+                      let next = order.dropFirst(i + 1).first(where: { backboneIndex[$0] != nil }),
+                      let pi = backboneIndex[prev], let ni = backboneIndex[next],
+                      abs(pi - ni) == 1 else { continue }
+                let segment = min(pi, ni)
+                segmentVotes[station, default: [:]][segment, default: 0] += 1
+                if let tp = firstMinute[prev], let tc = firstMinute[station],
+                   let tn = firstMinute[next], tn != tp {
+                    var fraction = Double(tc - tp) / Double(tn - tp)
+                    if pi > ni { fraction = 1 - fraction }
+                    if fraction >= -0.2 && fraction <= 1.2 {
+                        segmentFractions[station, default: [:]][segment, default: []]
+                            .append(min(1, max(0, fraction)))
+                    }
                 }
             }
+        }
+        struct Candidate { var station: String; var segment: Int; var votes: Int; var median: Double }
+        var candidates: [Candidate] = []
+        for (station, votesBySegment) in segmentVotes {
+            guard let best = votesBySegment.max(by: { a, b in
+                a.value != b.value ? a.value < b.value : a.key > b.key
+            }) else { continue }
+            let fractions = (segmentFractions[station]?[best.key] ?? []).sorted()
+            let median = fractions.isEmpty ? 0.5 : fractions[fractions.count / 2]
+            candidates.append(Candidate(station: station, segment: best.key,
+                                        votes: best.value, median: median))
+        }
+        // 票数多者优先入图，上限封顶；同票按站名定序，避免字典序不确定
+        candidates.sort {
+            $0.votes != $1.votes ? $0.votes > $1.votes : $0.station < $1.station
+        }
+        let cap = backboneStations != nil ? 20 : 12
+        var bySegment: [Int: [Candidate]] = [:]
+        for candidate in candidates.prefix(cap) {
+            bySegment[candidate.segment, default: []].append(candidate)
+        }
+        var seq: [String] = []
+        for (i, station) in backboneSeq.enumerated() {
+            seq.append(station)
+            let inserted = (bySegment[i] ?? []).sorted {
+                if $0.median != $1.median { return $0.median < $1.median }
+                if $0.votes != $1.votes { return $0.votes > $1.votes }
+                return $0.station < $1.station
+            }
+            seq.append(contentsOf: inserted.map(\.station))
         }
         return seq
     }
@@ -1619,7 +1649,7 @@ struct SettingsView: View {
                    title: "版权说明") { AboutCopyrightView() }
             divider
             navRow(icon: "books.vertical.fill", color: Color(red: 0.55, green: 0.58, blue: 0.62),
-                   title: "关于", value: "1.0.0 (60)") { AboutView() }
+                   title: "关于", value: "1.0.0 (61)") { AboutView() }
         }
         .background(Color(UIColor.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -1726,7 +1756,7 @@ private struct SettingsGeneralView: View {
                         Label("版本更新", systemImage: "arrow.triangle.2.circlepath")
                             .foregroundColor(.primary)
                         Spacer()
-                        Text("1.0.0 (60)").foregroundColor(.secondary)
+                        Text("1.0.0 (61)").foregroundColor(.secondary)
                     }
                 }
             }
@@ -1740,7 +1770,7 @@ private struct SettingsGeneralView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (60)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (61)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1794,7 +1824,7 @@ struct AboutView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (60)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (61)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1806,7 +1836,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (60)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (61)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)

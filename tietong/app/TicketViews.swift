@@ -390,7 +390,7 @@ struct TicketSectionView: View {
             }
             if let live {
                 HStack(spacing: 8) {
-                    Chip(text: live.canBuy ? "可购" : "不可购", highlighted: live.canBuy)
+                    Chip(text: live.canBuy ? "可购" : "不可购", highlighted: live.canBuy, tintOverride: live.canBuy ? .green : .gray)
                     Text("\(live.fromName) \(live.departure) 发 → \(live.toName) \(live.arrival) 到")
                         .font(.caption).foregroundColor(.secondary)
                 }

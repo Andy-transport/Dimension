@@ -159,8 +159,9 @@ struct Chip: View {
     var text: String
     var highlighted: Bool = false
     var typePrefix: String? = nil
+    var tintOverride: Color? = nil
     var body: some View {
-        let tint = typePrefix.map { TrainTypeColor.color(forPrefix: $0) } ?? .blue
+        let tint = tintOverride ?? typePrefix.map { TrainTypeColor.color(forPrefix: $0) } ?? .blue
         Text(text)
             .font(.caption)
             .foregroundColor(highlighted
@@ -1307,6 +1308,9 @@ struct CompareResultsView: View {
 
     // 单车次调图对比：在最新包内按两个日期取实际开行版本。
     // 同号多版（如 G1）分别显示，某日不开行不拿另一版冒充。
+    // 版式按用户 2026-12-19 对比结果效果图：头图横幅 + 时间线主卡 + 版本卡 +
+    // 开行对比卡 + 结论卡 + 橙色数据提示 + 交路卡 + 余票卡；不用蓝色主题，
+    // 中性系统色 + 车次类型色（G 金黄）+ 开行绿 / 提示橙。
     @ViewBuilder
     private func singleTrainBody(code: String) -> some View {
         let pack = OfflineData.shared
@@ -1317,62 +1321,166 @@ struct CompareResultsView: View {
             VStack(spacing: 12) {
                 if !variants.isEmpty {
                     let shown = newTrain ?? oldTrain ?? variants[0]
-                    VStack(alignment: .leading, spacing: 8) {
+                    // 头图横幅：大字车次号水印 + 车头图（不冒充具体车型）
+                    ZStack {
+                        Text(code)
+                            .font(.system(size: 72, weight: .heavy, design: .rounded))
+                            .italic()
+                            .foregroundColor(.primary.opacity(0.08))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.4)
+                        if let icon = UIImage(named: "SplashIcon") {
+                            Image(uiImage: icon)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(height: 96)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 128)
+                    .ttSolidCard(cornerRadius: 18)
+                    // 主卡：车次号胶囊 + 类型 + 区段，调图前/后时间线
+                    VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 8) {
-                            Text(code).font(.title3).bold()
+                            Text(code)
+                                .font(.headline).bold()
+                                .foregroundColor(TrainTypeColor.textColor(forPrefix: shown.prefix))
+                                .padding(.horizontal, 14).padding(.vertical, 6)
+                                .background(TrainTypeColor.color(forPrefix: shown.prefix), in: Capsule())
+                                .overlay {
+                                    if shown.prefix == "C" {
+                                        Capsule().stroke(Color.secondary.opacity(0.6), lineWidth: 1)
+                                    }
+                                }
                             Chip(text: shown.typeName, highlighted: true, typePrefix: shown.prefix)
                             Spacer()
                             Text(headerRouteText(oldTrain: oldTrain, newTrain: newTrain, fallback: shown))
                                 .font(.caption).foregroundColor(.secondary)
                                 .multilineTextAlignment(.trailing)
                         }
-                        if pack.isPostAdjustment(before) || !pack.isPostAdjustment(after) {
-                            Text("日期提醒：当前两个日期没有跨过 2026-12-28 调图日，下面只能比较所选日期，不能代表调图前后。")
-                                .font(.caption).foregroundColor(.orange)
-                        }
-                        if let oldTrain, let r = pack.fullResult(for: oldTrain) {
-                            Text("调图前 \(OfflineCache.dayText(before))：\(oldTrain.fromName) \(fmtMin(r.departMin)) 发 → \(oldTrain.toName) \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) 到 · 历时 \(fmtDuration(r.durationMin))")
-                                .font(.caption).foregroundColor(.secondary)
-                            Text("走行线路：\(routeText(oldTrain, pack: pack))")
-                                .font(.caption).foregroundColor(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            Text("调图前 \(OfflineCache.dayText(before))：该日无 \(code) 开行记录。")
-                                .font(.caption).foregroundColor(.secondary)
-                        }
-                        if let newTrain, let r = pack.fullResult(for: newTrain) {
-                            Text("调图后 \(OfflineCache.dayText(after))：\(newTrain.fromName) \(fmtMin(r.departMin)) 发 → \(newTrain.toName) \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) 到 · 历时 \(fmtDuration(r.durationMin))")
-                                .font(.caption).foregroundColor(.secondary)
-                            Text("走行线路：\(routeText(newTrain, pack: pack))")
-                                .font(.caption).foregroundColor(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            Text("调图后 \(OfflineCache.dayText(after))：该日无 \(code) 开行记录。12 月 28 日后数据不完整，查不到不等于取消。")
-                                .font(.caption).foregroundColor(.orange)
-                        }
-                        if variants.count > 1 {
-                            Divider()
-                            Text("\(code) 在离线包中有 \(variants.count) 版：")
-                                .font(.caption).bold()
-                            ForEach(variants) { variant in
-                                Text("\(variant.fromName) → \(variant.toName) · \(pack.serviceRangeText(for: variant))")
-                                    .font(.caption).foregroundColor(.secondary)
+                        ZStack(alignment: .topLeading) {
+                            Rectangle()
+                                .fill(Color.primary.opacity(0.16))
+                                .frame(width: 2)
+                                .frame(maxHeight: .infinity)
+                                .offset(x: 4)
+                                .padding(.vertical, 10)
+                            VStack(alignment: .leading, spacing: 14) {
+                                if let oldTrain, let r = pack.fullResult(for: oldTrain) {
+                                    compareTimelineRow(
+                                        label: "调图前", sublabel: "(\(OfflineCache.dayText(before)))",
+                                        content: "\(oldTrain.fromName) \(fmtMin(r.departMin)) 发 → \(oldTrain.toName) \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) 到\n历时 \(fmtDuration(r.durationMin))")
+                                    compareTimelineRow(
+                                        label: "走行线路", sublabel: nil,
+                                        content: routeText(oldTrain, pack: pack),
+                                        contentColor: .secondary)
+                                } else {
+                                    compareTimelineRow(
+                                        label: "调图前", sublabel: "(\(OfflineCache.dayText(before)))",
+                                        content: "该日无 \(code) 开行记录。",
+                                        contentColor: .secondary)
+                                }
+                                if let newTrain, let r = pack.fullResult(for: newTrain) {
+                                    compareTimelineRow(
+                                        label: "调图后", sublabel: "(\(OfflineCache.dayText(after)))",
+                                        content: "\(newTrain.fromName) \(fmtMin(r.departMin)) 发 → \(newTrain.toName) \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) 到\n历时 \(fmtDuration(r.durationMin))")
+                                    compareTimelineRow(
+                                        label: "走行线路", sublabel: nil,
+                                        content: routeText(newTrain, pack: pack),
+                                        contentColor: .secondary)
+                                } else {
+                                    compareTimelineRow(
+                                        label: "调图后", sublabel: "(\(OfflineCache.dayText(after)))",
+                                        content: "该日无 \(code) 开行记录。12 月 28 日后数据不完整，查不到不等于取消。",
+                                        contentColor: .orange)
+                                }
                             }
                         }
-                        Divider()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .ttSolidCard(cornerRadius: 18)
+                    // 版本卡
+                    if variants.count > 1 {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "tram.fill")
+                                    .foregroundColor(.primary)
+                                Text("\(code) 在离线包中有 \(variants.count) 版：")
+                                    .font(.headline)
+                            }
+                            ForEach(variants) { variant in
+                                Button {
+                                    if let result = pack.fullResult(for: variant),
+                                       let f = pack.station(named: variant.fromName),
+                                       let t = pack.station(named: variant.toName) {
+                                        onSelectTrain?(result, f, t,
+                                                       pack.runs(variant, on: after) ? after : before)
+                                    }
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Text("\(variant.fromName) → \(variant.toName)")
+                                            .foregroundColor(.primary)
+                                        Text("·").foregroundColor(.secondary)
+                                        Text(pack.serviceRangeText(for: variant))
+                                            .foregroundColor(.secondary)
+                                        Spacer()
+                                        Image(systemName: "chevron.right")
+                                            .font(.caption).foregroundColor(.secondary)
+                                    }
+                                    .font(.subheadline)
+                                    .padding(.horizontal, 14).padding(.vertical, 10)
+                                    .ttInnerCard(cornerRadius: 12)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .ttSolidCard(cornerRadius: 18)
+                    }
+                    // 开行对比卡
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "calendar")
+                            Text("调图前后对比").font(.headline)
+                        }
                         singleDayRow(title: "调图前", date: before, train: oldTrain, pack: pack)
                         singleDayRow(title: "调图后", date: after, train: newTrain, pack: pack)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .ttSolidCard(cornerRadius: 18)
+                    // 结论卡
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "info.circle.fill")
+                            .foregroundColor(.primary)
                         Text(singleConclusion(oldTrain: oldTrain, newTrain: newTrain))
                             .font(.subheadline).bold()
-                        if pack.postAdjustmentIncomplete && pack.isPostAdjustment(after) {
-                            Text("数据残缺：12 月 28 日后包内仅 \(pack.runningCount(on: after)) 趟，T/K 新字头等大量车次尚未收录；本页结论只对已收录数据成立，实际以 12306 和车站公告为准。")
-                                .font(.caption).foregroundColor(.orange)
-                        }
-                        if newTrain == nil, let oldTrain {
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .ttSolidCard(cornerRadius: 18)
+                    if pack.isPostAdjustment(before) || !pack.isPostAdjustment(after) {
+                        compareWarningCard("日期提醒：当前两个日期没有跨过 2026-12-28 调图日，上面只能比较所选日期，不能代表调图前后。")
+                    }
+                    if pack.postAdjustmentIncomplete && pack.isPostAdjustment(after) {
+                        compareWarningCard("数据提示：12 月 28 日后包内仅 \(pack.runningCount(on: after)) 趟，T/K 新字头等大量车次尚未收录；本页结论只对已收录数据成立，实际以 12306 和车站公告为准。")
+                    }
+                    if newTrain == nil, let oldTrain {
+                        VStack(alignment: .leading, spacing: 8) {
                             renumberSection(train: oldTrain)
                         }
-                        // 交路常显：调图后有车看调图后车次交路；无车且有疑似改号看候选；
-                        // 无候选看调图前车次交路并注明。交路是联网运用记录，非未来图定保证。
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .ttSolidCard(cornerRadius: 18)
+                    }
+                    // 交路卡：调图后有车看调图后车次交路；无车且有疑似改号看候选；
+                    // 无候选看调图前车次交路并注明。交路是联网运用记录，非未来图定保证。
+                    VStack(alignment: .leading, spacing: 8) {
                         if newTrain != nil {
                             RoutingSectionView(trainCode: code, title: "调图后交路", date: after, postAdjustmentOnly: true)
                         } else if let oldTrain,
@@ -1383,22 +1491,22 @@ struct CompareResultsView: View {
                         }
                         Text("交路来自联网运用记录（最近担当车组与担当顺序），调图后实际担当以开行日为准。")
                             .font(.caption2).foregroundColor(.secondary)
-                        if let newTrain, let r = pack.fullResult(for: newTrain),
-                           let f = pack.station(named: newTrain.fromName),
-                           let t = pack.station(named: newTrain.toName) {
-                            TicketSectionView(code: code, from: f, to: t, date: after,
-                                              departText: fmtMin(r.departMin))
-                            if let onSelectTrain {
-                                Button("查看全部停站时刻") {
-                                    onSelectTrain(r, f, t, after)
-                                }
-                                .ttGlassButton()
-                            }
-                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
-                    .ttSolidCard()
+                    .ttSolidCard(cornerRadius: 18)
+                    if let newTrain, let r = pack.fullResult(for: newTrain),
+                       let f = pack.station(named: newTrain.fromName),
+                       let t = pack.station(named: newTrain.toName) {
+                        TicketSectionView(code: code, from: f, to: t, date: after,
+                                          departText: fmtMin(r.departMin))
+                        if let onSelectTrain {
+                            Button("查看全部停站时刻") {
+                                onSelectTrain(r, f, t, after)
+                            }
+                            .ttGlassButton()
+                        }
+                    }
                 } else {
                     VStack(spacing: 8) {
                         Text("离线包无此车次：\(code)").bold()
@@ -1407,7 +1515,7 @@ struct CompareResultsView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(16)
-                    .ttSolidCard()
+                    .ttSolidCard(cornerRadius: 18)
                 }
             }
             .padding()
@@ -1416,6 +1524,45 @@ struct CompareResultsView: View {
         .ttPageBackground()
         .navigationTitle("对比结果")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func compareTimelineRow(label: String, sublabel: String?,
+                                    content: String,
+                                    contentColor: Color = .primary) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Circle()
+                .fill(Color.primary.opacity(0.55))
+                .frame(width: 10, height: 10)
+                .padding(.top, 4)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.subheadline).bold()
+                if let sublabel {
+                    Text(sublabel).font(.caption2).foregroundColor(.secondary)
+                }
+            }
+            .frame(width: 86, alignment: .leading)
+            Text(content)
+                .font(.subheadline)
+                .foregroundColor(contentColor)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func compareWarningCard(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .foregroundColor(.orange)
+            Text(text)
+                .font(.caption)
+                .foregroundColor(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color.orange.opacity(0.14),
+                    in: RoundedRectangle(cornerRadius: 18))
     }
 
     private func headerRouteText(oldTrain: OfflineTrain?, newTrain: OfflineTrain?, fallback: OfflineTrain) -> String {
@@ -1453,7 +1600,6 @@ struct CompareResultsView: View {
     private func renumberSection(train: OfflineTrain) -> some View {
         let candidates = OfflineData.shared.renumberCandidates(
             for: train, before: before, after: after)
-        Divider()
         if candidates.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text("未找到疑似改号").font(.subheadline).bold().foregroundColor(.purple)
@@ -1494,15 +1640,21 @@ struct CompareResultsView: View {
     private func singleDayRow(title: String, date: Date, train: OfflineTrain?, pack: OfflineData) -> some View {
         let inPack = pack.dayOffset(for: date) != nil
         let runs = train.map { pack.runs($0, on: date) } ?? false
+        let status = train == nil ? "无此车次" : (!inPack ? "超出数据包覆盖期" : (runs ? "开行" : "不开行"))
+        let statusColor: Color = train == nil || !runs ? .red : (inPack ? .green : .orange)
         return HStack(spacing: 8) {
             Text(title).foregroundColor(.secondary)
             Text(OfflineCache.dayText(date))
             Spacer()
-            Text(train == nil ? "无此车次" : (!inPack ? "超出数据包覆盖期" : (runs ? "开行" : "不开行")))
-                .bold()
-                .foregroundColor(train == nil || !runs ? .red : (inPack ? .green : .orange))
+            Text(status)
+                .font(.caption).bold()
+                .foregroundColor(statusColor)
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(statusColor.opacity(0.16), in: Capsule())
         }
         .font(.subheadline)
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .ttInnerCard(cornerRadius: 12)
     }
 
     private var stationBody: some View {

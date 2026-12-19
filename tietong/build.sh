@@ -26,12 +26,12 @@ xcrun ibtool --compile "$APP_DIR/LaunchScreen.storyboardc" --sdk iphoneos app/La
 python3 - << 'PY'
 import base64
 pairs = [
-    ("icon/alt/alt-classic-120.png.b64", "build/Payload/Tietong.app/AppIcon60x60@2x.png"),
-    ("icon/alt/alt-classic-180.png.b64", "build/Payload/Tietong.app/AppIcon60x60@3x.png"),
-    ("icon/alt/alt-classic-152.png.b64", "build/Payload/Tietong.app/AppIcon76x76@2x.png"),
-    ("icon/alt/alt-classic-167.png.b64", "build/Payload/Tietong.app/AppIcon83.5x83.5@2x.png"),
-    ("icon/alt/alt-classic-1024.png.b64", "build/Payload/Tietong.app/AppIcon1024.png"),
-    ("icon/alt/splash-classic-288.png.b64", "build/Payload/Tietong.app/SplashIcon.png"),
+    ("icon/icon-120.png.b64", "build/Payload/Tietong.app/AppIcon60x60@2x.png"),
+    ("icon/icon-180.png.b64", "build/Payload/Tietong.app/AppIcon60x60@3x.png"),
+    ("icon/icon-152.png.b64", "build/Payload/Tietong.app/AppIcon76x76@2x.png"),
+    ("icon/icon-167.png.b64", "build/Payload/Tietong.app/AppIcon83.5x83.5@2x.png"),
+    ("icon/icon-1024.png.b64", "build/Payload/Tietong.app/AppIcon1024.png"),
+    ("icon/splash-288.png.b64", "build/Payload/Tietong.app/SplashIcon.png"),
 ]
 for src, dst in pairs:
     open(dst, "wb").write(base64.b64decode(open(src).read()))

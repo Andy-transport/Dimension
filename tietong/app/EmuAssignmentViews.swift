@@ -298,8 +298,6 @@ struct EmuAssignmentView: View {
                     .ttSolidCard()
                 }
 
-                Text(EmuAssignmentData.sourceNote)
-                    .font(.caption).foregroundColor(.secondary)
             }
             .padding()
             .ttReadableWidth(1180)

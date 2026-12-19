@@ -1297,10 +1297,7 @@ struct RoutingQueryView: View {
                             TrainModelListView()
                         } label: {
                             HStack(spacing: 12) {
-                                Image("ModelTrainIcon")
-                                    .resizable().scaledToFit()
-                                    .frame(width: 28, height: 28)
-                                    .foregroundColor(.primary)
+                                appIconImage(size: 28)
                                 Text("车型检索")
                                 Spacer()
                                 Text("\(TrainModelData.all.count) 型 · 离线")
@@ -1476,6 +1473,18 @@ struct RoutingQueryView: View {
 }
 
 
+
+// 车型检索图标改 App 图标（用户 2026-12-19 定）：用包内 AppIcon1024 原图
+@ViewBuilder func appIconImage(size: CGFloat) -> some View {
+    if let img = UIImage(named: "AppIcon1024") {
+        Image(uiImage: img).resizable().scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+    } else {
+        Image(systemName: "tram.fill").frame(width: size, height: size)
+    }
+}
+
 // MARK: - 设置页（按轻地铁设置页形态，途行已有功能）
 //
 // 大标题 + 白色圆角卡 + 彩色圆角图标行（标题 / 右侧值 / 箭头），
@@ -1530,8 +1539,7 @@ struct SettingsView: View {
             navRow(icon: "wand.and.stars", color: .green,
                    title: "功能介绍", value: "1.0.0") { AboutFeatureView(pack: pack) }
             divider
-            navRow(icon: "tram.fill", color: Color(red: 0.10, green: 0.16, blue: 0.30),
-                   title: "车型检索", value: "\(TrainModelData.all.count) 型") { TrainModelListView() }
+            appIconNavRow(title: "车型检索", value: "\(TrainModelData.all.count) 型") { TrainModelListView() }
             divider
             navRow(icon: "building.2.fill", color: .purple,
                    title: "配属查询", value: "常用") { EmuAssignmentView() }
@@ -1543,7 +1551,7 @@ struct SettingsView: View {
                    title: "版权说明") { AboutCopyrightView() }
             divider
             navRow(icon: "books.vertical.fill", color: Color(red: 0.55, green: 0.58, blue: 0.62),
-                   title: "关于", value: "1.0.0 (53)") { AboutView() }
+                   title: "关于", value: "1.0.0 (54)") { AboutView() }
         }
         .background(Color(UIColor.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -1551,6 +1559,25 @@ struct SettingsView: View {
 
     private var divider: some View {
         Divider().padding(.leading, 68)
+    }
+
+    private func appIconNavRow<Destination: View>(title: String, value: String?,
+                                                  @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink { destination() } label: {
+            HStack(spacing: 16) {
+                appIconImage(size: 36)
+                Text(title).font(.body).foregroundColor(.primary).lineLimit(1)
+                Spacer()
+                if let value = value { Text(value).foregroundColor(.secondary) }
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(Color(UIColor.tertiaryLabel))
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 64)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func rowLabel(icon: String, color: Color, title: String, value: String?) -> some View {
@@ -1631,7 +1658,7 @@ private struct SettingsGeneralView: View {
                         Label("版本更新", systemImage: "arrow.triangle.2.circlepath")
                             .foregroundColor(.primary)
                         Spacer()
-                        Text("1.0.0 (53)").foregroundColor(.secondary)
+                        Text("1.0.0 (54)").foregroundColor(.secondary)
                     }
                 }
             }
@@ -1645,7 +1672,7 @@ private struct SettingsGeneralView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (53)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (54)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1699,7 +1726,7 @@ struct AboutView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (53)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (54)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1711,7 +1738,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (53)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (54)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)

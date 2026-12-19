@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-// MARK: - 列车型号检索（离线自有事实表，纯文字无图片）
+// MARK: - 列车型号检索（离线自有事实表，自绘线条图标按系列区分）
 // 数据为公开事实（型号/制造商/速度/编组/定员）逐项整理随包，不联网、不搬运第三方站点原文与图片。
 // 本批收录主力型号，覆盖率如实标注；未核实字段留空不编造。
 
@@ -26,7 +26,7 @@ struct TrainModel: Identifiable, Hashable {
 }
 
 enum TrainModelData {
-    static let coverageNote = "本批收录主力动车组型号 36 型，长尾型号后续批次补充；参数为公开事实整理，定员随席位布局可能不同，未核实字段留空。"
+    static let coverageNote = "本批收录主力动车组型号 36 型，长尾型号后续批次补充；参数为公开事实整理，定员随席位布局可能不同，未核实字段留空。车型图标为自绘线条示意，按系列区分车头形态。"
 
     static let all: [TrainModel] = [
         // 复兴号
@@ -205,9 +205,12 @@ struct TrainModelHistoryView: View {
             ForEach(names, id: \.self) { name in
                 if let m = TrainModelData.all.first(where: { $0.name == name }) {
                     NavigationLink { TrainModelDetailView(model: m, emuNumber: nil) } label: {
+                        HStack(spacing: 10) {
+                        TrainModelIconView(modelName: m.name, size: 36)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(m.name).font(.headline)
                             Text(m.paramLine).font(.caption).foregroundColor(.secondary)
+                        }
                         }
                     }
                 }
@@ -222,6 +225,152 @@ struct TrainModelHistoryView: View {
             }
         }
         .onAppear { names = TrainModelHistory.all() }
+    }
+}
+
+
+// MARK: - 车型线条图标（自画，按系列区分车头形态，透明底）
+
+struct TrainModelIconView: View {
+    let modelName: String
+    var size: CGFloat = 48
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var series: (key: String, accent: Color, margin: CGFloat, top: CGFloat,
+                         windshield: Int, lights: Int, nose: Int) {
+        let n = modelName.uppercased()
+        switch true {
+        case n.hasPrefix("CR400AF"): return ("CR400AF 系列", .red, 17, 12, 0, 0, 0)
+        case n.hasPrefix("CR400BF"): return ("CR400BF 系列", .orange, 15, 13, 0, 1, 1)
+        case n.hasPrefix("CR300"): return ("CR300 系列", .blue, 18, 15, 0, 2, 0)
+        case n.hasPrefix("CR200J"): return ("CR200J 系列", .green, 14, 16, 1, 1, 3)
+        case n.hasPrefix("CRH380A"): return ("CRH380A 系列", .blue, 19, 11, 2, 2, 2)
+        case n.hasPrefix("CRH380B"): return ("CRH380B 系列", .red, 16, 13, 0, 2, 1)
+        case n.hasPrefix("CRH380C"): return ("CRH380C 系列", .purple, 16, 12, 2, 1, 1)
+        case n.hasPrefix("CRH380D"): return ("CRH380D 系列", .teal, 18, 12, 2, 0, 2)
+        case n.hasPrefix("CRH1"): return ("CRH1 系列", .blue, 15, 16, 1, 2, 3)
+        case n.hasPrefix("CRH2"): return ("CRH2 系列", .cyan, 20, 12, 2, 2, 2)
+        case n.hasPrefix("CRH3"): return ("CRH3 系列", .red, 17, 14, 2, 1, 3)
+        case n.hasPrefix("CRH5"): return ("CRH5 系列", .indigo, 14, 15, 1, 2, 1)
+        case n.hasPrefix("CRH6"): return ("CRH6 系列", .teal, 13, 15, 3, 2, 3)
+        case n.hasPrefix("CJ"): return ("CJ 城际系列", .orange, 16, 16, 3, 1, 1)
+        default: return ("动车组", .gray, 17, 13, 0, 2, 0)
+        }
+    }
+    var seriesName: String { series.key }
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let k = sz.width / 100
+            let line = colorScheme == .dark ? Color.white : Color.black
+            let accent = series.accent
+            let m = series.margin, top = series.top
+            func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * k, y: y * k) }
+            func stroke(_ path: Path, _ color: Color, _ width: CGFloat = 3) {
+                ctx.stroke(path, with: .color(color),
+                           style: StrokeStyle(lineWidth: width * k, lineCap: .round, lineJoin: .round))
+            }
+            // 车体轮廓
+            var body = Path()
+            body.move(to: pt(m + 8, 88))
+            body.addLine(to: pt(m + 2, 62))
+            body.addQuadCurve(to: pt(m + 6, top + 12), control: pt(m, top + 34))
+            body.addQuadCurve(to: pt(50, top), control: pt(m + 14, top))
+            body.addQuadCurve(to: pt(94 - m, top + 12), control: pt(86 - m, top))
+            body.addQuadCurve(to: pt(98 - m, 62), control: pt(100 - m, top + 34))
+            body.addLine(to: pt(92 - m, 88))
+            body.addQuadCurve(to: pt(50, 92), control: pt(50, 90))
+            body.closeSubpath()
+            ctx.fill(body, with: .color(line.opacity(0.04)))
+            stroke(body, line, 3.4)
+            // 顶部小天线/受电弓基座
+            var ant = Path()
+            ant.move(to: pt(50, top)); ant.addLine(to: pt(50, top - 5))
+            ant.move(to: pt(45, top - 5)); ant.addLine(to: pt(55, top - 5))
+            stroke(ant, line, 2.4)
+            // 前挡风玻璃
+            var glass = Path()
+            switch series.windshield {
+            case 1: // 分体两片（动力集中/CRH1/CRH5）
+                for side in [0, 1] {
+                    let x0: CGFloat = side == 0 ? m + 9 : 52
+                    let x1: CGFloat = side == 0 ? 48 : 91 - m
+                    glass.move(to: pt(x0, top + 16))
+                    glass.addLine(to: pt(x1, top + 16))
+                    glass.addLine(to: pt(x1 - (side == 0 ? 2 : -2), top + 34))
+                    glass.addLine(to: pt(x0 + (side == 0 ? 2 : -2), top + 34))
+                    glass.closeSubpath()
+                }
+            case 2: // 楔形尖头（380A/D、CRH2/3）
+                glass.move(to: pt(m + 10, top + 13))
+                glass.addQuadCurve(to: pt(90 - m, top + 13), control: pt(50, top + 7))
+                glass.addQuadCurve(to: pt(50, top + 38), control: pt(72, top + 30))
+                glass.addQuadCurve(to: pt(m + 10, top + 13), control: pt(28, top + 30))
+                glass.closeSubpath()
+            case 3: // 城际大玻璃 + 中柱
+                glass.move(to: pt(m + 7, top + 14))
+                glass.addLine(to: pt(93 - m, top + 14))
+                glass.addLine(to: pt(90 - m, top + 38))
+                glass.addLine(to: pt(m + 10, top + 38))
+                glass.closeSubpath()
+                glass.move(to: pt(50, top + 14)); glass.addLine(to: pt(50, top + 38))
+            default: // 宽弧形（复兴号/380B）
+                glass.move(to: pt(m + 9, top + 15))
+                glass.addQuadCurve(to: pt(91 - m, top + 15), control: pt(50, top + 8))
+                glass.addQuadCurve(to: pt(50, top + 36), control: pt(74, top + 34))
+                glass.addQuadCurve(to: pt(m + 9, top + 15), control: pt(26, top + 34))
+                glass.closeSubpath()
+            }
+            ctx.fill(glass, with: .color(line.opacity(0.10)))
+            stroke(glass, line, 2.8)
+            // 车灯
+            switch series.lights {
+            case 0: // 顶部三灯
+                for dx in [-9.0, 0.0, 9.0] {
+                    let c = CGRect(x: (50 + dx - 3) * k, y: (top + 3) * k, width: 6 * k, height: 6 * k)
+                    ctx.stroke(Path(ellipseIn: c), with: .color(accent), lineWidth: 2.4 * k)
+                }
+            case 1: // 顶部灯带
+                var bar = Path()
+                bar.move(to: pt(38, top + 6)); bar.addLine(to: pt(62, top + 6))
+                stroke(bar, accent, 4)
+            default: // 两侧圆灯
+                for cx in [m + 11, 89 - m] {
+                    let c = CGRect(x: (cx - 4) * k, y: 58 * k, width: 8 * k, height: 8 * k)
+                    ctx.stroke(Path(ellipseIn: c), with: .color(accent), lineWidth: 2.6 * k)
+                }
+            }
+            // 鼻部线条 / 涂装带
+            var nose = Path()
+            switch series.nose {
+            case 0: // V 形红线（AF/CR300）
+                nose.move(to: pt(m + 13, 50))
+                nose.addQuadCurve(to: pt(50, 68), control: pt(34, 64))
+                nose.addQuadCurve(to: pt(87 - m, 50), control: pt(66, 64))
+            case 1: // 横贯涂装带
+                nose.move(to: pt(m + 5, 56))
+                nose.addQuadCurve(to: pt(95 - m, 56), control: pt(50, 62))
+            case 2: // 尖头中线
+                nose.move(to: pt(50, top + 36)); nose.addLine(to: pt(50, 78))
+                nose.move(to: pt(m + 12, 62))
+                nose.addQuadCurve(to: pt(88 - m, 62), control: pt(50, 74))
+            default: // 方正格栅（CR200J/CRH1/3/6）
+                nose.move(to: pt(m + 12, 60)); nose.addLine(to: pt(88 - m, 60))
+                nose.move(to: pt(m + 12, 68)); nose.addLine(to: pt(88 - m, 68))
+                nose.move(to: pt(50, 60)); nose.addLine(to: pt(50, 68))
+            }
+            stroke(nose, accent, 3)
+            // 下部裙板与车钩盖
+            var skirt = Path()
+            skirt.move(to: pt(m + 7, 80))
+            skirt.addQuadCurve(to: pt(93 - m, 80), control: pt(50, 84))
+            skirt.move(to: pt(38, 74))
+            skirt.addQuadCurve(to: pt(62, 74), control: pt(50, 70))
+            skirt.addQuadCurve(to: pt(38, 74), control: pt(50, 80))
+            stroke(skirt, line, 2.4)
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel("\(seriesName)线条图标")
     }
 }
 
@@ -292,6 +441,7 @@ struct TrainModelListView: View {
                                         TrainModelDetailView(model: m, emuNumber: nil)
                                     } label: {
                                         HStack(alignment: .center, spacing: 12) {
+                                            TrainModelIconView(modelName: m.name, size: 46)
                                             VStack(alignment: .leading, spacing: 3) {
                                                 Text(m.name).font(.headline)
                                                 Text(m.maker)
@@ -370,13 +520,21 @@ struct TrainModelDetailView: View {
                     }
                     .id(imageRefresh)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.name).font(.title2).bold()
-                    Text("\(model.category) · \(model.maker)")
-                        .font(.subheadline).foregroundColor(.secondary)
-                    if let note = model.note {
-                        Text(note).font(.subheadline).foregroundColor(.secondary)
+                HStack(alignment: .center, spacing: 16) {
+                    VStack(spacing: 4) {
+                        TrainModelIconView(modelName: model.name, size: 104)
+                        Text(TrainModelIconView(modelName: model.name).seriesName)
+                            .font(.caption2).foregroundColor(.secondary)
                     }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(model.name).font(.title2).bold()
+                        Text("\(model.category) · \(model.maker)")
+                            .font(.subheadline).foregroundColor(.secondary)
+                        if let note = model.note {
+                            Text(note).font(.subheadline).foregroundColor(.secondary)
+                        }
+                    }
+                    Spacer()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
@@ -405,7 +563,8 @@ struct TrainModelDetailView: View {
                                 NavigationLink {
                                     TrainModelDetailView(model: m, emuNumber: nil)
                                 } label: {
-                                    HStack {
+                                    HStack(spacing: 10) {
+                                        TrainModelIconView(modelName: m.name, size: 36)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(m.name).font(.headline)
                                             Text(m.paramLine)

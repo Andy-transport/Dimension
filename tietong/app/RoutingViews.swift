@@ -1286,7 +1286,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (44)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (45)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }
@@ -1368,7 +1368,7 @@ struct TrainIconPickerView: View {
             }
         }
         .id(refresh)
-        Text("自选图只存本机，选中为原图、未选中自动生成去色版；不选则用默认蓝色车头。")
+        Text("自选图只存本机，自动抠图去底仅保留线条：选中线条黑色、未选中灰色，底透明；不选则用默认蓝色车头。")
             .font(.caption).foregroundColor(.secondary)
         .onChange(of: item) { newItem in
             guard let newItem else { return }

@@ -91,24 +91,21 @@ enum CustomTrainIcon {
     static func image(selected: Bool) -> UIImage? {
         let url = selected ? selectedURL : unselectedURL
         guard let data = try? Data(contentsOf: url), let img = UIImage(data: data) else { return nil }
-        // 定尺寸：无论存图多大，统一重绘为 28pt@3x，防底栏被撑爆挤压其他 tab
-        let fmt = UIGraphicsImageRendererFormat.default(); fmt.scale = 3
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28), format: fmt)
-        let sized = renderer.image { _ in img.draw(in: CGRect(x: 0, y: 0, width: 28, height: 28)) }
-        // 选中黑、未选中灰（旧存图读取时同样转换）
-        return tinted(sized, selected: selected) ?? sized
+        // 抠图去底、仅保留线条：选中线条黑、未选中线条灰，底透明。
+        // 旧版整图压暗的黑块/灰块存图读取时同样提取线条恢复。
+        return lineIcon(img, selected: selected)
     }
     static func save(_ source: UIImage) {
-        // 中心裁方、缩到 180；选中=原图，未选中=去色提亮版
+        // 中心裁方后高分辨率提取线条，存 28pt@3x 透明底线条图
         let side = min(source.size.width, source.size.height)
         let crop = CGRect(x: (source.size.width - side) / 2, y: (source.size.height - side) / 2, width: side, height: side)
         guard let cg = source.cgImage?.cropping(to: crop) else { return }
         let square = UIImage(cgImage: cg)
-        let fmt = UIGraphicsImageRendererFormat.default(); fmt.scale = 3
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28), format: fmt)
-        let sel = renderer.image { _ in square.draw(in: CGRect(x: 0, y: 0, width: 28, height: 28)) }
-        if let black = tinted(sel, selected: true) { try? black.pngData()?.write(to: selectedURL) }
-        if let gray = tinted(sel, selected: false) { try? gray.pngData()?.write(to: unselectedURL) }
+        let fmt = UIGraphicsImageRendererFormat.default(); fmt.scale = 3; fmt.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 84, height: 84), format: fmt)
+        let big = renderer.image { _ in square.draw(in: CGRect(x: 0, y: 0, width: 84, height: 84)) }
+        if let black = lineIcon(big, selected: true) { try? black.pngData()?.write(to: selectedURL) }
+        if let gray = lineIcon(big, selected: false) { try? gray.pngData()?.write(to: unselectedURL) }
         NotificationCenter.default.post(name: .ttCustomTrainIconChanged, object: nil)
     }
     static func reset() {
@@ -116,24 +113,149 @@ enum CustomTrainIcon {
         try? FileManager.default.removeItem(at: unselectedURL)
         NotificationCenter.default.post(name: .ttCustomTrainIconChanged, object: nil)
     }
-    private static func tinted(_ img: UIImage, selected: Bool) -> UIImage? {
-        guard let cg = img.cgImage else { return nil }
+
+    // 线条提取：边缘梯度 + 局部暗线，背景（边框主色）距离做前景掩膜，
+    // 输出透明底、线条单色（选中黑 / 未选中灰）。已是透明线条图则只换色。
+    private static func lineIcon(_ img: UIImage, selected: Bool) -> UIImage? {
+        guard let cg0 = img.cgImage else { return nil }
+        let n = cg0.width >= 168 ? 252 : 84
+        let fmt = UIGraphicsImageRendererFormat.default(); fmt.scale = 1; fmt.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: n, height: n), format: fmt)
+        let sized = renderer.image { _ in img.draw(in: CGRect(x: 0, y: 0, width: n, height: n)) }
+        guard let cg = sized.cgImage else { return nil }
         let w = cg.width, h = cg.height
         var pixels = [UInt8](repeating: 0, count: w * h * 4)
         guard let ctx = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                   space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        for i in stride(from: 0, to: pixels.count, by: 4) {
-            let a = Double(pixels[i + 3]) / 255.0
-            if a > 0 {
-                let lum = 0.299 * Double(pixels[i]) + 0.587 * Double(pixels[i + 1]) + 0.114 * Double(pixels[i + 2])
-                let v = UInt8(min(255, selected ? (lum / a) * 0.30 : (lum / a) * 0.45 + 140) * a)
-                pixels[i] = v; pixels[i + 1] = v; pixels[i + 2] = v
+        let count = w * h
+        var r = [Double](repeating: 0, count: count)
+        var g = [Double](repeating: 0, count: count)
+        var b = [Double](repeating: 0, count: count)
+        var aIn = [Double](repeating: 0, count: count)
+        var transparent = 0
+        for i in 0..<count {
+            let a = Double(pixels[i * 4 + 3]) / 255.0
+            aIn[i] = a
+            if a < 0.5 { transparent += 1 }
+            if a > 0.001 {
+                r[i] = min(255, Double(pixels[i * 4]) / a)
+                g[i] = min(255, Double(pixels[i * 4 + 1]) / a)
+                b[i] = min(255, Double(pixels[i * 4 + 2]) / a)
             }
         }
-        guard let out = ctx.makeImage() else { return nil }
-        return UIImage(cgImage: out, scale: img.scale, orientation: .up)
+        var alpha = [Double](repeating: 0, count: count)
+        if Double(transparent) / Double(count) > 0.25 {
+            // 已抠好的透明线条图：保留 alpha 形状，只换线条颜色
+            alpha = aIn
+            return render(alpha: alpha, w: w, selected: selected, boost: false)
+        }
+        var lum = (0..<count).map { 0.299 * r[$0] + 0.587 * g[$0] + 0.114 * b[$0] }
+        // 旧黑块/灰块存图对比度被压扁：动态范围太窄时先拉伸恢复
+        let sorted = lum.sorted()
+        let lo = sorted[Int(Double(count - 1) * 0.02)]
+        let hi = sorted[Int(Double(count - 1) * 0.98)]
+        if hi - lo < 170 && hi > lo {
+            for i in 0..<count {
+                r[i] = min(255, max(0, (r[i] - lo) / (hi - lo) * 255))
+                g[i] = min(255, max(0, (g[i] - lo) / (hi - lo) * 255))
+                b[i] = min(255, max(0, (b[i] - lo) / (hi - lo) * 255))
+                lum[i] = 0.299 * r[i] + 0.587 * g[i] + 0.114 * b[i]
+            }
+        }
+        // 背景色 = 边框像素中位数
+        var borderIdx: [Int] = []
+        for x in 0..<w { for y in [0, 1, 2, h - 3, h - 2, h - 1] { borderIdx.append(y * w + x) } }
+        for y in 0..<h { for x in [0, 1, 2, w - 3, w - 2, w - 1] { borderIdx.append(y * w + x) } }
+        func median(_ vals: [Double]) -> Double { let s = vals.sorted(); return s[s.count / 2] }
+        let bgR = median(borderIdx.map { r[$0] })
+        let bgG = median(borderIdx.map { g[$0] })
+        let bgB = median(borderIdx.map { b[$0] })
+        let radius = max(2, n / 28)
+        let blur = boxBlur(lum, w: w, h: h, radius: radius)
+        var fg = [Double](repeating: 0, count: count)
+        for i in 0..<count {
+            let d = ((r[i] - bgR) * (r[i] - bgR) + (g[i] - bgG) * (g[i] - bgG) + (b[i] - bgB) * (b[i] - bgB)).squareRoot()
+            fg[i] = min(1, max(0, (d - 18) / 60))
+        }
+        let fgBlur = boxBlur(fg, w: w, h: h, radius: radius)
+        for y in 0..<h {
+            for x in 0..<w {
+                let i = y * w + x
+                var gx = 0.0, gy = 0.0, cgx = 0.0, cgy = 0.0
+                if x > 0 && x < w - 1 {
+                    gx = (lum[i + 1] - lum[i - 1]) / 2
+                    cgx = max(abs(r[i + 1] - r[i - 1]), abs(g[i + 1] - g[i - 1]), abs(b[i + 1] - b[i - 1])) / 2
+                }
+                if y > 0 && y < h - 1 {
+                    gy = (lum[i + w] - lum[i - w]) / 2
+                    cgy = max(abs(r[i + w] - r[i - w]), abs(g[i + w] - g[i - w]), abs(b[i + w] - b[i - w])) / 2
+                }
+                let grad = max((gx * gx + gy * gy).squareRoot(),
+                               (cgx * cgx + cgy * cgy).squareRoot() * 0.8)
+                let edge = min(1, max(0, (grad - 10) / 55))
+                let local = min(1, max(0, (blur[i] - lum[i] - 10) / 50))
+                let mask = min(1, fgBlur[i] * 2.2)
+                var v = max(edge, local) * mask
+                v = max(v, local * min(1, max(0, (90 - lum[i]) / 60)))
+                alpha[i] = v
+            }
+        }
+        return render(alpha: alpha, w: w, selected: selected, boost: true)
+    }
+
+    private static func boxBlur(_ src: [Double], w: Int, h: Int, radius: Int) -> [Double] {
+        // 积分图盒式模糊，边缘钳制
+        var integral = [Double](repeating: 0, count: (w + 1) * (h + 1))
+        for y in 0..<h {
+            var rowSum = 0.0
+            for x in 0..<w {
+                rowSum += src[y * w + x]
+                integral[(y + 1) * (w + 1) + x + 1] = integral[y * (w + 1) + x + 1] + rowSum
+            }
+        }
+        var out = [Double](repeating: 0, count: w * h)
+        for y in 0..<h {
+            let y0 = max(0, y - radius), y1 = min(h, y + radius + 1)
+            for x in 0..<w {
+                let x0 = max(0, x - radius), x1 = min(w, x + radius + 1)
+                let sum = integral[y1 * (w + 1) + x1] - integral[y0 * (w + 1) + x1]
+                    - integral[y1 * (w + 1) + x0] + integral[y0 * (w + 1) + x0]
+                out[y * w + x] = sum / Double((x1 - x0) * (y1 - y0))
+            }
+        }
+        return out
+    }
+
+    private static func render(alpha: [Double], w: Int, selected: Bool, boost: Bool) -> UIImage? {
+        // 下采样到 84px（28pt@3x），线条单色、底透明（预乘）
+        let out = 84
+        let factor = max(1, w / out)
+        var pixels = [UInt8](repeating: 0, count: out * out * 4)
+        let gray: Double = selected ? 0 : 140
+        for y in 0..<out {
+            for x in 0..<out {
+                var sum = 0.0, cnt = 0
+                for dy in 0..<factor {
+                    for dx in 0..<factor {
+                        let sx = min(w - 1, x * factor + dx), sy = min(w - 1, y * factor + dy)
+                        sum += alpha[sy * w + sx]; cnt += 1
+                    }
+                }
+                var a = sum / Double(cnt)
+                if boost { a = 1 - pow(1 - a, 1.8) }
+                let i = (y * out + x) * 4
+                let v = UInt8(min(255, gray * a))
+                pixels[i] = v; pixels[i + 1] = v; pixels[i + 2] = v
+                pixels[i + 3] = UInt8(min(255, a * 255))
+            }
+        }
+        guard let ctx = CGContext(data: &pixels, width: out, height: out, bitsPerComponent: 8,
+                                  bytesPerRow: out * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let cg = ctx.makeImage() else { return nil }
+        return UIImage(cgImage: cg, scale: 3, orientation: .up)
     }
 }
 

@@ -78,7 +78,7 @@ test -f "$APP_DIR/Tietong" || { echo "ERROR binary missing" >&2; exit 1; }
 file "$APP_DIR/Tietong"
 plutil -extract CFBundleIdentifier raw "$APP_DIR/Info.plist"
 plutil -extract CFBundleDisplayName raw "$APP_DIR/Info.plist"
-find "$APP_DIR" -type f | sort
+find "$APP_DIR" -type f | sort || true
 cd build
 zip -qr "../artifacts/Tuxing-1.0.0-unsigned.ipa" Payload
 cd ..

@@ -27,6 +27,7 @@ struct CallToneTool: View {
                     Spacer()
                 }
                 .padding(.vertical, 4)
+                .eyeCareRow()
             }
 
             // Single control that reflects and flips the state.
@@ -35,6 +36,7 @@ struct CallToneTool: View {
                     Text(L("Silence recording tones"))
                 }
                 .disabled(model.busy || model.locked == true || isSilenced == nil)
+                .eyeCareRow()
             } footer: {
                 Text(L("Replaces the three call-recording disclosure tones with silence. The originals are backed up before the first change."))
             }
@@ -48,12 +50,14 @@ struct CallToneTool: View {
                         Image(systemName: "circle.dashed").foregroundStyle(.secondary)
                     }
                 }
+                .eyeCareRow()
                 Button {
                     Task { await model.restore() }
                 } label: {
                     Label(L("Restore original tones"), systemImage: "arrow.uturn.backward")
                 }
                 .disabled(model.busy || !model.hasBackup || model.locked != false)
+                .eyeCareRow()
             }
 
             // Experimental lock.
@@ -69,6 +73,7 @@ struct CallToneTool: View {
                     }
                 }
                 .disabled(model.busy)
+                .eyeCareRow()
             } header: {
                 Text(L("Experimental"))
             }

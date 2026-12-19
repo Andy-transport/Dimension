@@ -1060,15 +1060,18 @@ private struct ModelPickerSheet: View {
                                 Text(L("Fetching models…"))
                                     .foregroundStyle(.secondary)
                             }
+                            .eyeCareRow()
                         } else {
                             Button {
                                 Task { await model.fetchModels() }
                             } label: {
                                 Label(L("Fetch models"), systemImage: "arrow.down.circle")
                             }
+                            .eyeCareRow()
                         }
                         if let err = model.modelFetchError {
                             Text(err).font(.caption).foregroundStyle(.red)
+                            .eyeCareRow()
                         }
                     }
                 } else {
@@ -1092,6 +1095,7 @@ private struct ModelPickerSheet: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .eyeCareRow()
                         }
                     } footer: {
                         Text(String(format: L("%d models"), model.availableModels.count))
@@ -1171,6 +1175,7 @@ private struct OrganizerAPISettingsSheet: View {
                             .padding(.vertical, 3)
                         }
                     }
+                    .eyeCareRow()
                 }
 
                 Section(L("OpenAI-Compatible API")) {
@@ -1179,6 +1184,7 @@ private struct OrganizerAPISettingsSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+                        .eyeCareRow()
 
                     HStack {
                         Group {
@@ -1203,6 +1209,7 @@ private struct OrganizerAPISettingsSheet: View {
                             .buttonStyle(.plain)
                         }
                     }
+                    .eyeCareRow()
                 }
 
                 Section {
@@ -1227,11 +1234,13 @@ private struct OrganizerAPISettingsSheet: View {
                         .controlSize(.small)
                         .disabled(model.isFetchingModels)
                     }
+                    .eyeCareRow()
 
                     if let err = model.modelFetchError {
                         Text(err)
                             .font(.caption)
                             .foregroundStyle(.red)
+                            .eyeCareRow()
                     }
 
                     if !model.availableModels.isEmpty {
@@ -1252,6 +1261,7 @@ private struct OrganizerAPISettingsSheet: View {
                                         }
                                     }
                                 }
+                                .eyeCareRow()
                             }
                         } else {
                             NavigationLink {
@@ -1269,6 +1279,7 @@ private struct OrganizerAPISettingsSheet: View {
                                         .lineLimit(1)
                                 }
                             }
+                            .eyeCareRow()
                         }
                     }
                 } header: {
@@ -1280,11 +1291,14 @@ private struct OrganizerAPISettingsSheet: View {
                         TextEditor(text: $model.apiConfig.stylePrompt)
                             .frame(minHeight: 150)
                             .font(.footnote)
+                            .eyeCareRow()
                         Button(L("Reset Default Style Prompt")) {
                             model.apiConfig.stylePrompt = HomeOrganizerStore.defaultStylePrompt
                         }
                         .font(.footnote)
+                        .eyeCareRow()
                     }
+                    .eyeCareRow()
                 } footer: {
                     Text(L("Customize how AI names and groups folders. Safety rules and JSON format are always enforced automatically."))
                 }
@@ -1335,6 +1349,7 @@ private struct OrganizerModelPickerView: View {
                     }
                 }
             }
+            .eyeCareRow()
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
         .navigationTitle(L("Model"))
@@ -1370,6 +1385,7 @@ private struct OrganizerSnapshotsSheet: View {
                         Label(L("Save Current Layout Snapshot"), systemImage: "plus.circle")
                     }
                     .disabled(model.busy)
+                    .eyeCareRow()
                 } footer: {
                     Text(L("Every layout change is automatically backed up in-place inside SpringBoard's directory, surviving app deletion and reinstall."))
                 }
@@ -1387,6 +1403,7 @@ private struct OrganizerSnapshotsSheet: View {
                             } onDelete: {
                                 model.deleteSnapshot(snap)
                             }
+                            .eyeCareRow()
                         }
                     }
                 }
@@ -1413,6 +1430,7 @@ private struct OrganizerSnapshotsSheet: View {
                             }
                             Button(L("Cancel"), role: .cancel) {}
                         }
+                        .eyeCareRow()
                     }
                 }
             }
@@ -1504,6 +1522,7 @@ private struct OrganizerPlanPreviewSheet: View {
                                 .padding(.horizontal, 4)
                             }
                         }
+                        .eyeCareRow()
                     } header: {
                         Text(L("New Layout Preview"))
                     } footer: {
@@ -1522,6 +1541,7 @@ private struct OrganizerPlanPreviewSheet: View {
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
+                                .eyeCareRow()
                             }
                         }
                     }
@@ -1540,6 +1560,7 @@ private struct OrganizerPlanPreviewSheet: View {
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
+                            .eyeCareRow()
                         }
                     }
                 }

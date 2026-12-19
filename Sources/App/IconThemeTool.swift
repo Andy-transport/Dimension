@@ -23,6 +23,7 @@ struct IconThemeTool: View {
                     Label(L("Add Custom Icon"), systemImage: "plus.app")
                 }
                 .disabled(model.busy)
+                .eyeCareRow()
             }
 
             if !model.records.isEmpty {
@@ -48,6 +49,7 @@ struct IconThemeTool: View {
                             .disabled(model.busy)
                         }
                         .padding(.vertical, 3)
+                        .eyeCareRow()
                     }
                 }
             }
@@ -60,6 +62,7 @@ struct IconThemeTool: View {
                         Label(L("Restore All & Original Layout"), systemImage: "arrow.uturn.backward")
                     }
                     .disabled(model.busy)
+                    .eyeCareRow()
                 }
             }
         }
@@ -170,12 +173,15 @@ private struct IconThemeEditorSheet: View {
                         } label: {
                             Label(L("Choose from Home Screen"), systemImage: "square.grid.2x2")
                         }
+                        .eyeCareRow()
                     }
                     TextField(L("Bundle ID (e.g. com.tencent.xin)"), text: $bundleID)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .font(.subheadline.monospaced())
+                        .eyeCareRow()
                     TextField(L("Display Name"), text: $title)
+                        .eyeCareRow()
                 }
 
                 Section {
@@ -242,6 +248,7 @@ private struct IconThemeEditorSheet: View {
                             Spacer()
                         }
                         .padding(.vertical, 8)
+                        .eyeCareRow()
 
                         HStack {
                             Text(L("Zoom"))
@@ -259,6 +266,7 @@ private struct IconThemeEditorSheet: View {
                                 .foregroundStyle(.secondary)
                                 .frame(width: 36, alignment: .trailing)
                         }
+                        .eyeCareRow()
 
                         if zoom > 1.001 || offset != .zero {
                             Button(L("Reset Crop")) {
@@ -267,6 +275,7 @@ private struct IconThemeEditorSheet: View {
                                     offset = .zero; lastOffset = .zero
                                 }
                             }
+                            .eyeCareRow()
                         }
                     }
 
@@ -276,6 +285,7 @@ private struct IconThemeEditorSheet: View {
                         Label(normalized == nil ? L("Choose Icon Image") : L("Change Icon Image"),
                               systemImage: "photo.on.rectangle")
                     }
+                    .eyeCareRow()
                 } header: {
                     Text(L("Icon Image"))
                 } footer: {
@@ -286,6 +296,7 @@ private struct IconThemeEditorSheet: View {
 
                 Section {
                     Toggle(L("Auto-hide original app & replace in place"), isOn: $hideOriginal)
+                        .eyeCareRow()
                 } footer: {
                     Text(L("Moves the original app icon into the App Library and places the custom icon in its exact Home Screen spot after a SpringBoard refresh."))
                 }
@@ -393,6 +404,7 @@ private struct HomeScreenAppPickerSheet: View {
                         Text(app.bundleID).font(.caption.monospaced()).foregroundStyle(.secondary)
                     }
                 }
+                .eyeCareRow()
             }
             .searchable(text: $query, prompt: L("Search apps or Bundle ID"))
             .navigationTitle(L("Home Screen Apps"))

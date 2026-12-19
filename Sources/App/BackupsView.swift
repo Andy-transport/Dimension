@@ -55,6 +55,7 @@ struct BackupsView: View {
                         } onDelete: {
                             homeOrganizer.deleteSnapshot(snap)
                         }
+                        .eyeCareRow()
                     }
 
                     if homeOrganizer.hasOriginalBackup {
@@ -65,6 +66,7 @@ struct BackupsView: View {
                         ) {
                             Task { await homeOrganizer.restoreOriginal() }
                         }
+                        .eyeCareRow()
                     }
                 }
             }
@@ -82,6 +84,7 @@ struct BackupsView: View {
                                 model.deleteBackup(entry)
                             }
                         )
+                        .eyeCareRow()
                     }
                 }
             }
@@ -101,6 +104,7 @@ struct BackupsView: View {
                     ) {
                         Task { await iconTheme.restoreAll() }
                     }
+                    .eyeCareRow()
                 }
             }
 
@@ -118,6 +122,7 @@ struct BackupsView: View {
                     ) {
                         Task { await badges.restoreBackup() }
                     }
+                    .eyeCareRow()
                 }
             }
 
@@ -130,6 +135,7 @@ struct BackupsView: View {
                     ) {
                         Task { await statusBar.restoreOriginal() }
                     }
+                    .eyeCareRow()
                 }
             }
 
@@ -142,6 +148,7 @@ struct BackupsView: View {
                     ) {
                         Task { await springboard.restoreOriginal(domains: [.camera]) }
                     }
+                    .eyeCareRow()
                 }
             }
 
@@ -154,6 +161,7 @@ struct BackupsView: View {
                     ) {
                         Task { await springboard.restoreOriginal(domains: [.springboard, .globalPreferences]) }
                     }
+                    .eyeCareRow()
                 }
             }
 
@@ -166,6 +174,7 @@ struct BackupsView: View {
                     ) {
                         Task { await tones.restore() }
                     }
+                    .eyeCareRow()
                 }
             }
 

@@ -66,6 +66,7 @@ struct ToolsView: View {
                             title: L("Wallet Card Face"),
                             detail: L("Replace pass artwork"))
                 }
+                .eyeCareRow()
                 NavigationLink {
                     EditorView()
                 } label: {
@@ -73,6 +74,7 @@ struct ToolsView: View {
                             title: "制作卡面",
                             detail: "选背景、加素材与文字，制作后写入钱包")
                 }
+                .eyeCareRow()
             }
 
             Section("外观") {
@@ -83,6 +85,7 @@ struct ToolsView: View {
                             title: "护眼模式",
                             detail: "BETA · 底色与卡片配色、应用图标")
                 }
+                .eyeCareRow()
             }
 
             Section(L("System")) {
@@ -109,10 +112,12 @@ struct ToolsView: View {
             } label: {
                 ToolRow(icon: tool.icon, title: tool.title, detail: tool.detail)
             }
+            .eyeCareRow()
         } else if let action = tool.action {
             Button(action: action) {
                 ToolRow(icon: tool.icon, title: tool.title, detail: tool.detail)
             }
+            .eyeCareRow()
         }
     }
 }

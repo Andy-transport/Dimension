@@ -12,15 +12,17 @@ struct StatusBarTool: View {
     var body: some View {
         List {
             Section {
-                Toggle(L("Carrier name"), isOn: $model.config.carrierOn)
+                Toggle(L("Carrier name"), isOn: $model.config.carrierOn).eyeCareRow()
                 if model.config.carrierOn {
                     TextField(L("Carrier text"), text: $model.config.carrier)
                         .textInputAutocapitalization(.never)
+                        .eyeCareRow()
                 }
-                Toggle(L("Second SIM name"), isOn: $model.config.secondaryCarrierOn)
+                Toggle(L("Second SIM name"), isOn: $model.config.secondaryCarrierOn).eyeCareRow()
                 if model.config.secondaryCarrierOn {
                     TextField(L("Carrier text"), text: $model.config.secondaryCarrier)
                         .textInputAutocapitalization(.never)
+                        .eyeCareRow()
                 }
                 if model.usesArchive {
                     Picker(L("Network type"), selection: $model.config.cellularType) {
@@ -41,6 +43,7 @@ struct StatusBarTool: View {
                         Text(L("Satellite")).tag(14)
                         Text(L("None")).tag(0)
                     }
+                    .eyeCareRow()
                 }
             } header: {
                 Text(L("Carrier"))
@@ -49,51 +52,55 @@ struct StatusBarTool: View {
             }
 
             Section {
-                Toggle(L("Clock text"), isOn: $model.config.timeOn)
+                Toggle(L("Clock text"), isOn: $model.config.timeOn).eyeCareRow()
                 if model.config.timeOn {
-                    TextField(L("Clock text"), text: $model.config.time)
+                    TextField(L("Clock text"), text: $model.config.time).eyeCareRow()
                 }
             }
 
             Section {
-                Toggle(L("Battery percentage"), isOn: $model.config.batteryOn)
+                Toggle(L("Battery percentage"), isOn: $model.config.batteryOn).eyeCareRow()
                 if model.config.batteryOn {
                     Stepper(value: $model.config.battery, in: 0...100) {
                         LabeledContent(L("Shown value"), value: "\(model.config.battery)%")
                     }
+                    .eyeCareRow()
                 }
             }
 
             Section {
-                Toggle(L("Cellular bars"), isOn: $model.config.gsmOn)
+                Toggle(L("Cellular bars"), isOn: $model.config.gsmOn).eyeCareRow()
                 if model.config.gsmOn {
                     Stepper(value: $model.config.gsmBars, in: 0...4) {
                         LabeledContent(L("Bars"), value: "\(model.config.gsmBars)")
                     }
+                    .eyeCareRow()
                 }
-                Toggle(L("Second SIM bars"), isOn: $model.config.secondaryGsmOn)
+                Toggle(L("Second SIM bars"), isOn: $model.config.secondaryGsmOn).eyeCareRow()
                 if model.config.secondaryGsmOn {
                     Stepper(value: $model.config.secondaryGsmBars, in: 0...4) {
                         LabeledContent(L("Bars"), value: "\(model.config.secondaryGsmBars)")
                     }
+                    .eyeCareRow()
                 }
-                Toggle(L("Wi-Fi bars"), isOn: $model.config.wifiOn)
+                Toggle(L("Wi-Fi bars"), isOn: $model.config.wifiOn).eyeCareRow()
                 if model.config.wifiOn {
                     Stepper(value: $model.config.wifiBars, in: 0...3) {
                         LabeledContent(L("Bars"), value: "\(model.config.wifiBars)")
                     }
+                    .eyeCareRow()
                 }
             }
 
             if model.usesArchive {
                 Section(L("Hide Icons")) {
-                    Toggle(L("Hide VPN"), isOn: $model.config.hideVPN)
-                    Toggle(L("Hide Location"), isOn: $model.config.hideLocation)
-                    Toggle(L("Hide Rotation Lock"), isOn: $model.config.hideRotationLock)
-                    Toggle(L("Hide Alarm"), isOn: $model.config.hideAlarm)
-                    Toggle(L("Hide Silent Bell"), isOn: $model.config.hideRingerSilence)
-                    Toggle(L("Hide Focus"), isOn: $model.config.hideQuietMode)
-                    Toggle(L("Hide Bluetooth"), isOn: $model.config.hideBluetooth)
+                    Toggle(L("Hide VPN"), isOn: $model.config.hideVPN).eyeCareRow()
+                    Toggle(L("Hide Location"), isOn: $model.config.hideLocation).eyeCareRow()
+                    Toggle(L("Hide Rotation Lock"), isOn: $model.config.hideRotationLock).eyeCareRow()
+                    Toggle(L("Hide Alarm"), isOn: $model.config.hideAlarm).eyeCareRow()
+                    Toggle(L("Hide Silent Bell"), isOn: $model.config.hideRingerSilence).eyeCareRow()
+                    Toggle(L("Hide Focus"), isOn: $model.config.hideQuietMode).eyeCareRow()
+                    Toggle(L("Hide Bluetooth"), isOn: $model.config.hideBluetooth).eyeCareRow()
                 }
             }
 
@@ -104,6 +111,7 @@ struct StatusBarTool: View {
                     Label(L("Restore original status bar"), systemImage: "arrow.uturn.backward")
                 }
                 .disabled(model.busy)
+                .eyeCareRow()
             }
         }
         .navigationTitle(L("Status Bar"))

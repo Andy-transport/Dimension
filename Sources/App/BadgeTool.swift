@@ -33,6 +33,7 @@ struct BadgeTool: View {
                         Label(L("Clear All App Badges"), systemImage: "bell.slash")
                     }
                     .disabled(model.busy)
+                    .eyeCareRow()
                     .confirmationDialog(L("Clear all app badges?"), isPresented: $confirmClearAll, titleVisibility: .visible) {
                         Button(L("Clear All"), role: .destructive) {
                             Task { await model.clearAll() }
@@ -68,6 +69,7 @@ struct BadgeTool: View {
                             }
                         }
                     }
+                    .eyeCareRow()
                 }
             }
         }

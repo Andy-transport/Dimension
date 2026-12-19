@@ -17,6 +17,7 @@ struct AboutView: View {
                     }
                 }
                 .padding(.vertical, 6)
+                .eyeCareRow()
                 Link(destination: Brand.github) {
                     Label {
                         Text(L("GitHub Repository"))
@@ -29,11 +30,14 @@ struct AboutView: View {
                             .foregroundStyle(Color(uiColor: .label))
                     }
                 }
+                .eyeCareRow()
             }
 
             Section {
                 LabeledContent(L("Supported OS"), value: Brand.osRange)
+                    .eyeCareRow()
                 LabeledContent("iOS", value: UIDevice.current.systemVersion)
+                    .eyeCareRow()
             }
 
             Section {
@@ -42,21 +46,25 @@ struct AboutView: View {
                 } label: {
                     Label(L("Sandbox Token (blobswap)"), systemImage: "key.horizontal")
                 }
+                .eyeCareRow()
                 NavigationLink {
                     DiagnosticsView()
                 } label: {
                     Label(L("Diagnostics"), systemImage: "stethoscope")
                 }
+                .eyeCareRow()
                 NavigationLink {
                     CreditsView()
                 } label: {
                     Label(L("Credits & Licenses"), systemImage: "text.book.closed")
                 }
+                .eyeCareRow()
             }
 
             Section {
                 Text(L("For learning and research. Rewriting system files is unofficial and may make Wallet, SpringBoard or call recording behave unexpectedly. Originals are backed up first, but use at your own risk."))
                     .font(.footnote).foregroundStyle(.secondary)
+                    .eyeCareRow()
             } footer: {
                 footer
             }
@@ -126,12 +134,15 @@ struct CreditsView: View {
         List {
             Section(L("License")) {
                 Text("GNU GPL v3")
+                    .eyeCareRow()
                 Text(L("Facet is released under the GNU GPL v3. Source is available in the repository above."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .eyeCareRow()
                 Text("Dimension 整合 Facet（GPL-3.0）与 Vitrea 制作卡面（MIT），署名见下方。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .eyeCareRow()
             }
 
             Section(L("Credits")) {
@@ -146,6 +157,7 @@ struct CreditsView: View {
                             Text(credit.license).font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    .eyeCareRow()
                 }
             }
 
@@ -153,6 +165,7 @@ struct CreditsView: View {
                 Text(L("NeoSpring respring is a WebKit-based technique. It is not a jailbreak and does not modify system binaries."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .eyeCareRow()
             }
         }
         .navigationTitle(L("Credits & Licenses"))
@@ -187,6 +200,7 @@ struct SandboxTokenView: View {
                     }
                 }
                 .disabled(isActivating)
+                .eyeCareRow()
 
                 if !helperToken.isEmpty {
                     HStack {
@@ -205,6 +219,7 @@ struct SandboxTokenView: View {
                         .buttonStyle(.borderless)
                         .accessibilityLabel(L("Copy Token"))
                     }
+                    .eyeCareRow()
                     Button(role: .destructive) {
                         Hotd0g.lastHelperToken = ""
                         helperToken = ""
@@ -212,6 +227,7 @@ struct SandboxTokenView: View {
                     } label: {
                         Label(L("Clear Activation Token"), systemImage: "trash")
                     }
+                    .eyeCareRow()
                 }
             } header: {
                 Label(L("Activation Helper"), systemImage: "key.horizontal")
@@ -225,6 +241,7 @@ struct SandboxTokenView: View {
                 } label: {
                     Label(L("Paste Token from Clipboard"), systemImage: "doc.on.clipboard")
                 }
+                .eyeCareRow()
                 if !paths.isEmpty {
                     Button(role: .destructive) {
                         Hotd0g.clearImportedTokens()
@@ -233,6 +250,7 @@ struct SandboxTokenView: View {
                     } label: {
                         Label(L("Clear Imported Tokens"), systemImage: "trash")
                     }
+                    .eyeCareRow()
                 }
             } header: {
                 Text(L("Import Token into This Bundle ID"))
@@ -246,6 +264,7 @@ struct SandboxTokenView: View {
                         Text(p)
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
+                            .eyeCareRow()
                     }
                 }
             }
@@ -254,6 +273,7 @@ struct SandboxTokenView: View {
                 Link(destination: URL(string: "https://github.com/YangJiiii/blobswap")!) {
                     Label("YangJiiii / blobswap", systemImage: "arrow.up.right.square")
                 }
+                .eyeCareRow()
             }
         }
         .navigationTitle(L("Sandbox Token (blobswap)"))
@@ -355,12 +375,14 @@ struct DiagnosticsView: View {
                     }
                 }
                 .disabled(running)
+                .eyeCareRow()
             }
             if !text.isEmpty {
                 Section {
                     Text(text)
                         .font(.caption2.monospaced())
                         .textSelection(.enabled)
+                        .eyeCareRow()
                     Button {
                         UIPasteboard.general.string = text
                         copied = true
@@ -368,6 +390,7 @@ struct DiagnosticsView: View {
                     } label: {
                         Label(copied ? L("Copied") : L("Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
+                    .eyeCareRow()
                 }
             }
         }

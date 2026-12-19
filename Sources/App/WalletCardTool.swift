@@ -21,7 +21,9 @@ struct WalletCardTool: View {
             if let error = model.errorText {
                 Section {
                     Text(error).font(.callout).foregroundStyle(.secondary)
+                    .eyeCareRow()
                     Button(L("Retry")) { Task { await model.rescan() } }
+                    .eyeCareRow()
                 } header: {
                     Label(L("Not connected"), systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
@@ -32,6 +34,7 @@ struct WalletCardTool: View {
                 Section {
                     Label("点一张卡，用刚制作的卡面更换（写入前自动备份）；点右侧 ⓘ 进详情还原。", systemImage: "wand.and.stars")
                         .font(.footnote).foregroundStyle(.secondary)
+                    .eyeCareRow()
                 }
             }
 
@@ -57,6 +60,7 @@ struct WalletCardTool: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("卡详情")
                             }
+                            .eyeCareRow()
                         } else {
                             // Facet 原生模式：点卡进详情
                             NavigationLink {
@@ -64,6 +68,7 @@ struct WalletCardTool: View {
                             } label: {
                                 CardRowContent(card: card)
                             }
+                            .eyeCareRow()
                         }
                     }
                 } header: {
@@ -72,6 +77,7 @@ struct WalletCardTool: View {
             } else if model.errorText == nil {
                 Section {
                     HStack { Spacer(); ProgressView(); Spacer() }
+                    .eyeCareRow()
                 }
             }
         }
@@ -192,6 +198,7 @@ struct CardDetailView: View {
                             Label("用当前卡面更换", systemImage: "wand.and.stars")
                         }
                         .disabled(model.busy)
+                        .eyeCareRow()
                     }
                     Button {
                         showPicker = true
@@ -199,6 +206,7 @@ struct CardDetailView: View {
                         Label(L("Change Card Face"), systemImage: "photo.on.rectangle")
                     }
                     .disabled(model.busy)
+                    .eyeCareRow()
 
                     if let original = originalBackup {
                         Button(role: .destructive) {
@@ -207,18 +215,23 @@ struct CardDetailView: View {
                             Label(L("Restore Original Card Face"), systemImage: "arrow.uturn.backward")
                         }
                         .disabled(model.busy)
+                        .eyeCareRow()
                     }
                 }
 
                 Section(L("Card Info")) {
                     LabeledContent(L("Name"), value: card.displayName)
+                    .eyeCareRow()
                     if !card.subtitle.isEmpty {
                         LabeledContent(L("Subtitle"), value: card.subtitle)
+                        .eyeCareRow()
                     }
                     if !card.passType.isEmpty {
                         LabeledContent(L("Type"), value: card.passType)
+                        .eyeCareRow()
                     }
                     LabeledContent(L("Backups"), value: "\(cardBackups.count)")
+                    .eyeCareRow()
                 }
 
                 if cardBackups.count > 1 {
@@ -243,6 +256,7 @@ struct CardDetailView: View {
                                 }
                             }
                             .disabled(model.busy)
+                            .eyeCareRow()
                         }
                     }
                 }
@@ -251,6 +265,7 @@ struct CardDetailView: View {
                     Section {
                         Label(L("Apple Card and Apple Cash render in real time with Metal and have no static artwork, so a replacement will not show."), systemImage: "exclamationmark.circle")
                             .font(.footnote).foregroundStyle(.secondary)
+                        .eyeCareRow()
                     }
                 }
             }
@@ -502,14 +517,17 @@ struct SkinPreviewSheet: View {
 
                     if let card {
                         LabeledContent(L("Card"), value: card.displayName)
+                        .eyeCareRow()
                     }
                     LabeledContent(L("Output"), value: "1536×969 · PNG / PDF")
+                    .eyeCareRow()
                 }
 
                 if let card, card.organization.contains("Apple") {
                     Section {
                         Label(L("Apple Card and Apple Cash render in real time with Metal and have no static artwork, so a replacement will not show."), systemImage: "exclamationmark.circle")
                             .font(.footnote).foregroundStyle(.secondary)
+                        .eyeCareRow()
                     }
                 }
             }

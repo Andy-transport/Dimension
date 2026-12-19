@@ -27,6 +27,7 @@ struct SpringBoardTool: View {
                                 }
                             }
                         }
+                        .eyeCareRow()
                     }
                 }
             }
@@ -39,6 +40,7 @@ struct SpringBoardTool: View {
                         Label(L("Restore original preferences"), systemImage: "arrow.uturn.backward")
                     }
                     .disabled(model.busy)
+                    .eyeCareRow()
                 }
             }
         }

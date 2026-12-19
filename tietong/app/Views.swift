@@ -1006,7 +1006,7 @@ struct CompareView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if pack.postAdjustmentIncomplete {
-                        Text("数据残缺：12 月 28 日后包内仅约三千趟，官方图定 12,418 列，T/K 新字头等大量车次尚未收录。新增/取消统计不完整，查不到不等于取消；G1 已按 12306 停站修正。")
+                        Text("数据残缺：12 月 28 日后包内仅约三千趟，官方图定 12,418 列，T/K 新字头等大量车次尚未收录。新增/取消统计不完整，查不到不等于取消；G1 及京长替代车次 T1/T2/T501/T504/T505/T508、G315/G316 已按 12306 停站补入。")
                             .font(.caption).foregroundColor(.orange)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }

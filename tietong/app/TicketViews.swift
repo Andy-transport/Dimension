@@ -431,6 +431,7 @@ struct TicketSectionView: View {
             .disabled(loading || !TicketService.inPresaleWindow(date))
             Text("余票、票价与标识以12306当次返回为准。")
                 .font(.caption2).foregroundColor(.secondary)
+            FareRuleCalculatorView(firstClassPriceText: prices["一等座"])
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
@@ -466,5 +467,145 @@ struct TicketSectionView: View {
         fmt.dateFormat = "HH:mm:ss"
         fmt.timeZone = TimeZone(identifier: "Asia/Shanghai")
         return fmt.string(from: date)
+    }
+}
+
+// MARK: - 动卧与商务座定价新规则测算（2026-12-28 起施行口径，用户给定规则）
+//
+// 规则：
+// - 动卧取消向上取整至百公里；票价锚定现行一等座的 1.6 / 1.8 倍两档
+//   （两档对应铺位未核实，界面只标倍率档，不自行命名上/下铺）。
+// - 商务座 100km 起步（起码计价里程 100km）；动卧起码计价里程 400km。
+// - 在一条线路上计价里程按 20km 档向上取整：1–20km 算 20km、21–40 算 40、
+//   41–60 算 60、61–80 算 80、81–100 算 100，超过 100km 同理每 20km 一档。
+// - 价格不得低于所经线路最高单价的 100km（商务座）；动卧不得低于最高单价的 400km。
+// 测算只按用户输入的分段里程/单价与一等座票价计算，与 12306 当次票价分开显示，
+// 标注「测算」，不覆盖、不冒充 12306 票价；实际票价以 12306 为准。
+struct FareRuleCalculatorView: View {
+    /// 12306 当次查到的一等座票价文本（如 ¥933.5），查到后自动带入，可改
+    var firstClassPriceText: String?
+
+    @State private var firstClassText = ""
+    @State private var segmentsText = ""
+    @State private var multiplier = 1.6
+
+    private struct Segment { var km: Double; var unit: Double }
+
+    private var segments: [Segment] {
+        segmentsText
+            .replacingOccurrences(of: "，", with: ",")
+            .replacingOccurrences(of: "：", with: ":")
+            .split(separator: ",")
+            .compactMap { part in
+                let pair = part.split(separator: ":")
+                guard pair.count == 2,
+                      let km = Double(pair[0].trimmingCharacters(in: .whitespaces)),
+                      let unit = Double(pair[1].trimmingCharacters(in: .whitespaces)),
+                      km > 0, unit > 0 else { return nil }
+                return Segment(km: km, unit: unit)
+            }
+    }
+
+    /// 一条线路内计价里程：按 20km 档向上取整
+    private func billedKm(_ km: Double) -> Double {
+        (km / 20).rounded(.up) * 20
+    }
+
+    /// 票价尾数 0.5 元向下取整（新规则口径）
+    private func fare(_ value: Double) -> Double {
+        (value * 2).rounded(.down) / 2
+    }
+
+    private func money(_ value: Double) -> String {
+        value == value.rounded() ? "¥\(Int(value))" : String(format: "¥%.1f", value)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Text("动卧与商务座定价测算").font(.subheadline).bold()
+            Text("新规则（2026年12月28日起）：动卧取消向上取整至百公里，票价锚定现行一等座的1.6/1.8倍；商务座100km起步，动卧400km起码。每条线路内计价里程按20km档向上取整（1–20km算20km，21–40算40km，41–60算60km，61–80算80km，81–100算100km）。价格不得低于所经线路最高单价的100km，动卧不得低于最高单价的400km。")
+                .font(.caption2).foregroundColor(.secondary)
+            HStack(spacing: 8) {
+                Text("一等座票价").font(.caption)
+                TextField("如 933.5", text: $firstClassText)
+                    .keyboardType(.decimalPad)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 130)
+                Text("元").font(.caption).foregroundColor(.secondary)
+                Spacer()
+                Picker("动卧倍率", selection: $multiplier) {
+                    Text("1.6倍档").tag(1.6)
+                    Text("1.8倍档").tag(1.8)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 170)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("分段里程与单价（每条线路一段，格式 里程:单价，逗号分隔）")
+                    .font(.caption)
+                TextField("如 35:2.31, 120:1.85", text: $segmentsText)
+                    .keyboardType(.numbersAndPunctuation)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+            }
+            resultRows
+            Text("以上为按新规则口径的测算参考，与上方12306当次票价分开显示；分段里程与单价需自行填入，实际票价以12306为准。")
+                .font(.caption2).foregroundColor(.secondary)
+        }
+        .onAppear { fillFirstClassIfNeeded() }
+        .onChange(of: firstClassPriceText) { _ in fillFirstClassIfNeeded() }
+    }
+
+    private func fillFirstClassIfNeeded() {
+        guard firstClassText.isEmpty, let text = firstClassPriceText else { return }
+        let digits = text.filter { $0.isNumber || $0 == "." }
+        if !digits.isEmpty { firstClassText = digits }
+    }
+
+    @ViewBuilder
+    private var resultRows: some View {
+        let segs = segments
+        let firstClass = Double(firstClassText.trimmingCharacters(in: .whitespaces))
+        if segs.isEmpty && firstClass == nil {
+            Text("填入一等座票价可测算动卧锚定价；填入分段里程与单价可测算商务座价与价格下限。")
+                .font(.caption).foregroundColor(.secondary)
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                if !segs.isEmpty {
+                    let billed = segs.reduce(0) { $0 + billedKm($1.km) }
+                    let rawKm = segs.reduce(0) { $0 + $1.km }
+                    let maxUnit = segs.map(\.unit).max() ?? 0
+                    let segmentFare = segs.reduce(0) { $0 + billedKm($1.km) * $1.unit }
+                    let business = fare(max(segmentFare, maxUnit * 100))
+                    row("计价里程",
+                        "\(Int(rawKm))km → 分段20km取整后 \(Int(billed))km，最高单价 \(String(format: "%.2f", maxUnit)) 元/km")
+                    row("商务座测算",
+                        "\(money(business))（分段计价 \(money(fare(segmentFare)))，下限为最高单价×100km＝\(money(fare(maxUnit * 100)))，取高者）")
+                    if let firstClass, firstClass > 0 {
+                        let anchor = firstClass * multiplier
+                        let floorFare = maxUnit * 400
+                        row("动卧测算（\(multiplier == 1.6 ? "1.6" : "1.8")倍档）",
+                            "\(money(fare(max(anchor, floorFare))))（一等座×\(multiplier == 1.6 ? "1.6" : "1.8")＝\(money(fare(anchor)))，下限为最高单价×400km＝\(money(fare(floorFare)))，取高者；不按百公里取整）")
+                    } else {
+                        row("动卧下限",
+                            "最高单价×400km＝\(money(fare(maxUnit * 400)))；填入一等座票价可测算1.6/1.8倍锚定价")
+                    }
+                } else if let firstClass, firstClass > 0 {
+                    row("动卧测算（1.6倍档）", "\(money(fare(firstClass * 1.6)))（一等座×1.6，不按百公里取整）")
+                    row("动卧测算（1.8倍档）", "\(money(fare(firstClass * 1.8)))（一等座×1.8，不按百公里取整）")
+                    Text("未填分段单价，未校验最高单价×400km下限；商务座测算需填分段里程与单价。")
+                        .font(.caption2).foregroundColor(.secondary)
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(title).font(.caption).bold().frame(width: 118, alignment: .leading)
+            Text(value).font(.caption).foregroundColor(.secondary)
+            Spacer(minLength: 0)
+        }
     }
 }

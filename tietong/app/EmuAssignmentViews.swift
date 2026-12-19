@@ -133,6 +133,14 @@ enum EmuAssignmentData {
         "CJ6": "广州局（长沙动车运用所，长株潭城际）",
         "CJ6F": "广州局等城际市域（公开配属待核）",
         "CJ6F(2.0)": "广州局等城际市域（公开配属待核）",
+        // (60) 逐项补录车型配属（公开事实整理，出口/试验/早期如实标注）
+        "KCIC400AF": "印度尼西亚雅万高铁（出口型）", "KCIC400AF-CIT": "印度尼西亚雅万高铁（综合检测）",
+        "700T": "台湾高铁", "N700ST": "台湾高铁",
+        "X80": "瑞典（出口型）", "SJ250": "瑞典市场（出口型）",
+        "ECRL动力集中动车组": "马来西亚东海岸铁路（出口型）", "ECRL综合检测列车": "马来西亚东海岸铁路（综合检测）",
+        "拉各斯红线动力集中动车组": "尼日利亚拉各斯红线（出口型）",
+        "时速350公里高速货运动车组(四方)": "试验（未载客运营）", "时速350公里高速货运动车组(长春)": "试验（未载客运营）",
+        "CRH380A实验车": "试验车（未载客运营）",
     ]
     /// 配属页「常用车型配属」展示顺序（常用主力型，非全表）
     static let commonModels: [String] = [
@@ -150,6 +158,9 @@ enum EmuAssignmentData {
             return "中国铁道科学研究院 CARS（检测/试验）"
         }
         if let hit = modelBureaus[model] { return hit }
+        if model.contains("磁悬浮") || model.hasPrefix("SFCF") || model.hasPrefix("CF600") {
+            return "试验样车（未投入载客运营）"
+        }
         // 变体归母型
         for (k, v) in modelBureaus.sorted(by: { $0.key.count > $1.key.count })
         where model.hasPrefix(k) { return v }

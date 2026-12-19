@@ -1093,6 +1093,7 @@ struct LineDiagramPage: View {
 /// 某车次的交路区：运用记录（联网）+ 原生时空交路图 + 顺序链图
 struct RoutingSectionView: View {
     var trainCode: String
+    var title: String = "交路与运用"
     @State private var sightings: [Sighting] = []
     @State private var chain: [RoutingNode] = []
     @State private var chainDay: String? = nil
@@ -1104,7 +1105,7 @@ struct RoutingSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("交路与运用").font(.headline)
+                Text(title).font(.headline)
                 Spacer()
                 NavigationLink {
                     LineDiagramPage(trainCode: trainCode)

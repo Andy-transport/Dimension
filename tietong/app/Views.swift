@@ -1190,6 +1190,13 @@ struct CompareResultsView: View {
                         if !runsAfter && OfflineData.shared.dayOffset(for: after) != nil {
                             renumberSection(train: train)
                         }
+                        // 对比加调图后交路（用户 2026-12-19 定）：调图后开行看本车次交路，
+                        // 取消开行且有疑似改号候选时看候选车次交路，无候选不硬凑
+                        if runsAfter {
+                            RoutingSectionView(trainCode: train.code, title: "调图后交路")
+                        } else if let cand = OfflineData.shared.renumberCandidates(for: train, before: before, after: after).first {
+                            RoutingSectionView(trainCode: cand.train.code, title: "调图后交路（疑似改号 \(cand.train.code)）")
+                        }
                         if let onSelectTrain,
                            let f = OfflineData.shared.station(named: train.fromName),
                            let t = OfflineData.shared.station(named: train.toName) {

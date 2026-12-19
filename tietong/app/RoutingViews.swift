@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 import Photos
 import StoreKit
+import CoreLocation
 
 // MARK: - 交路链工具
 
@@ -1474,6 +1475,188 @@ struct RoutingQueryView: View {
     }
 }
 
+
+// MARK: - 设置页（按轻地铁设置页形态，途行已有功能）
+//
+// 大标题 + 白色圆角卡 + 彩色圆角图标行（标题 / 右侧值 / 箭头），
+// 行只写入途行已经有的功能：通用（App 图标 / 车次图标 / 去评分 /
+// 版本更新）、定位、隐私政策、功能介绍、车型检索、配属查询、
+// 规划图、数据来源、版权说明、关于。不新增不存在的功能入口。
+
+struct SettingsView: View {
+    private var pack: OfflineData { OfflineData.shared }
+    @State private var locationStatus = CLLocationManager().authorizationStatus
+    @State private var locationManager = CLLocationManager()
+
+    private var locationValue: String {
+        switch locationStatus {
+        case .authorizedWhenInUse, .authorizedAlways: return "已允许"
+        case .denied, .restricted: return "未允许"
+        default: return "未设置"
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("途行")
+                        .font(.system(size: 34, weight: .bold))
+                        .padding(.leading, 4)
+                    card
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 36)
+                .ttReadableWidth(860)
+            }
+            .background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
+            .navigationBarHidden(true)
+            .onAppear { locationStatus = CLLocationManager().authorizationStatus }
+        }
+    }
+
+    private var card: some View {
+        VStack(spacing: 0) {
+            navRow(icon: "gearshape.fill", color: Color(red: 0.55, green: 0.58, blue: 0.62),
+                   title: "通用") { SettingsGeneralView() }
+            divider
+            actionRow(icon: "location.fill", color: .blue,
+                      title: "定位", value: locationValue) { openLocation() }
+            divider
+            navRow(icon: "lock.fill", color: .blue,
+                   title: "隐私政策") { AboutPrivacyView() }
+            divider
+            navRow(icon: "wand.and.stars", color: .green,
+                   title: "功能介绍", value: "1.0.0") { AboutFeatureView(pack: pack) }
+            divider
+            navRow(icon: "tram.fill", color: Color(red: 0.10, green: 0.16, blue: 0.30),
+                   title: "车型检索", value: "\(TrainModelData.all.count) 型") { TrainModelListView() }
+            divider
+            navRow(icon: "building.2.fill", color: .purple,
+                   title: "配属查询", value: "常用") { EmuAssignmentView() }
+            divider
+            navRow(icon: "doc.text.fill", color: Color(red: 0.96, green: 0.68, blue: 0.10),
+                   title: "数据来源") { AboutDataSourcesView(pack: pack) }
+            divider
+            navRow(icon: "c.circle.fill", color: Color(red: 0.55, green: 0.58, blue: 0.62),
+                   title: "版权说明") { AboutCopyrightView() }
+            divider
+            navRow(icon: "books.vertical.fill", color: Color(red: 0.55, green: 0.58, blue: 0.62),
+                   title: "关于", value: "1.0.0 (53)") { AboutView() }
+        }
+        .background(Color(UIColor.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    private var divider: some View {
+        Divider().padding(.leading, 68)
+    }
+
+    private func rowLabel(icon: String, color: Color, title: String, value: String?) -> some View {
+        HStack(spacing: 16) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 36, height: 36)
+                .background(color)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            Text(title)
+                .font(.body)
+                .foregroundColor(.primary)
+                .lineLimit(1)
+            Spacer()
+            if let value = value {
+                Text(value).foregroundColor(.secondary)
+            }
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundColor(Color(UIColor.tertiaryLabel))
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 64)
+        .contentShape(Rectangle())
+    }
+
+    private func navRow<Destination: View>(icon: String, color: Color, title: String,
+                                           value: String? = nil,
+                                           @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink(destination: destination) {
+            rowLabel(icon: icon, color: color, title: title, value: value)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func actionRow(icon: String, color: Color, title: String, value: String? = nil,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            rowLabel(icon: icon, color: color, title: title, value: value)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func openLocation() {
+        if locationStatus == .notDetermined {
+            locationManager.requestWhenInUseAuthorization()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                locationStatus = CLLocationManager().authorizationStatus
+            }
+        } else if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+    }
+}
+
+private struct SettingsGeneralView: View {
+    @State private var showUpdateResult = false
+
+    var body: some View {
+        List {
+            Section {
+                NavigationLink { AboutAppIconSettingsView() } label: {
+                    Label("App 图标", systemImage: "app.badge")
+                }
+                NavigationLink { AboutTrainIconSettingsView() } label: {
+                    Label("车次图标", systemImage: "tram.fill")
+                }
+            }
+            .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+            Section {
+                Button { requestReview() } label: {
+                    Label("去评分", systemImage: "star")
+                        .foregroundColor(.primary)
+                }
+                Button { showUpdateResult = true } label: {
+                    HStack {
+                        Label("版本更新", systemImage: "arrow.triangle.2.circlepath")
+                            .foregroundColor(.primary)
+                        Spacer()
+                        Text("1.0.0 (53)").foregroundColor(.secondary)
+                    }
+                }
+            }
+            .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+        }
+        .scrollContentBackground(.hidden)
+        .ttReadableWidth(860)
+        .ttPageBackground()
+        .navigationTitle("通用")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("版本更新", isPresented: $showUpdateResult) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("当前版本 1.0.0 (53)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+        }
+    }
+
+    private func requestReview() {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) else { return }
+        SKStoreReviewController.requestReview(in: scene)
+    }
+}
+
 // MARK: - 关于页（仿轻地铁结构，途行内容）
 //
 // 结构与轻地铁关于页一致：居中图标 + App 名 + Version 行在上，
@@ -1499,26 +1682,24 @@ struct AboutView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 0) {
-                    header
-                    mainRows
-                    secondaryRows
-                    footer
-                }
-                .padding(.bottom, 36)
-                .ttReadableWidth(860)
+        ScrollView {
+            VStack(spacing: 0) {
+                header
+                mainRows
+                secondaryRows
+                footer
             }
-            .background(Color(UIColor.systemBackground).ignoresSafeArea())
-            .navigationTitle("关于")
-            .navigationBarTitleDisplayMode(.inline)
-            .onAppear { headerRefresh += 1 }
-            .alert("版本更新", isPresented: $showUpdateResult) {
-                Button("好", role: .cancel) {}
-            } message: {
-                Text("当前版本 1.0.0 (52)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
-            }
+            .padding(.bottom, 36)
+            .ttReadableWidth(860)
+        }
+        .background(Color(UIColor.systemBackground).ignoresSafeArea())
+        .navigationTitle("关于")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { headerRefresh += 1 }
+        .alert("版本更新", isPresented: $showUpdateResult) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("当前版本 1.0.0 (53)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1530,7 +1711,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (52)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (53)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)

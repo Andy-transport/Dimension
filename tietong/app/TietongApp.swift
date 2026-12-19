@@ -284,8 +284,8 @@ struct RootTabView: View {
             StationMapView()
                 .tabItem { Label("地图", systemImage: selectedTab == 3 ? "mappin.circle.fill" : "mappin.and.ellipse") }
                 .tag(3)
-            AboutView()
-                .tabItem { Label("关于", systemImage: selectedTab == 4 ? "info.circle.fill" : "info.circle") }
+            SettingsView()
+                .tabItem { Label("设置", systemImage: selectedTab == 4 ? "gearshape.fill" : "gearshape") }
                 .tag(4)
         }
         .tint(colorScheme == .dark ? Color.white : Color.black)

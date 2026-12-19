@@ -614,7 +614,7 @@ struct TimeSpaceDiagramView: View {
                                         .foregroundColor(labelColor(line))
                                         .opacity(searchQuery.isEmpty || isSearchMatch(line) ? 1 : 0.25)
                                         .fixedSize()
-                                        .rotationEffect(.degrees(seg.angle + 180))
+                                        .rotationEffect(.degrees(seg.angle))
                                         .position(x: seg.mid.x + CGFloat(cos(rad)) * (labelLen / 2 + 4),
                                                   y: seg.mid.y + CGFloat(sin(rad)) * (labelLen / 2 + 4))
                                 }
@@ -769,8 +769,8 @@ struct TimeSpaceDiagramView: View {
             let anchor = pts[topIdx]
             let neighbor = topIdx == 0 ? pts[min(1, pts.count - 1)]
                                        : pts[max(0, topIdx - 1)]
-            // 统一左上 45° 挂：不随轨迹角度变，标签向左上方延伸
-            let angle = -135.0
+            // 统一向右倾斜 45° 挂：标签向右上方延伸，文字向右倾斜
+            let angle = -45.0
             let seg = (mid: anchor, angle: angle)
             // 区间段像素长度近似：取相邻点最大距离
             var len: CGFloat = 0
@@ -1286,7 +1286,7 @@ struct AboutView: View {
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                 Section("版本") {
-                    HStack { Text("版本"); Spacer(); Text("1.0.0 (40)").foregroundColor(.secondary) }
+                    HStack { Text("版本"); Spacer(); Text("1.0.0 (41)").foregroundColor(.secondary) }
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
             }

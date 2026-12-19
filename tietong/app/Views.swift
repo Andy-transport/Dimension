@@ -1281,10 +1281,10 @@ struct CompareResultsView: View {
                         // 交路常显：调图后有车看调图后车次交路；无车且有疑似改号看候选；
                         // 无候选看调图前车次交路并注明。交路是联网运用记录，非未来图定保证。
                         if newTrain != nil {
-                            RoutingSectionView(trainCode: code, title: "调图后交路", date: after)
+                            RoutingSectionView(trainCode: code, title: "调图后交路", date: after, postAdjustmentOnly: true)
                         } else if let oldTrain,
                                   let cand = pack.renumberCandidates(for: oldTrain, before: before, after: after).first {
-                            RoutingSectionView(trainCode: cand.train.code, title: "调图后交路（疑似改号 \(cand.train.code)）", date: after)
+                            RoutingSectionView(trainCode: cand.train.code, title: "调图后交路（疑似改号 \(cand.train.code)）", date: after, postAdjustmentOnly: true)
                         } else {
                             RoutingSectionView(trainCode: code, title: "调图前交路（调图后无此车次记录）", date: before)
                         }
@@ -1560,7 +1560,7 @@ struct CompareResultsView: View {
                     .font(.caption).foregroundColor(.secondary)
                 if routing {
                     NavigationLink {
-                        RoutingPageView(trainCode: r.train.code, title: "调图后交路 \(r.train.code)", date: after)
+                        RoutingPageView(trainCode: r.train.code, title: "调图后交路 \(r.train.code)", date: after, postAdjustmentOnly: true)
                     } label: {
                         Text("交路").font(.caption).bold()
                     }

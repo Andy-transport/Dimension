@@ -1103,6 +1103,8 @@ struct RoutingSectionView: View {
     var trainCode: String
     var title: String = "交路与运用"
     var date: Date = Date()
+    /// 调图后交路只认调图日及以后的运用记录，旧记录不冒充新交路。
+    var postAdjustmentOnly: Bool = false
     @State private var sightings: [Sighting] = []
     @State private var chain: [RoutingNode] = []
     @State private var chainDay: String? = nil
@@ -1110,6 +1112,24 @@ struct RoutingSectionView: View {
     @State private var loading = true
     @State private var errorText: String? = nil
     @State private var cachedAt: Date? = nil
+
+    private var adjustmentDay: String { OfflineCache.dayText(OfflineData.shared.adjustmentDate) }
+    private var visibleSightings: [Sighting] {
+        postAdjustmentOnly ? sightings.filter { String($0.date.prefix(10)) >= adjustmentDay } : sightings
+    }
+    private var visibleChain: [RoutingNode] {
+        if postAdjustmentOnly, let chainDay, chainDay < adjustmentDay { return [] }
+        return chain
+    }
+    private var latestIsStale: Bool {
+        guard let latest = visibleSightings.first else { return false }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        fmt.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        guard let recordDay = fmt.date(from: String(latest.date.prefix(10))) else { return false }
+        let reference = max(date, Date())
+        return reference.timeIntervalSince(recordDay) > 90 * 86400
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -1133,7 +1153,7 @@ struct RoutingSectionView: View {
             } else if let errorText = errorText {
                 Text(errorText).font(.subheadline).foregroundColor(.secondary)
             } else {
-                if let latest = sightings.first {
+                if let latest = visibleSightings.first {
                     // 交路查到车组后显示对应车型图标：有专属车头图用抠图，否则系列线条图标
                     let iconModel = TrainModelData.iconModelName(forEmu: latest.emuNo)
                     let model = TrainModelData.all.first { $0.name == iconModel }
@@ -1141,7 +1161,7 @@ struct RoutingSectionView: View {
                         TrainModelIconView(modelName: iconModel, size: 64)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("车型：\(iconModel)").bold()
-                            Text("最近担当车组：\(latest.emuDisplay)（\(latest.dateText)）")
+                            Text("\(latestIsStale ? "最后记录车组" : "最近担当车组")：\(latest.emuDisplay)（\(latest.dateText)）")
                                 .font(.subheadline).foregroundColor(.secondary)
                             if let rec = EmuAssignmentData.record(forEmu: latest.emuDisplay) {
                                 if !rec.bureau.isEmpty {
@@ -1172,13 +1192,20 @@ struct RoutingSectionView: View {
                         }
                         Spacer()
                     }
+                    if latestIsStale {
+                        Text("运用记录较旧（最后记录 \(latest.dateText)），不是近期担当；实际担当以开行日为准。")
+                            .font(.caption).bold().foregroundColor(.orange)
+                    }
+                } else if postAdjustmentOnly, let old = sightings.first {
+                    Text("调图后暂无运用记录。最后一条是调图前旧记录（\(old.dateText) · \(old.emuDisplay)），不作调图后交路。")
+                        .font(.subheadline).foregroundColor(.orange)
                 } else {
                     Text("暂未收录该车次的运用记录")
                         .font(.subheadline).foregroundColor(.secondary)
                 }
 
-                if chain.isEmpty {
-                    if !sightings.isEmpty {
+                if visibleChain.isEmpty {
+                    if !visibleSightings.isEmpty {
                         Text("运用记录里没找到包含 \(trainCode) 的完整一天担当顺序，不硬凑链图。")
                             .font(.caption).foregroundColor(.secondary)
                     }
@@ -1187,11 +1214,11 @@ struct RoutingSectionView: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text("交路图").font(.subheadline).bold()
                         Spacer()
-                        Text("共 \(chain.count) 趟").font(.caption).foregroundColor(.secondary)
+                        Text("共 \(visibleChain.count) 趟").font(.caption).foregroundColor(.secondary)
                     }
                     Text("数据：运用记录（联网）+ 离线时刻表；图为本机原生绘制，横轴时间、纵轴车站。")
                         .font(.caption2).foregroundColor(.secondary)
-                    TimeSpaceDiagramView(nodes: chain, timetables: timetables,
+                    TimeSpaceDiagramView(nodes: visibleChain, timetables: timetables,
                                          highlight: trainCode)
                         .padding(10)
                         .ttInnerCard(cornerRadius: 12)
@@ -1199,17 +1226,17 @@ struct RoutingSectionView: View {
                     Divider()
                     Text("同一交路全部车次\(chainDay.map { "（\($0)）" } ?? "")")
                         .font(.subheadline).bold()
-                    RoutingDiagramView(nodes: chain, highlight: trainCode)
+                    RoutingDiagramView(nodes: visibleChain, highlight: trainCode)
                         .padding(12)
                         .ttInnerCard(cornerRadius: 12)
                     Text("顺序来自运用记录，原生绘制；完整交路以上方交路图为准。")
                         .font(.caption2).foregroundColor(.secondary)
                 }
 
-                if sightings.count > 1 {
+                if visibleSightings.count > 1 {
                     Divider()
-                    Text("近期担当记录").font(.subheadline).bold()
-                    ForEach(Array(sightings.prefix(10))) { s in
+                    Text(latestIsStale ? "历史担当记录" : "近期担当记录").font(.subheadline).bold()
+                    ForEach(Array(visibleSightings.prefix(10))) { s in
                         HStack {
                             Text(s.dateText).font(.caption).foregroundColor(.secondary)
                             Spacer()
@@ -1234,12 +1261,21 @@ struct RoutingSectionView: View {
             chain = []
             chainDay = nil
             timetables = [:]
-            if let latest = sightings.first,
+            let usable = postAdjustmentOnly
+                ? sightings.filter { String($0.date.prefix(10)) >= adjustmentDay }
+                : sightings
+            if let latest = usable.first,
                let emuSightings = try? await RailService.shared.sightings(emu: latest.emuNo),
-               let picked = RoutingChain.pickDay(emuSightings, target: trainCode) {
+               let picked = RoutingChain.pickDay(
+                   postAdjustmentOnly ? emuSightings.filter { String($0.date.prefix(10)) >= adjustmentDay } : emuSightings,
+                   target: trainCode) {
                 chain = picked.nodes
                 chainDay = picked.day
-                timetables = await RoutingChain.fetchTimetables(nodes: chain, on: date)
+                let fmt = DateFormatter()
+                fmt.dateFormat = "yyyy-MM-dd"
+                fmt.timeZone = TimeZone(identifier: "Asia/Shanghai")
+                let chainDate = fmt.date(from: picked.day) ?? date
+                timetables = await RoutingChain.fetchTimetables(nodes: chain, on: chainDate)
             }
             OfflineCache.saveRouting(key: cacheKey, sightings: sightings, chain: chain,
                                      timetables: timetables)
@@ -1263,10 +1299,11 @@ struct RoutingPageView: View {
     var trainCode: String
     var title: String
     var date: Date = Date()
+    var postAdjustmentOnly: Bool = false
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                RoutingSectionView(trainCode: trainCode, title: title, date: date)
+                RoutingSectionView(trainCode: trainCode, title: title, date: date, postAdjustmentOnly: postAdjustmentOnly)
                 Text("交路来自联网运用记录（最近担当车组与担当顺序），调图后实际担当以开行日为准。")
                     .font(.caption2).foregroundColor(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1961,9 +1998,6 @@ private struct AboutCopyrightView: View {
             AboutTextSection(
                 title: "第三方数据",
                 body: "离线时刻数据来自 wensimehrp/chinese-railway-gtfs，按 CC BY 4.0 使用并已做格式转换。车站、线路、车型等名称与相关标识的权利归其各自权利方所有，本 App 仅为查询识别而使用。"),
-            AboutTextSection(
-                title: "图片",
-                body: "车型车头图为用户提供图片抠图或自行渲染示意；用户自选照片、规划图与备注只存本机。如权利方认为某项展示不当，可通过 TestFlight 或 App Store 反馈渠道联系开发者处理。"),
         ])
     }
 }
@@ -2048,9 +2082,9 @@ private struct AboutTrainIconSettingsView: View {
 struct AppIconPickerView: View {
     @State private var current: String? = UIApplication.shared.alternateIconName
     private let options: [(name: String?, title: String, preview: String)] = [
-        (nil, "最新车头", "SplashIcon"),
-        ("AppIconGoldwhite", "金白车头", "SplashGoldwhite"),
-        ("AppIconSilverred", "银红车头", "SplashSilverred"),
+        (nil, "CR450BF-0501", "SplashIcon"),
+        ("AppIconGoldwhite", "CR400BF-J-0001", "SplashGoldwhite"),
+        ("AppIconSilverred", "CR450BF-0201", "SplashSilverred"),
     ]
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {

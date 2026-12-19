@@ -1493,6 +1493,7 @@ struct AboutView: View {
 
                 Section("App 图标") {
                     AppIconPickerView()
+                    CustomAppIconView()
                 }
                 .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
 
@@ -1554,6 +1555,144 @@ struct AppIconPickerView: View {
     }
 }
 
+
+
+// 自选照片生成图标：iOS 系统限制桌面图标只能在 App 内预置图标间切换
+// （setAlternateIconName 只认 Info.plist 预先声明的图标），上传照片无法直接
+// 设为桌面图标。这里把照片裁方渲染成 1024 图标图，可保存到相册后用
+// 「快捷指令」打开 App 动作添加到主屏幕并选该图作图标；同时可设为本 App 开屏图。
+extension URL: @retroactive Identifiable { public var id: String { absoluteString } }
+
+struct CustomAppIconView: View {
+    @State private var item: PhotosPickerItem?
+    @State private var generated: UIImage?
+    @State private var fillMode = true   // true 裁方填满 / false 完整放入白底
+    @State private var message: String?
+    @State private var shareURL: URL?
+    @State private var hasSplash = FileManager.default.fileExists(
+        atPath: CustomAppIconStore.url.path)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 16) {
+                if let generated {
+                    Image(uiImage: generated).resizable()
+                        .frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                } else if let img = UIImage(contentsOfFile: CustomAppIconStore.url.path) {
+                    Image(uiImage: img).resizable()
+                        .frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                } else {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Color.secondary.opacity(0.15))
+                        .frame(width: 72, height: 72)
+                        .overlay(Image(systemName: "photo").foregroundColor(.secondary))
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    PhotosPicker(selection: $item, matching: .images) {
+                        Label("上传照片生成图标", systemImage: "photo.badge.plus")
+                    }
+                    Picker("方式", selection: $fillMode) {
+                        Text("裁方填满").tag(true)
+                        Text("完整放入").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: fillMode) { _ in regenerate() }
+                }
+            }
+            if generated != nil {
+                HStack(spacing: 16) {
+                    Button("保存到相册") { saveToPhotos() }
+                    Button("分享 / 存文件") { share() }
+                    Button("设为开屏图") {
+                        if let generated, let data = generated.pngData() {
+                            try? data.write(to: CustomAppIconStore.url)
+                            hasSplash = true
+                            message = "已设为开屏图，下次启动生效。"
+                        }
+                    }
+                }
+                .font(.subheadline)
+            }
+            if hasSplash {
+                Button("清除自选开屏图", role: .destructive) {
+                    try? FileManager.default.removeItem(at: CustomAppIconStore.url)
+                    hasSplash = false
+                }
+                .font(.subheadline)
+            }
+            Text("系统限制：iOS 桌面图标只能切换 App 内预置的图标，上传的照片不能直接设为桌面图标。把生成图保存到相册后，可在「快捷指令」新建「打开 App」选途行，添加到主屏幕时选这张图作图标；生成图也可设为本 App 的开屏图。")
+                .font(.caption).foregroundColor(.secondary)
+        }
+        .onChange(of: item) { newItem in
+            guard let newItem else { return }
+            Task {
+                if let data = try? await newItem.loadTransferable(type: Data.self),
+                   let img = UIImage(data: data) {
+                    CustomAppIconStore.source = img
+                    regenerate()
+                }
+            }
+        }
+        .alert("图标", isPresented: Binding(get: { message != nil },
+                                           set: { if !$0 { message = nil } })) {
+            Button("好", role: .cancel) {}
+        } message: { Text(message ?? "") }
+        .sheet(item: $shareURL) { url in DiagramShareSheet(url: url) }
+    }
+
+    private func regenerate() {
+        guard let src = CustomAppIconStore.source else { return }
+        generated = CustomAppIconStore.render(src, fill: fillMode)
+    }
+    private func saveToPhotos() {
+        guard let generated else { return }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                DispatchQueue.main.async { message = "没有相册保存权限，请在系统设置中允许后重试。" }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAsset(from: generated)
+            } completionHandler: { ok, _ in
+                DispatchQueue.main.async {
+                    message = ok ? "图标图已保存到相册。" : "保存失败，请重试。"
+                }
+            }
+        }
+    }
+    private func share() {
+        guard let generated, let data = generated.pngData() else { return }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("途行图标.png")
+        try? data.write(to: url)
+        shareURL = url
+    }
+}
+
+enum CustomAppIconStore {
+    static var source: UIImage?
+    static var url: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("custom-app-icon.png")
+    }
+    /// 照片渲染成 1024 方形图标图：裁方填满，或完整放入白底
+    static func render(_ src: UIImage, fill: Bool) -> UIImage {
+        let side: CGFloat = 1024
+        let fmt = UIGraphicsImageRendererFormat.default()
+        fmt.scale = 1; fmt.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            let s = src.size
+            let scale = fill ? max(side / s.width, side / s.height)
+                             : min(side / s.width, side / s.height)
+            let w = s.width * scale, h = s.height * scale
+            src.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
+        }
+    }
+}
 
 struct TrainIconPickerView: View {
     @State private var item: PhotosPickerItem?

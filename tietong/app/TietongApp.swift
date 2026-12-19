@@ -27,10 +27,12 @@ struct TietongApp: App {
                 GeometryReader { geo in
                     ZStack {
                         Color(.systemBackground)
-                        if let icon = UIImage(named: UIApplication.shared.alternateIconName.map { "Splash" + String($0.dropFirst(7)) } ?? "SplashIcon") ?? UIImage(named: "SplashIcon") {
+                        if let icon = UIImage(contentsOfFile: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("custom-app-icon.png").path)
+                            ?? UIImage(named: UIApplication.shared.alternateIconName.map { "Splash" + String($0.dropFirst(7)) } ?? "SplashIcon") ?? UIImage(named: "SplashIcon") {
                             Image(uiImage: icon)
                                 .resizable()
                                 .frame(width: 96, height: 96)
+                                .clipShape(RoundedRectangle(cornerRadius: 21))
                                 .position(x: geo.size.width / 2, y: geo.size.height / 2 - 36)
                         }
                         Text("TrackGo")

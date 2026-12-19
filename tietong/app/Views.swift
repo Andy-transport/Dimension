@@ -566,6 +566,7 @@ struct TrainResultsView: View {
     @State private var showAlternatives = false
     // 余票/标识：手动点查询才连12306，不自动刷新；按车次号对齐直达车次行
     @State private var liveByCode: [String: LiveTrain] = [:]
+    @State private var liveAll: [LiveTrain] = []   // 12306 当次返回的本区间全部车次（含离线未收录）
     @State private var ticketLoading = false
     @State private var ticketMessage: String?
     @State private var ticketQueriedAt: Date?
@@ -580,6 +581,15 @@ struct TrainResultsView: View {
         return filter == "全部" ? list : list.filter { TrainType.matches(filterID: filter, code: $0.result.train.code) }
     }
     private var inPack: Bool { OfflineData.shared.dayOffset(for: date) != nil }
+    // 12306 补查到、离线包未收录的车次（调图后 T/K 新字头等）：不再丢弃，单独成节显示。
+    // 只来自用户手动点查询的当次返回；预售期外查不到，离线包补齐前以此补全本区间结果。
+    private var liveMissing: [LiveTrain] {
+        let offlineCodes = Set(all.map { $0.train.code })
+        return liveAll
+            .filter { !offlineCodes.contains($0.code) }
+            .filter { filter == "全部" || TrainType.matches(filterID: filter, code: $0.code) }
+            .sorted { $0.departure < $1.departure }
+    }
 
     var body: some View {
         ScrollView {
@@ -587,7 +597,7 @@ struct TrainResultsView: View {
                 filterBar
                 ticketCard
                 if OfflineData.shared.postAdjustmentIncomplete && OfflineData.shared.isPostAdjustment(date) {
-                    Text("2026-12-28 调图后离线数据不完整：当天包内仅 \(OfflineData.shared.runningCount(on: date)) 趟，T/K 新字头等大量车次尚未收录。结果不全，查不到不等于没有，请以 12306 和车站公告为准。")
+                    Text("2026-12-28 调图后离线数据不完整：当天包内仅 \(OfflineData.shared.runningCount(on: date)) 趟，T/K 新字头等大量车次尚未收录。结果不全，查不到不等于没有；点上方「查询余票和标识」可连 12306 补查本区间全部车次（含 T/K 新字头），补查到的离线未收录车次会单独列在下方。请以 12306 和车站公告为准。")
                         .font(.caption).foregroundColor(.orange)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
@@ -623,6 +633,9 @@ struct TrainResultsView: View {
                         }
                     }
                 }
+                if ticketQueriedAt != nil && !liveMissing.isEmpty {
+                    liveMissingSection
+                }
                 if inPack {
                     alternativesSection(directEmpty: all.isEmpty)
                 }
@@ -650,10 +663,10 @@ struct TrainResultsView: View {
             if let ticketMessage {
                 Text(ticketMessage).font(.caption).foregroundColor(.orange)
             } else if ticketQueriedAt != nil {
-                Text("已按车次号对齐 \(liveByCode.count) 趟，标识与余票见各车次行；票价点进车次详情查。")
+                Text("12306 当次返回 \(liveAll.count) 趟：已按车次号对齐离线车次行，离线未收录的 \(liveMissing.count) 趟单独列在下方；票价点进车次详情查。")
                     .font(.caption).foregroundColor(.secondary)
             } else {
-                Text("点查询连12306查本区间余票和标识（复/智/静/敬/兑/折/铺）。仅查询，不登录、不售票、不自动刷新。")
+                Text("点查询连12306查本区间全部车次、余票和标识（复/智/静/敬/兑/折/铺），离线未收录的车次（如调图后 T/K 新字头）会补列在下方。仅查询，不登录、不售票、不自动刷新。")
                     .font(.caption).foregroundColor(.secondary)
             }
             if !TicketService.inPresaleWindow(date) {
@@ -696,6 +709,7 @@ struct TrainResultsView: View {
                 byCode[train.code] = train
             }
             liveByCode = byCode
+            liveAll = trains
             ticketQueriedAt = Date()
             if trains.isEmpty {
                 ticketMessage = "12306当次没有返回车次，余票未知；以下为离线时刻。"
@@ -703,6 +717,27 @@ struct TrainResultsView: View {
         } catch {
             ticketMessage = "查询失败：\(error.localizedDescription) 余票未知，以下为离线时刻。"
         }
+    }
+
+    // 12306 补查·离线未收录：手动查询当次返回，时刻/余票以 12306 为准；无离线停站详情，不编造。
+    private var liveMissingSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("12306补查 · 离线未收录").font(.subheadline).bold()
+                Spacer()
+                Text("\(liveMissing.count) 趟").font(.caption).foregroundColor(.secondary)
+            }
+            Text("以下车次离线时刻表尚未收录（调图后新字头/新车次等），为手动连 12306 当次查到的本区间全部结果中未对齐离线行的部分；时刻、余票与标识以 12306 当次返回为准，预售期外查不到。")
+                .font(.caption2).foregroundColor(.secondary)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12, alignment: .top)], spacing: 12) {
+                ForEach(liveMissing) { live in
+                    LiveTrainRowView(live: live)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .ttSolidCard()
     }
 
     @ViewBuilder
@@ -826,6 +861,52 @@ struct TrainRowView: View {
                     .font(.caption2)
                     .foregroundColor(live.hasTicket ? .green : .secondary)
                     .lineLimit(2)
+            }
+        }
+        .padding(12)
+        .ttSolidCard(cornerRadius: 12)
+    }
+}
+
+// 12306 补查行：只有当次返回的发到时刻/历时/席别，无离线停站表，不进详情、不补造停站。
+struct LiveTrainRowView: View {
+    var live: LiveTrain
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(live.code).font(.headline).foregroundColor(.primary)
+                Chip(text: "12306补查", highlighted: true,
+                     typePrefix: live.code.first.map { String($0) })
+                if !live.badges.isEmpty {
+                    TrainBadgeRow(badges: live.badges)
+                }
+                Spacer()
+                Text(live.duration.isEmpty ? "" : "历时 \(live.duration)")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(live.departure).font(.title3).bold().foregroundColor(.primary)
+                    Text(live.fromName).font(.caption).foregroundColor(.secondary)
+                }
+                Image(systemName: "arrow.right").foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(live.arrival).font(.title3).bold().foregroundColor(.primary)
+                    Text(live.toName).font(.caption).foregroundColor(.secondary)
+                }
+                Spacer()
+                Text("\(live.startName) → \(live.endName)")
+                    .font(.caption).foregroundColor(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
+            Text(live.seats.isEmpty
+                 ? "余票：12306未返回席别信息"
+                 : live.seats.map { "\($0.name) \($0.availabilityText)" }.joined(separator: " · "))
+                .font(.caption2)
+                .foregroundColor(live.hasTicket ? .green : .secondary)
+                .lineLimit(2)
+            if !live.remark.isEmpty {
+                Text(live.remark).font(.caption2).foregroundColor(.orange).lineLimit(2)
             }
         }
         .padding(12)

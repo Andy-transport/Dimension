@@ -1619,7 +1619,7 @@ struct SettingsView: View {
                    title: "版权说明") { AboutCopyrightView() }
             divider
             navRow(icon: "books.vertical.fill", color: Color(red: 0.55, green: 0.58, blue: 0.62),
-                   title: "关于", value: "1.0.0 (57)") { AboutView() }
+                   title: "关于", value: "1.0.0 (58)") { AboutView() }
         }
         .background(Color(UIColor.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -1726,7 +1726,7 @@ private struct SettingsGeneralView: View {
                         Label("版本更新", systemImage: "arrow.triangle.2.circlepath")
                             .foregroundColor(.primary)
                         Spacer()
-                        Text("1.0.0 (57)").foregroundColor(.secondary)
+                        Text("1.0.0 (58)").foregroundColor(.secondary)
                     }
                 }
             }
@@ -1740,7 +1740,7 @@ private struct SettingsGeneralView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (57)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (58)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1794,7 +1794,7 @@ struct AboutView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (57)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (58)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1806,7 +1806,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (57)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (58)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)

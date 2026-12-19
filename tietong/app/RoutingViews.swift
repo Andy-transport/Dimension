@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import Photos
 
 // MARK: - 交路链工具
 
@@ -152,6 +153,8 @@ struct TimeSpaceDiagramView: View {
     @State private var selectedTypes: Set<String> = []
     @State private var shiftFilter: Int = 0
     @State private var codeSearch: String = ""
+    @State private var exportFile: DiagramExportFile?
+    @State private var exportMessage: String?
 
     private struct Point {
         var minutes: Int
@@ -418,6 +421,14 @@ struct TimeSpaceDiagramView: View {
             ZStack(alignment: .topLeading) {
                 Color(UIColor.systemGroupedBackground).ignoresSafeArea()
                 diagramBody
+                    .sheet(item: $exportFile) { file in
+                        DiagramShareSheet(url: file.url)
+                    }
+                    .alert("运行图下载", isPresented: Binding(
+                        get: { exportMessage != nil },
+                        set: { if !$0 { exportMessage = nil } })) {
+                        Button("好", role: .cancel) { exportMessage = nil }
+                    } message: { Text(exportMessage ?? "") }
                 // 沉浸页只留图全屏 + 返回/缩放小钮悬浮，不带筛选/搜索栏；
                 // 按钮行避开状态栏/灵动岛（安全区内缩，横屏同样避让）
                 VStack(alignment: .leading, spacing: 8) {
@@ -447,6 +458,14 @@ struct TimeSpaceDiagramView: View {
             }
         } else {
             diagramBody
+                .sheet(item: $exportFile) { file in
+                    DiagramShareSheet(url: file.url)
+                }
+                .alert("运行图下载", isPresented: Binding(
+                    get: { exportMessage != nil },
+                    set: { if !$0 { exportMessage = nil } })) {
+                    Button("好", role: .cancel) { exportMessage = nil }
+                } message: { Text(exportMessage ?? "") }
                 .fullScreenCover(isPresented: $showImmersive) {
                     GeometryReader { geo in
                         TimeSpaceDiagramView(nodes: nodes, timetables: timetables,
@@ -495,6 +514,9 @@ struct TimeSpaceDiagramView: View {
                     Text("只显示 G/D/C/S 车次轨迹")
                         .font(.caption2).foregroundColor(.secondary)
                     Spacer()
+                    downloadMenu(allLines: allLines, seq: seq, backboneSet: backboneSet,
+                                 stationY: stationY, topPad: 96, bottomPad: 30,
+                                 minMinute: minMinute, maxMinute: maxMinute)
                     Button { showImmersive = true } label: {
                         Label("沉浸展示", systemImage: "arrow.up.left.and.arrow.down.right")
                             .font(.caption).bold()
@@ -528,8 +550,60 @@ struct TimeSpaceDiagramView: View {
                 // 初始定位到当前车次时段（无当前车次则定位最早一趟）
                 let focusMinute = (drawLines.first(where: { $0.isCurrent }) ?? drawLines.first)?
                     .points.first?.minutes ?? minMinute
-                HStack(alignment: .top, spacing: 6) {
-                    // 左侧站名（站名线左端标注）
+                chartRow(seq: seq, backboneSet: backboneSet, drawLines: drawLines,
+                             codeLabels: codeLabels, chartWidth: chartWidth,
+                             chartHeight: chartHeight, topPad: topPad,
+                             bottomPad: bottomPad, minMinute: minMinute,
+                             maxMinute: maxMinute, x: x, y: y,
+                             focusMinute: focusMinute, scrollable: true)
+            }
+            .frame(height: chartHeight)
+            .overlay(alignment: .topTrailing) {
+                if immersive {
+                    downloadMenu(allLines: allLines, seq: seq, backboneSet: backboneSet,
+                                 stationY: stationY, topPad: 96, bottomPad: 30,
+                                 minMinute: minMinute, maxMinute: maxMinute)
+                        .padding(.top, 54).padding(.trailing, 120)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { if !immersive { showImmersive = true } }
+            if !immersive {
+            HStack(spacing: 12) {
+                Text("列车运行图：横轴时间（整点标时刻、半点小刻度），纵轴只列骨架区段站与主要中间站，间距按区间运行时分比例；当前/高亮车次到发时刻沿线错开标注并避碰抽稀。双指可缩放，横向滑动看全天。")
+                    .font(.caption2).foregroundColor(.secondary)
+                Spacer()
+                Button { zoom = max(0.5, zoom / 1.4) } label: {
+                    Image(systemName: "minus.magnifyingglass")
+                }
+                .ttGlassCircleButton()
+                Button { zoom = min(4, zoom * 1.4) } label: {
+                    Image(systemName: "plus.magnifyingglass")
+                }
+                .ttGlassCircleButton()
+            }
+            let missing = nodes.filter { timetables[$0.code] == nil }.map(\.code)
+            if !missing.isEmpty {
+                Text("没拿到时刻、未画进运行图：\(missing.joined(separator: "、"))（链图里仍收录）")
+                    .font(.caption2).foregroundColor(.secondary)
+            }
+            }
+        }
+    }
+
+
+
+    // 运行图画布（屏幕与导出共用，导出时 scrollable=false 渲染全图）
+    @ViewBuilder
+    private func chartRow(seq: [String], backboneSet: Set<String>, drawLines: [Line],
+                           codeLabels: [String: (mid: CGPoint, angle: Double, row: Int)],
+                           chartWidth: CGFloat, chartHeight: CGFloat,
+                           topPad: CGFloat, bottomPad: CGFloat,
+                           minMinute: Int, maxMinute: Int,
+                           x: @escaping (Int) -> CGFloat,
+                           y: @escaping (String) -> CGFloat,
+                           focusMinute: Int, scrollable: Bool) -> some View {
+        HStack(alignment: .top, spacing: 6) {
                     ZStack(alignment: .topTrailing) {
                         Color.clear.frame(width: 68, height: chartHeight)
                         ForEach(seq, id: \.self) { station in
@@ -540,8 +614,47 @@ struct TimeSpaceDiagramView: View {
                         }
                     }
                     .frame(width: 68, height: chartHeight)
-                    ScrollViewReader { proxy in
+            if scrollable {
+                ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: true) {
+                        chartCanvas(seq: seq, backboneSet: backboneSet, drawLines: drawLines,
+                             codeLabels: codeLabels, chartWidth: chartWidth,
+                             chartHeight: chartHeight, topPad: topPad,
+                             bottomPad: bottomPad, minMinute: minMinute,
+                             maxMinute: maxMinute, x: x, y: y,
+                             focusMinute: focusMinute)
+                            .onAppear {
+                                DispatchQueue.main.async {
+                                    proxy.scrollTo("diagramFocus", anchor: .leading)
+                                }
+                            }
+                            .gesture(MagnificationGesture()
+                                .updating($pinch) { value, state, _ in state = value }
+                                .onEnded { value in
+                                    zoom = min(4, max(0.5, zoom * value))
+                                })
+                    }
+                }
+            } else {
+                chartCanvas(seq: seq, backboneSet: backboneSet, drawLines: drawLines,
+                             codeLabels: codeLabels, chartWidth: chartWidth,
+                             chartHeight: chartHeight, topPad: topPad,
+                             bottomPad: bottomPad, minMinute: minMinute,
+                             maxMinute: maxMinute, x: x, y: y,
+                             focusMinute: focusMinute)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func chartCanvas(seq: [String], backboneSet: Set<String>, drawLines: [Line],
+                           codeLabels: [String: (mid: CGPoint, angle: Double, row: Int)],
+                           chartWidth: CGFloat, chartHeight: CGFloat,
+                           topPad: CGFloat, bottomPad: CGFloat,
+                           minMinute: Int, maxMinute: Int,
+                           x: @escaping (Int) -> CGFloat,
+                           y: @escaping (String) -> CGFloat,
+                           focusMinute: Int) -> some View {
                         ZStack(alignment: .topLeading) {
                             Color.clear.frame(width: 1, height: 1)
                                 .position(x: max(0, x(focusMinute) - 30), y: 1)
@@ -634,46 +747,113 @@ struct TimeSpaceDiagramView: View {
                             }
                         }
                         .frame(width: chartWidth, height: chartHeight, alignment: .topLeading)
-                        .onAppear {
-                            DispatchQueue.main.async {
-                                proxy.scrollTo("diagramFocus", anchor: .leading)
-                            }
-                        }
-                        .gesture(MagnificationGesture()
-                            .updating($pinch) { value, state, _ in state = value }
-                            .onEnded { value in
-                                zoom = min(4, max(0.5, zoom * value))
-                            })
-                    }
-                    }
-                }
-            }
-            .frame(height: chartHeight)
-            .contentShape(Rectangle())
-            .onTapGesture { if !immersive { showImmersive = true } }
-            if !immersive {
-            HStack(spacing: 12) {
-                Text("列车运行图：横轴时间（整点标时刻、半点小刻度），纵轴只列骨架区段站与主要中间站，间距按区间运行时分比例；当前/高亮车次到发时刻沿线错开标注并避碰抽稀。双指可缩放，横向滑动看全天。")
-                    .font(.caption2).foregroundColor(.secondary)
-                Spacer()
-                Button { zoom = max(0.5, zoom / 1.4) } label: {
-                    Image(systemName: "minus.magnifyingglass")
-                }
-                .ttGlassCircleButton()
-                Button { zoom = min(4, zoom * 1.4) } label: {
-                    Image(systemName: "plus.magnifyingglass")
-                }
-                .ttGlassCircleButton()
-            }
-            let missing = nodes.filter { timetables[$0.code] == nil }.map(\.code)
-            if !missing.isEmpty {
-                Text("没拿到时刻、未画进运行图：\(missing.joined(separator: "、"))（链图里仍收录）")
-                    .font(.caption2).foregroundColor(.secondary)
-            }
-            }
+    }
+
+
+    // MARK: - 运行图下载（图片存相册 / PDF 分享存文件，渲染全图非当前视口）
+    @ViewBuilder
+    private func downloadMenu(allLines: [Line], seq: [String], backboneSet: Set<String>,
+                              stationY: [String: CGFloat], topPad: CGFloat,
+                              bottomPad: CGFloat, minMinute: Int, maxMinute: Int) -> some View {
+        Menu {
+            Button {
+                exportDiagram(asPDF: false, allLines: allLines, seq: seq,
+                              backboneSet: backboneSet, stationY: stationY,
+                              topPad: topPad, bottomPad: bottomPad,
+                              minMinute: minMinute, maxMinute: maxMinute)
+            } label: { Label("保存为图片", systemImage: "photo") }
+            Button {
+                exportDiagram(asPDF: true, allLines: allLines, seq: seq,
+                              backboneSet: backboneSet, stationY: stationY,
+                              topPad: topPad, bottomPad: bottomPad,
+                              minMinute: minMinute, maxMinute: maxMinute)
+            } label: { Label("保存为 PDF", systemImage: "doc.richtext") }
+        } label: {
+            Label("下载", systemImage: "arrow.down.circle")
+                .font(.caption).bold()
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .ttGlassCapsule()
         }
     }
 
+    @MainActor
+    private func exportDiagram(asPDF: Bool, allLines: [Line], seq: [String],
+                               backboneSet: Set<String>, stationY: [String: CGFloat],
+                               topPad: CGFloat, bottomPad: CGFloat,
+                               minMinute: Int, maxMinute: Int) {
+        let span = CGFloat(max(maxMinute - minMinute, 60))
+        let pxPerMinute = min(1.6, 3400 / span)
+        let chartWidth = max(560, span * pxPerMinute)
+        let cursor = stationY.values.max() ?? 0
+        let chartHeight = topPad + cursor + bottomPad
+        let x: (Int) -> CGFloat = { CGFloat($0 - minMinute) * pxPerMinute }
+        let y: (String) -> CGFloat = { topPad + (stationY[$0] ?? 0) }
+        let seqSet = Set(seq)
+        let drawLines: [Line] = allLines.filter { passesFilter($0, in: allLines) }.compactMap { line in
+            var l = line
+            l.points = line.points.filter { seqSet.contains($0.station) }
+            return l.points.count >= 2 ? l : nil
+        }
+        let priorityCodes = Set(drawLines.filter { isSearchMatch($0) }.map(\.code))
+        let labels = Self.codeLabels(drawLines, x: x, y: y, priority: priorityCodes,
+                                     longest: { self.longestSegment($0, x: x, y: y) })
+        let focus = drawLines.first?.points.first?.minutes ?? minMinute
+        let title = "\(seq.first ?? "") — \(seq.last ?? "") 列车运行图"
+            + (highlight.isEmpty ? "" : "（\(highlight)）")
+        let content = VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            chartRow(seq: seq, backboneSet: backboneSet, drawLines: drawLines,
+                     codeLabels: labels, chartWidth: chartWidth,
+                     chartHeight: chartHeight, topPad: topPad,
+                     bottomPad: bottomPad, minMinute: minMinute,
+                     maxMinute: maxMinute, x: x, y: y,
+                     focusMinute: focus, scrollable: false)
+            Text("途行 TrackGo 导出 · 横轴时间、纵轴车站，间距按区间运行时分比例；时刻为离线图定时刻。")
+                .font(.caption2).foregroundColor(.secondary)
+        }
+        .padding(16)
+        .background(Color.white)
+        .environment(\.colorScheme, .light)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 2
+        if asPDF {
+            let name = "运行图-\(highlight.isEmpty ? (seq.first ?? "diagram") : highlight).pdf"
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            var ok = false
+            renderer.render { size, context in
+                var box = CGRect(origin: .zero, size: size)
+                guard let pdf = CGContext(url as CFURL, mediaBox: &box, nil) else { return }
+                pdf.beginPDFPage(nil)
+                context(pdf)
+                pdf.endPDFPage()
+                pdf.closePDF()
+                ok = true
+            }
+            if ok { exportFile = DiagramExportFile(url: url) }
+            else { exportMessage = "PDF 生成失败，请重试。" }
+        } else {
+            guard let image = renderer.uiImage else {
+                exportMessage = "图片生成失败，请重试。"
+                return
+            }
+            PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+                DispatchQueue.main.async {
+                    guard status == .authorized || status == .limited else {
+                        exportMessage = "没有相册写入权限，可在系统设置里允许途行添加照片后再试。"
+                        return
+                    }
+                    PHPhotoLibrary.shared().performChanges {
+                        PHAssetChangeRequest.creationRequestForAsset(from: image)
+                    } completionHandler: { success, _ in
+                        DispatchQueue.main.async {
+                            exportMessage = success ? "运行图图片已保存到相册。"
+                                : "保存到相册失败，请重试。"
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private func strokeColor(_ line: Line) -> Color {
         if !searchQuery.isEmpty {
@@ -1415,4 +1595,18 @@ struct TrainIconPickerView: View {
             }
         }
     }
+}
+
+
+struct DiagramExportFile: Identifiable {
+    var url: URL
+    var id: String { url.path }
+}
+
+struct DiagramShareSheet: UIViewControllerRepresentable {
+    var url: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }

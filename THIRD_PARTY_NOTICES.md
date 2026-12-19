@@ -10,3 +10,5 @@ Facet incorporates ideas, protocols, or code adapted from the following open-sou
   - https://github.com/LinkPass888/AirBeep
 - **Nugget / GoldenNugget** — `leminlimez` / `GoldensHQ`, status bar override structure and preference key references.
   - https://github.com/leminlimez/Nugget
+- **ResSet 27** — `Jond-ie`, display-resolution tool adapted and localized (based on ResSet16 / hotd0g), licensed under **GPL-3.0**. Display catalog: hardware identifiers from DeviceKit, pixel dimensions from iOS Resolution.
+  - https://github.com/Jond-ie/ResSet27

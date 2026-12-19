@@ -114,6 +114,8 @@ struct CreditsView: View {
               url: "https://github.com/ios151/Scripting"),
         .init(name: "WCLab", author: "huami1314", license: "GPL-3.0",
               url: "https://github.com/huami1314/WCLab"),
+        .init(name: "ResSet 27（分辨率）", author: "Jond-ie · 基于 ResSet16 / hotd0g", license: "GPL-3.0",
+              url: "https://github.com/Jond-ie/ResSet27"),
         .init(name: "NeoSpring", author: "rooootdev · neonmodder123 · skadz108", license: "GPL-3.0",
               url: "https://github.com/rooootdev/neospring"),
         .init(name: "Ketamine", author: "Nouvborne", license: "GPL-3.0",

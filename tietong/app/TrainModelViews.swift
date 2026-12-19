@@ -571,6 +571,17 @@ enum TrainModelImage {
         try? out.jpegData(compressionQuality: 0.85)?.write(to: url(name))
     }
     static func remove(_ name: String) { try? FileManager.default.removeItem(at: url(name)) }
+    // 照片备注：与照片同存本机，按车型名存 UserDefaults 字典
+    static let noteKey = "ttModelImageNotes"
+    static func note(_ name: String) -> String {
+        (UserDefaults.standard.dictionary(forKey: noteKey) as? [String: String])?[name] ?? ""
+    }
+    static func saveNote(_ text: String, name: String) {
+        var dict = (UserDefaults.standard.dictionary(forKey: noteKey) as? [String: String]) ?? [:]
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { dict.removeValue(forKey: name) } else { dict[name] = trimmed }
+        UserDefaults.standard.set(dict, forKey: noteKey)
+    }
 }
 struct TrainModelHistoryView: View {
     @State private var names = TrainModelHistory.all()
@@ -897,17 +908,34 @@ struct TrainModelDetailView: View {
     @State private var queried = false
     @State private var photoItem: PhotosPickerItem?
     @State private var imageRefresh = 0
+    @State private var editingNote = false
+    @State private var noteDraft = ""
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let img = TrainModelImage.image(model.name) {
-                    VStack(alignment: .trailing, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Image(uiImage: img).resizable().scaledToFit()
                             .frame(maxWidth: .infinity)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
-                        Button("删除图片", role: .destructive) {
-                            TrainModelImage.remove(model.name); imageRefresh += 1
+                        let photoNote = TrainModelImage.note(model.name)
+                        if !photoNote.isEmpty {
+                            Text(photoNote)
+                                .font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        HStack(spacing: 16) {
+                            Button(photoNote.isEmpty ? "添加备注" : "编辑备注") {
+                                noteDraft = photoNote; editingNote = true
+                            }
+                            Spacer()
+                            Button("删除图片", role: .destructive) {
+                                TrainModelImage.remove(model.name)
+                                TrainModelImage.saveNote("", name: model.name)
+                                imageRefresh += 1
+                            }
                         }.font(.caption)
                     }
                     .id(imageRefresh)
@@ -1054,13 +1082,47 @@ struct TrainModelDetailView: View {
                 .accessibilityLabel("添加图片")
             }
         }
+        .sheet(isPresented: $editingNote) {
+            NavigationStack {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("为这张 \(model.name) 照片添加备注，备注只存本机。")
+                        .font(.subheadline).foregroundColor(.secondary)
+                    TextEditor(text: $noteDraft)
+                        .frame(minHeight: 140)
+                        .padding(8)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.3)))
+                    if !TrainModelImage.note(model.name).isEmpty {
+                        Button("清空备注", role: .destructive) { noteDraft = "" }
+                    }
+                    Spacer()
+                }
+                .padding()
+                .navigationTitle("照片备注")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { editingNote = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") {
+                            TrainModelImage.saveNote(noteDraft, name: model.name)
+                            imageRefresh += 1; editingNote = false
+                        }.bold()
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .onAppear { TrainModelHistory.record(model.name) }
         .onChange(of: photoItem) { item in
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self),
                    let img = UIImage(data: data) {
-                    await MainActor.run { TrainModelImage.save(img, name: model.name); imageRefresh += 1 }
+                    await MainActor.run {
+                        TrainModelImage.save(img, name: model.name); imageRefresh += 1
+                        noteDraft = TrainModelImage.note(model.name); editingNote = true
+                    }
                 }
             }
         }

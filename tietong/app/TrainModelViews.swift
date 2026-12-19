@@ -957,6 +957,7 @@ struct TrainModelDetailView: View {
                     ("类别", model.category),
                     ("制造商", model.maker),
                     ("用途", model.purpose),
+                    ("常见配属路局", EmuAssignmentData.bureaus(forModel: model.name)),
                 ])
 
                 // 同系列相关车型

@@ -1131,6 +1131,19 @@ struct RoutingSectionView: View {
                             Text("车型：\(iconModel)").bold()
                             Text("最近担当车组：\(latest.emuDisplay)（\(latest.dateText)）")
                                 .font(.subheadline).foregroundColor(.secondary)
+                            if let rec = EmuAssignmentData.record(forEmu: latest.emuDisplay) {
+                                if !rec.bureau.isEmpty {
+                                    Text("配属路局：\(rec.bureau)\(rec.depot.isEmpty ? "" : " \(rec.depot)")")
+                                        .font(.subheadline).foregroundColor(.secondary)
+                                }
+                                if let op = rec.operatorBureau, !op.isEmpty {
+                                    Text("担当路局：\(op)")
+                                        .font(.subheadline).foregroundColor(.secondary)
+                                }
+                            } else if let b = EmuAssignmentData.bureaus(forModel: iconModel) {
+                                Text("该车型常见配属路局：\(b)")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
                             if let model = model {
                                 NavigationLink {
                                     TrainModelDetailView(model: model,

@@ -1174,6 +1174,9 @@ struct CompareResultsView: View {
                         }
                         Text("图定时刻 \(train.fromName) \(fmtMin(result.departMin)) 发 → \(train.toName) \(fmtMin(result.arriveMin))\(dayLabel(result.arriveMin)) 到 · 历时 \(fmtDuration(result.durationMin))。同一数据包内时刻不变，对比看两日期开行与否。")
                             .font(.caption).foregroundColor(.secondary)
+                        Text("走行线路：\(routeText(train))")
+                            .font(.caption).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                         Divider()
                         singleDayRow(title: "调图前", date: before, train: train)
                         singleDayRow(title: "调图后", date: after, train: train)
@@ -1398,13 +1401,24 @@ struct CompareResultsView: View {
         .ttSolidCard()
     }
 
+    /// 走行线路：全程停站顺序（离线包图定停站）
+    private func routeText(_ train: OfflineTrain) -> String {
+        let names = train.stops.map { OfflineData.shared.stationName($0.stationIdx) }
+        return names.isEmpty ? "\(train.fromName) → \(train.toName)" : names.joined(separator: " → ")
+    }
+
     private func trainLine(_ r: TrainResult) -> some View {
-        HStack(spacing: 8) {
-            Text(r.train.code).bold()
-            Chip(text: r.train.typeName, highlighted: true, typePrefix: r.train.prefix)
-            Spacer()
-            Text("\(fmtMin(r.departMin)) → \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) · \(fmtDuration(r.durationMin))")
-                .font(.caption).foregroundColor(.secondary)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Text(r.train.code).bold()
+                Chip(text: r.train.typeName, highlighted: true, typePrefix: r.train.prefix)
+                Spacer()
+                Text("\(fmtMin(r.departMin)) → \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) · \(fmtDuration(r.durationMin))")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Text("走行：\(routeText(r.train))")
+                .font(.caption2).foregroundColor(.secondary)
+                .lineLimit(2)
         }
     }
 }

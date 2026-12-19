@@ -92,8 +92,11 @@ enum CustomTrainIcon {
         let url = selected ? selectedURL : unselectedURL
         guard let data = try? Data(contentsOf: url), let img = UIImage(data: data) else { return nil }
         // 定尺寸：无论存图多大，统一重绘为 28pt@3x，防底栏被撑爆挤压其他 tab
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28), format: UIGraphicsImageRendererFormat.default())
-        return renderer.image { _ in img.draw(in: CGRect(x: 0, y: 0, width: 28, height: 28)) }
+        let fmt = UIGraphicsImageRendererFormat.default(); fmt.scale = 3
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28), format: fmt)
+        let sized = renderer.image { _ in img.draw(in: CGRect(x: 0, y: 0, width: 28, height: 28)) }
+        // 选中黑、未选中灰（旧存图读取时同样转换）
+        return tinted(sized, selected: selected) ?? sized
     }
     static func save(_ source: UIImage) {
         // 中心裁方、缩到 180；选中=原图，未选中=去色提亮版
@@ -104,8 +107,8 @@ enum CustomTrainIcon {
         let fmt = UIGraphicsImageRendererFormat.default(); fmt.scale = 3
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28), format: fmt)
         let sel = renderer.image { _ in square.draw(in: CGRect(x: 0, y: 0, width: 28, height: 28)) }
-        try? sel.pngData()?.write(to: selectedURL)
-        if let gray = grayscale(sel) { try? gray.pngData()?.write(to: unselectedURL) }
+        if let black = tinted(sel, selected: true) { try? black.pngData()?.write(to: selectedURL) }
+        if let gray = tinted(sel, selected: false) { try? gray.pngData()?.write(to: unselectedURL) }
         NotificationCenter.default.post(name: .ttCustomTrainIconChanged, object: nil)
     }
     static func reset() {
@@ -113,7 +116,7 @@ enum CustomTrainIcon {
         try? FileManager.default.removeItem(at: unselectedURL)
         NotificationCenter.default.post(name: .ttCustomTrainIconChanged, object: nil)
     }
-    private static func grayscale(_ img: UIImage) -> UIImage? {
+    private static func tinted(_ img: UIImage, selected: Bool) -> UIImage? {
         guard let cg = img.cgImage else { return nil }
         let w = cg.width, h = cg.height
         var pixels = [UInt8](repeating: 0, count: w * h * 4)
@@ -125,7 +128,7 @@ enum CustomTrainIcon {
             let a = Double(pixels[i + 3]) / 255.0
             if a > 0 {
                 let lum = 0.299 * Double(pixels[i]) + 0.587 * Double(pixels[i + 1]) + 0.114 * Double(pixels[i + 2])
-                let v = UInt8(min(255, (lum / a) * 0.45 + 140) * a)
+                let v = UInt8(min(255, selected ? (lum / a) * 0.30 : (lum / a) * 0.45 + 140) * a)
                 pixels[i] = v; pixels[i + 1] = v; pixels[i + 2] = v
             }
         }

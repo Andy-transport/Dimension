@@ -1,2 +1,6 @@
 #import "StatusBar.h"
 #import "Hotd0gShim.h"
+#import "worse_query.h"
+#import "GXEntitlementsReader.h"
+#import "GXMobileGestaltImage.h"
+#import "GXDeviceIdentity.h"

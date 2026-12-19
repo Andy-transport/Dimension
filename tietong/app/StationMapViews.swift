@@ -103,7 +103,6 @@ struct StationMapView: View {
                 RailMapView(region: $region, focusToken: focusToken,
                             selected: selected, highlightTrain: highlightTrain,
                             showsUserLocation: location.authorized)
-                    .ignoresSafeArea(edges: .bottom)
 
                 VStack(spacing: 8) {
                     HStack(spacing: 8) {

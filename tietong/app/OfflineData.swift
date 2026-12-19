@@ -2,8 +2,12 @@ import Foundation
 import Compression
 
 // MARK: - 离线时刻数据包（预置进包，完全离线）
-// trains.json.gz：12,207 趟 / 3,286 站，服务期 2026-12-04 至 2027-03-10（feed 20261219）
-// trains-prev.json.gz：上一版 12,127 趟 / 3,293 站（feed 20261216），调图对比的「调图前」用
+// trains.json.gz：12,208 趟 / 3,286 站，服务期 2026-12-04 至 2027-03-10（feed 20261219）
+// 2026-12-28 调图后上游包严重不完整（无 T/K 新字头）；G1 已按用户提供的 12306
+// 停站拆成调图前北京南→上海虹桥、调图后北京西→长沙南两趟。已知改号/改时刻的
+// 旧 G315/G501/G505/G507 只保留到 12 月 27 日，替代车次全停站未核实，不编造。
+// trains-prev.json.gz：上一版 12,127 趟 / 3,293 站（feed 20261216），仅作历史快照；
+// 调图对比改在最新包内按所选日期取实际开行版本，不再把两个残缺快照当新旧图。
 // 来源 wensimehrp/chinese-railway-gtfs，CC BY 4.0，已做格式转换（关于页署名）
 
 struct OfflineStop: Hashable {
@@ -18,7 +22,12 @@ struct OfflineTrain: Identifiable, Hashable {
     var toName: String
     var service: String
     var stops: [OfflineStop]
-    var id: String { code }
+    /// 同一车次号调图前后可为两趟（如 G1），标识必须带区段与服务日历，不能只用车次号。
+    var id: String {
+        let first = stops.first?.departMin ?? -1
+        let last = stops.last?.arriveMin ?? -1
+        return "\(code)|\(fromName)|\(toName)|\(service)|\(first)|\(last)|\(stops.count)"
+    }
     var prefix: String { String(code.prefix(1)) }
     var typeName: String { TrainType.name(for: code) }
     var onlyFirstLast: Bool { stops.count <= 2 }
@@ -28,7 +37,7 @@ struct TrainResult: Identifiable, Hashable {
     var train: OfflineTrain
     var fromStop: OfflineStop
     var toStop: OfflineStop
-    var id: String { train.code }
+    var id: String { "\(train.id)|\(fromStop.stationIdx)|\(toStop.stationIdx)|\(fromStop.departMin)|\(toStop.arriveMin)" }
     var departMin: Int { fromStop.departMin }
     var arriveMin: Int { toStop.arriveMin }
     var durationMin: Int { max(0, arriveMin - departMin) }
@@ -36,7 +45,7 @@ struct TrainResult: Identifiable, Hashable {
 
 final class OfflineData {
     static let shared = OfflineData(resource: "trains.json")
-    /// 上一版数据包（调图前），对比页专用；懒加载，不拖慢首启
+    /// 上一版数据包历史快照；当前对比不使用，保留作回滚核对，懒加载不拖慢首启
     static let previous = OfflineData(resource: "trains-prev.json")
     private let resource: String
 
@@ -47,7 +56,7 @@ final class OfflineData {
     private var stationIndicesByName: [String: [Int]] = [:]
     private var services: [String: [Bool]] = [:]
     private(set) var trains: [OfflineTrain] = []
-    private var trainByCode: [String: OfflineTrain] = [:]
+    private var trainByCode: [String: [OfflineTrain]] = [:]
     private var trainsByStation: [Int: [Int]] = [:]   // stationIdx -> train 下标
     private(set) var loadError: String?
 
@@ -84,6 +93,62 @@ final class OfflineData {
 
     var packDateRange: ClosedRange<Date> {
         calendarBase...calendarBase.addingTimeInterval(TimeInterval(calendarDays - 1) * 86400)
+    }
+
+    /// 2027 年一季度运行图实施日。调图后离线包不完整，界面必须明示。
+    var adjustmentDate: Date {
+        let ymd = (meta["adjustment_date"] as? String) ?? "20261228"
+        var c = DateComponents()
+        c.year = Int(ymd.prefix(4)); c.month = Int(ymd.dropFirst(4).prefix(2)); c.day = Int(ymd.suffix(2))
+        c.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        return Calendar(identifier: .gregorian).date(from: c) ?? calendarBase
+    }
+    var postAdjustmentIncomplete: Bool { (meta["post_adjustment_incomplete"] as? Bool) ?? false }
+
+    func isPostAdjustment(_ date: Date) -> Bool {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        return cal.startOfDay(for: date) >= cal.startOfDay(for: adjustmentDate)
+    }
+
+    /// 默认对比日期必须跨过调图日：调图前不晚于 12 月 27 日，调图后不早于 12 月 28 日。
+    func defaultCompareDates(today: Date = Date()) -> (before: Date, after: Date) {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let range = packDateRange
+        func clamp(_ date: Date) -> Date { min(max(cal.startOfDay(for: date), cal.startOfDay(for: range.lowerBound)), cal.startOfDay(for: range.upperBound)) }
+        let adj = cal.startOfDay(for: adjustmentDate)
+        let dayBeforeAdj = cal.date(byAdding: .day, value: -1, to: adj) ?? adj
+        let now = clamp(today)
+        if now < adj {
+            return (now, clamp(adj))
+        }
+        return (clamp(dayBeforeAdj), now)
+    }
+
+    func runningCount(on date: Date) -> Int {
+        trains.reduce(0) { $0 + (runs($1, on: date) ? 1 : 0) }
+    }
+
+    func serviceDateRange(for train: OfflineTrain) -> ClosedRange<Date>? {
+        guard let days = services[train.service],
+              let first = days.firstIndex(of: true),
+              let last = days.lastIndex(of: true) else { return nil }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let base = cal.startOfDay(for: calendarBase)
+        guard let start = cal.date(byAdding: .day, value: first, to: base),
+              let end = cal.date(byAdding: .day, value: last, to: base) else { return nil }
+        return start...end
+    }
+
+    func serviceRangeText(for train: OfflineTrain) -> String {
+        guard let range = serviceDateRange(for: train) else { return "开行日期未收录" }
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        f.dateFormat = "yyyy-MM-dd"
+        return "\(f.string(from: range.lowerBound)) 至 \(f.string(from: range.upperBound))"
     }
 
     func runs(_ train: OfflineTrain, on date: Date) -> Bool {
@@ -138,17 +203,20 @@ final class OfflineData {
         return Array(dedupByName(matched).prefix(120))
     }
 
-    /// 交路时空图用：按车次号取离线停站时刻（本地，不联网）
-    func timetable(code: String) -> [TrainStop]? {
+    /// 交路时空图用：按车次号与日期取离线停站时刻（本地，不联网）。
+    /// 同号多趟时取该日实际开行版；无日期上下文时默认今天。
+    func timetable(code: String, on date: Date = Date()) -> [TrainStop]? {
         let c = code.uppercased()
-        let train = trainByCode[c] ?? c.split(separator: "/").compactMap { part -> OfflineTrain? in
+        let train = train(code: c, on: date) ?? train(code: c) ?? c.split(separator: "/").compactMap { part -> OfflineTrain? in
             // G692/3 -> G692 或 G693
             let head = String(c.prefix(while: { $0.isLetter }))
             let digits = c.dropFirst(head.count).prefix(while: { $0.isNumber })
-            if part == c.split(separator: "/").first { return trainByCode[head + digits] }
+            if part == c.split(separator: "/").first {
+                return train(code: head + String(digits), on: date) ?? train(code: head + String(digits))
+            }
             let tail = String(part)
             let base = String(digits.dropLast(tail.count))
-            return trainByCode[head + base + tail]
+            return train(code: head + base + tail, on: date) ?? train(code: head + base + tail)
         }.first
         guard let t = train else { return nil }
         return t.stops.enumerated().map { i, s in
@@ -167,7 +235,7 @@ final class OfflineData {
     func corridorDiagram(trainCode: String, date: Date,
                          fromStation: String? = nil, toStation: String? = nil)
         -> (backbone: [String], nodes: [RoutingNode], timetables: [String: [TrainStop]], total: Int) {
-        guard let base = train(code: trainCode) else { return ([], [], [:], 0) }
+        guard let base = train(code: trainCode, on: date) ?? train(code: trainCode) else { return ([], [], [:], 0) }
         return corridorDiagram(backboneStations: base.stops.map { stationName($0.stationIdx) },
                                date: date, fromStation: fromStation, toStation: toStation)
     }
@@ -216,7 +284,9 @@ final class OfflineData {
                         subtitle: "\($0.train.fromName) → \($0.train.toName)")
         }
         var timetables: [String: [TrainStop]] = [:]
-        for item in limited { timetables[item.train.code] = item.stops }
+        for item in limited where timetables[item.train.code] == nil {
+            timetables[item.train.code] = item.stops
+        }
         return (backbone, nodes, timetables, picked.count)
     }
 
@@ -228,22 +298,49 @@ final class OfflineData {
         raw.uppercased().filter { !$0.isWhitespace }
     }
 
-    /// 精确按车次号查（不分大小写）；查不到返回 nil，不编造
-    func train(code raw: String) -> OfflineTrain? {
-        trainByCode[Self.normalizedTrainCode(raw)]
+    /// 精确车次号的全部版本（调图前后同号可有两趟），按开行起始日排序。
+    func trains(code raw: String) -> [OfflineTrain] {
+        let list = trainByCode[Self.normalizedTrainCode(raw)] ?? []
+        return list.sorted { a, b in
+            let ar = serviceDateRange(for: a)?.lowerBound ?? .distantFuture
+            let br = serviceDateRange(for: b)?.lowerBound ?? .distantFuture
+            if ar != br { return ar < br }
+            return (a.stops.first?.departMin ?? 0) < (b.stops.first?.departMin ?? 0)
+        }
     }
 
-    /// 部分车次号候选：精确命中排第一，其余按车次号前缀匹配（如 G2 -> G2、G21、G200…）
+    /// 精确按车次号和日期查该日实际开行版；该日不开行返回 nil，不拿另一版冒充。
+    func train(code raw: String, on date: Date) -> OfflineTrain? {
+        trains(code: raw).filter { runs($0, on: date) }
+            .sorted { ($0.stops.first?.departMin ?? 0) < ($1.stops.first?.departMin ?? 0) }
+            .first
+    }
+
+    /// 无明确日期时的兼容入口：优先今天开行版，其次最近的未来版，再次最近的过去版。
+    func train(code raw: String) -> OfflineTrain? {
+        let list = trains(code: raw)
+        guard !list.isEmpty else { return nil }
+        if let today = train(code: raw, on: Date()) { return today }
+        let now = Date()
+        let future = list.filter { (serviceDateRange(for: $0)?.lowerBound ?? .distantPast) > now }
+            .sorted { (serviceDateRange(for: $0)?.lowerBound ?? .distantFuture) < (serviceDateRange(for: $1)?.lowerBound ?? .distantFuture) }
+        if let next = future.first { return next }
+        return list.sorted { (serviceDateRange(for: $0)?.upperBound ?? .distantPast) > (serviceDateRange(for: $1)?.upperBound ?? .distantPast) }.first
+    }
+
+    /// 部分车次号候选：精确命中的全部版本排第一，其余按车次号前缀匹配。
     func searchTrains(_ raw: String, limit: Int = 50) -> [OfflineTrain] {
         let q = Self.normalizedTrainCode(raw)
         guard !q.isEmpty else { return [] }
-        var out: [OfflineTrain] = []
-        if let exact = trainByCode[q] { out.append(exact) }
+        var out = trains(code: q)
         let rest = trains.filter { $0.code != q && $0.code.hasPrefix(q) }
             .sorted { a, b in
-                // 同前缀下短号在前、数字小在前
+                // 同前缀下短号在前、数字小在前；同号多版按开行起始日
                 if a.code.count != b.code.count { return a.code.count < b.code.count }
-                return a.code < b.code
+                if a.code != b.code { return a.code < b.code }
+                let ar = serviceDateRange(for: a)?.lowerBound ?? .distantFuture
+                let br = serviceDateRange(for: b)?.lowerBound ?? .distantFuture
+                return ar < br
             }
         out.append(contentsOf: rest)
         return Array(out.prefix(limit))
@@ -342,7 +439,7 @@ final class OfflineData {
         var from: Station
         var to: Station
         var result: TrainResult
-        var id: String { result.train.code + "|" + from.name + "|" + to.name }
+        var id: String { result.id + "|" + from.name + "|" + to.name }
     }
 
     /// 同城其他站组合查询：出发城市站 × 到达城市站，排除原组合，按发车时刻排序
@@ -570,7 +667,7 @@ final class OfflineData {
         var commonStops: Int     // 共同停站数
         var oldStopCount: Int
         var newStopCount: Int
-        var id: String { train.code }
+        var id: String { train.id }
         var basisText: String {
             let dep = departDiffMin == 0 ? "始发时刻相同" : "始发时刻差 \(departDiffMin) 分钟"
             let arr = arriveDiffMin == 0 ? "终到时刻相同" : "终到时刻差 \(arriveDiffMin) 分钟"
@@ -586,7 +683,7 @@ final class OfflineData {
         let oldStopSet = Set(old.stops.map { oldPack.stationName($0.stationIdx) })
         var scored: [(score: Double, cand: RenumberCandidate)] = []
         for t in trains where t.code != old.code
-            && oldPack.train(code: t.code) == nil
+            && oldPack.trains(code: t.code).isEmpty
             && t.fromName == old.fromName && t.toName == old.toName
             && runs(t, on: after) {
             guard let f = t.stops.first, let l = t.stops.last else { continue }
@@ -661,7 +758,7 @@ final class OfflineData {
                                 stops: stops)
         }
         for (i, t) in trains.enumerated() {
-            trainByCode[t.code] = t
+            trainByCode[t.code, default: []].append(t)
             for s in t.stops { trainsByStation[s.stationIdx, default: []].append(i) }
         }
         if trains.isEmpty { loadError = "离线数据包为空" }

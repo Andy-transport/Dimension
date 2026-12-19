@@ -84,7 +84,7 @@ struct StationMapView: View {
     @State private var selected: Station? = Station(name: "锦州北", code: "JFT", pinyin: "", abbr: "")
     @State private var keyword = ""
     @State private var showResults = false
-    @State private var highlightCode: String?
+    @State private var highlightTrainID: String?
     @State private var highlightSkipped = 0
     @StateObject private var location = MapLocationHelper()
 
@@ -94,7 +94,7 @@ struct StationMapView: View {
             ? [] : pack.searchStations(keyword)
     }
     private var highlightTrain: OfflineTrain? {
-        highlightCode.flatMap { pack.train(code: $0) }
+        highlightTrainID.flatMap { id in pack.trains.first { $0.id == id } }
     }
 
     var body: some View {
@@ -232,7 +232,7 @@ struct StationMapView: View {
                 Text("\(train.fromName) → \(train.toName)")
                     .font(.subheadline).foregroundColor(.secondary)
                 Spacer()
-                Button("清除高亮") { highlightCode = nil }
+                Button("清除高亮") { highlightTrainID = nil }
                     .font(.subheadline)
                     .ttGlassButton()
             }
@@ -266,9 +266,12 @@ struct StationMapView: View {
     private func consumePendingTrain() {
         let defaults = UserDefaults.standard
         guard let code = defaults.string(forKey: "mapPendingTrainCode") else { return }
+        let pendingID = defaults.string(forKey: "mapPendingTrainID")
         defaults.removeObject(forKey: "mapPendingTrainCode")
-        guard let train = pack.train(code: code) else { return }
-        highlightCode = train.code
+        defaults.removeObject(forKey: "mapPendingTrainID")
+        let train = pendingID.flatMap { id in pack.trains.first { $0.id == id } } ?? pack.train(code: code)
+        guard let train else { return }
+        highlightTrainID = train.id
         let coords = train.stops.compactMap { stop -> CLLocationCoordinate2D? in
             stop.stationIdx < RailNetwork.coordsByIdx.count
                 ? RailNetwork.coordsByIdx[stop.stationIdx] : nil

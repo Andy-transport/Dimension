@@ -8,7 +8,7 @@ struct Station: Identifiable, Hashable, Codable {
     var id: String { code + name }
 }
 
-// 列车类型（2026-11-25 普速重排后口径：原 T 改 N、原 K 及无字头改 V；无 K/T/纯数字）
+// 列车类型（2026-12-28 第二批动车组车次变更后口径：G 350km/h、T 300km/h、K 200–250km/h）
 // 2026版《列车车次编排规定》速度等级：Z 最高160km/h、N 最高140km/h、V 最高120km/h；
 // V 号段细分：V1–V5998 快速、V6001–V6998 普通旅客快车、V7001–V7998 普通旅客慢车。
 // Z/N/V 标签只标字母+速度等级（V 带号段区分细分），不标中文；其余类型照旧标中文。
@@ -30,6 +30,8 @@ enum TrainType {
     static func name(for code: String) -> String {
         switch code.first {
         case "G": return "高速动车组"
+        case "T": return "T 300km/h"
+        case "K": return "K 200–250km/h"
         case "D": return "动车组"
         case "C": return "城际动车组"
         case "S": return "市域列车"
@@ -55,6 +57,8 @@ enum TrainType {
     }
     static let filters: [Filter] = [
         Filter(id: "G", label: "G 高速动车组", prefix: "G"),
+        Filter(id: "T", label: "T 300km/h", prefix: "T"),
+        Filter(id: "K", label: "K 200–250km/h", prefix: "K"),
         Filter(id: "D", label: "D 动车组", prefix: "D"),
         Filter(id: "C", label: "C 城际动车组", prefix: "C"),
         Filter(id: "S", label: "S 市域列车", prefix: "S"),

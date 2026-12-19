@@ -66,10 +66,10 @@ enum RoutingChain {
     }
 
     /// 给链上每趟车取离线数据包经停时刻（本地，不联网），拿不到的跳过
-    static func fetchTimetables(nodes: [RoutingNode]) async -> [String: [TrainStop]] {
+    static func fetchTimetables(nodes: [RoutingNode], on date: Date = Date()) async -> [String: [TrainStop]] {
         var result: [String: [TrainStop]] = [:]
         for node in nodes {
-            if let stops = OfflineData.shared.timetable(code: node.code), !stops.isEmpty {
+            if let stops = OfflineData.shared.timetable(code: node.code, on: date), !stops.isEmpty {
                 result[node.code] = stops
             }
         }
@@ -1012,13 +1012,21 @@ struct LineDiagramPage: View {
     /// 高速线路搜索直达：线路名 + 骨架站（trainCode 可为空，无当前车次高亮）
     var lineTitle: String? = nil
     var lineBackbone: [String]? = nil
-    @State private var date = Date()
+    var initialDate: Date = Date()
+    @State private var date: Date
+    init(trainCode: String, lineTitle: String? = nil, lineBackbone: [String]? = nil, initialDate: Date = Date()) {
+        self.trainCode = trainCode
+        self.lineTitle = lineTitle
+        self.lineBackbone = lineBackbone
+        self.initialDate = initialDate
+        _date = State(initialValue: initialDate)
+    }
     @State private var fromStation: String? = nil
     @State private var toStation: String? = nil
 
     private var fullBackbone: [String] {
         if let lineBackbone { return lineBackbone }
-        return OfflineData.shared.train(code: trainCode)?.stops.map {
+        return (OfflineData.shared.train(code: trainCode, on: date) ?? OfflineData.shared.train(code: trainCode))?.stops.map {
             OfflineData.shared.stationName($0.stationIdx)
         } ?? []
     }
@@ -1094,6 +1102,7 @@ struct LineDiagramPage: View {
 struct RoutingSectionView: View {
     var trainCode: String
     var title: String = "交路与运用"
+    var date: Date = Date()
     @State private var sightings: [Sighting] = []
     @State private var chain: [RoutingNode] = []
     @State private var chainDay: String? = nil
@@ -1108,7 +1117,7 @@ struct RoutingSectionView: View {
                 Text(title).font(.headline)
                 Spacer()
                 NavigationLink {
-                    LineDiagramPage(trainCode: trainCode)
+                    LineDiagramPage(trainCode: trainCode, initialDate: date)
                 } label: {
                     Label("线路运行图", systemImage: "chart.xyaxis.line")
                         .font(.caption).bold()
@@ -1230,7 +1239,7 @@ struct RoutingSectionView: View {
                let picked = RoutingChain.pickDay(emuSightings, target: trainCode) {
                 chain = picked.nodes
                 chainDay = picked.day
-                timetables = await RoutingChain.fetchTimetables(nodes: chain)
+                timetables = await RoutingChain.fetchTimetables(nodes: chain, on: date)
             }
             OfflineCache.saveRouting(key: cacheKey, sightings: sightings, chain: chain,
                                      timetables: timetables)
@@ -1253,10 +1262,11 @@ struct RoutingSectionView: View {
 struct RoutingPageView: View {
     var trainCode: String
     var title: String
+    var date: Date = Date()
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                RoutingSectionView(trainCode: trainCode, title: title)
+                RoutingSectionView(trainCode: trainCode, title: title, date: date)
                 Text("交路来自联网运用记录（最近担当车组与担当顺序），调图后实际担当以开行日为准。")
                     .font(.caption2).foregroundColor(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1572,7 +1582,7 @@ struct SettingsView: View {
                    title: "版权说明") { AboutCopyrightView() }
             divider
             navRow(icon: "books.vertical.fill", color: Color(red: 0.55, green: 0.58, blue: 0.62),
-                   title: "关于", value: "1.0.0 (55)") { AboutView() }
+                   title: "关于", value: "1.0.0 (56)") { AboutView() }
         }
         .background(Color(UIColor.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -1679,7 +1689,7 @@ private struct SettingsGeneralView: View {
                         Label("版本更新", systemImage: "arrow.triangle.2.circlepath")
                             .foregroundColor(.primary)
                         Spacer()
-                        Text("1.0.0 (55)").foregroundColor(.secondary)
+                        Text("1.0.0 (56)").foregroundColor(.secondary)
                     }
                 }
             }
@@ -1693,7 +1703,7 @@ private struct SettingsGeneralView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (55)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (56)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1747,7 +1757,7 @@ struct AboutView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (55)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (56)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1759,7 +1769,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (55)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (56)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)

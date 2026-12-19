@@ -5,6 +5,12 @@ import PhotosUI
 // 数据为公开事实（型号/制造商/速度/编组/定员）逐项整理随包，不联网、不搬运第三方站点原文与图片。
 // 本批收录主力型号，覆盖率如实标注；未核实字段留空不编造。
 
+
+// 带 J 车型（检测车等）型号文字用黄色，用户 2026-12-19 定；金黄保证浅色底可读
+func ttModelNameColor(_ name: String) -> Color {
+    name.uppercased().contains("J") ? Color(red: 0.85, green: 0.62, blue: 0.0) : .primary
+}
+
 struct TrainModel: Identifiable, Hashable {
     var name: String          // 型号，如 CR400AF
     var category: String      // 复兴号 / 和谐号 / 城际市域
@@ -504,7 +510,7 @@ struct TrainModelHistoryView: View {
                         HStack(spacing: 10) {
                         TrainModelIconView(modelName: m.name, size: 36)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(m.name).font(.headline)
+                            Text(m.name).font(.headline).foregroundColor(ttModelNameColor(m.name))
                             Text(m.paramLine).font(.caption).foregroundColor(.secondary)
                         }
                         }
@@ -727,6 +733,7 @@ struct TrainModelListView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(search.trimmingCharacters(in: .whitespaces).uppercased())
                                     .font(.headline)
+                                    .foregroundColor(ttModelNameColor(search))
                                 Text("车型 \(m.name) · 点进看参数与近期运用")
                                     .font(.subheadline).foregroundColor(.secondary)
                             }
@@ -753,7 +760,7 @@ struct TrainModelListView: View {
                                         HStack(alignment: .center, spacing: 12) {
                                             TrainModelIconView(modelName: m.name, size: 46)
                                             VStack(alignment: .leading, spacing: 3) {
-                                                Text(m.name).font(.headline)
+                                                Text(m.name).font(.headline).foregroundColor(ttModelNameColor(m.name))
                                                 Text(m.maker)
                                                     .font(.subheadline).foregroundColor(.secondary)
                                                 Text(m.paramLine)
@@ -837,7 +844,7 @@ struct TrainModelDetailView: View {
                             .font(.caption2).foregroundColor(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(model.name).font(.title2).bold()
+                        Text(model.name).font(.title2).bold().foregroundColor(ttModelNameColor(model.name))
                         Text("\(model.category) · \(model.maker)")
                             .font(.subheadline).foregroundColor(.secondary)
                         if let note = model.note {
@@ -876,7 +883,7 @@ struct TrainModelDetailView: View {
                                     HStack(spacing: 10) {
                                         TrainModelIconView(modelName: m.name, size: 36)
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(m.name).font(.headline)
+                                            Text(m.name).font(.headline).foregroundColor(ttModelNameColor(m.name))
                                             Text(m.paramLine)
                                                 .font(.caption).foregroundColor(.secondary)
                                         }

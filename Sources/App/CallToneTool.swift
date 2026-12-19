@@ -74,6 +74,7 @@ struct CallToneTool: View {
             }
         }
         .navigationTitle(L("Call Recording Tones"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refresh() }
         .overlay { if model.busy { BusyOverlay(title: model.busyTitle, log: model.log) } }

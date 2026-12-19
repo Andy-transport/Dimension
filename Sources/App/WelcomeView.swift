@@ -50,6 +50,7 @@ struct WelcomeView: View {
                 }
             }
             .navigationTitle(L("Welcome"))
+            .eyeCareList()
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 Button(action: onContinue) {

@@ -76,6 +76,7 @@ struct WalletCardTool: View {
             }
         }
         .navigationTitle(L("Wallet Card Face"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if pendingPNG != nil {
@@ -255,6 +256,7 @@ struct CardDetailView: View {
             }
         }
         .navigationTitle(card?.displayName ?? L("Card"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
         .photosPicker(isPresented: $showPicker, selection: $pickerItem, matching: .images)
         .onChange(of: pickerItem) { item in
@@ -392,7 +394,7 @@ struct SkinPreviewSheet: View {
                     GeometryReader { geo in
                         let vp = geo.size
                         ZStack {
-                            Color(uiColor: .secondarySystemBackground)
+                            Color(uiColor: EyeCareTheme.dynamicCard)
                             if let img = normalized {
                                 let base = max(vp.width / img.size.width, vp.height / img.size.height)
                                 let w = img.size.width * base * zoom
@@ -512,6 +514,7 @@ struct SkinPreviewSheet: View {
                 }
             }
             .navigationTitle(L("Crop & Preview"))
+            .eyeCareList()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

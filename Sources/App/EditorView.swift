@@ -231,7 +231,7 @@ struct EditorView: View {
         }
         .background(
             LinearGradient(
-                colors: [Color(uiColor: .systemGroupedBackground), Color(uiColor: .systemBackground)],
+                colors: [Color(uiColor: EyeCareTheme.dynamicBackground), Color(uiColor: EyeCareTheme.dynamicCard)],
                 startPoint: .top, endPoint: .bottom
             ).ignoresSafeArea()
         )
@@ -244,6 +244,7 @@ struct EditorView: View {
             }
         }
         .navigationTitle("制作卡面")
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         // Facet 钱包更换：选卡写入（自动备份），详情可还原

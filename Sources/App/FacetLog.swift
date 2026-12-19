@@ -82,6 +82,7 @@ struct LogView: View {
                 .environment(\.layoutDirection, .leftToRight)
         }
         .navigationTitle(L("Session Log"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

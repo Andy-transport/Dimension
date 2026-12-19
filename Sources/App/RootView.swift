@@ -24,6 +24,7 @@ struct RootView: View {
                 .tag(2)
         }
         .tint(.blue)
+        .eyeCareList()
         .task { await model.bootstrap() }
         .sheet(isPresented: Binding(get: { !acceptedWelcome }, set: { _ in })) {
             WelcomeView { acceptedWelcome = true }

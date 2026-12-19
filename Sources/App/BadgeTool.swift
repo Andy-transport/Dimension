@@ -73,6 +73,7 @@ struct BadgeTool: View {
         }
         .searchable(text: $query, prompt: L("Search apps or Bundle ID"))
         .navigationTitle(L("App Badges"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

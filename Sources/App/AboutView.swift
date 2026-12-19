@@ -62,6 +62,7 @@ struct AboutView: View {
             }
         }
         .navigationTitle(L("About"))
+        .eyeCareList()
     }
 
     private var footer: some View {
@@ -155,6 +156,7 @@ struct CreditsView: View {
             }
         }
         .navigationTitle(L("Credits & Licenses"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -255,6 +257,7 @@ struct SandboxTokenView: View {
             }
         }
         .navigationTitle(L("Sandbox Token (blobswap)"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             paths = Hotd0g.activeTokenPaths
@@ -369,6 +372,7 @@ struct DiagnosticsView: View {
             }
         }
         .navigationTitle(L("Diagnostics"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
     }
 

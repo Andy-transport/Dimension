@@ -64,6 +64,7 @@ struct IconThemeTool: View {
             }
         }
         .navigationTitle(L("Custom App Icons"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refreshApps() }
         .sheet(isPresented: $showEditor) {
@@ -184,7 +185,7 @@ private struct IconThemeEditorSheet: View {
                             GeometryReader { geo in
                                 let vp = geo.size
                                 ZStack {
-                                    Color(uiColor: .secondarySystemBackground)
+                                    Color(uiColor: EyeCareTheme.dynamicCard)
                                     let base = max(vp.width / img.size.width, vp.height / img.size.height)
                                     let w = img.size.width * base * zoom
                                     let h = img.size.height * base * zoom
@@ -290,6 +291,7 @@ private struct IconThemeEditorSheet: View {
                 }
             }
             .navigationTitle(L("New Custom Icon"))
+            .eyeCareList()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -394,6 +396,7 @@ private struct HomeScreenAppPickerSheet: View {
             }
             .searchable(text: $query, prompt: L("Search apps or Bundle ID"))
             .navigationTitle(L("Home Screen Apps"))
+            .eyeCareList()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

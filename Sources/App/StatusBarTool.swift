@@ -107,6 +107,7 @@ struct StatusBarTool: View {
             }
         }
         .navigationTitle(L("Status Bar"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

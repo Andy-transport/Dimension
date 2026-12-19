@@ -75,6 +75,16 @@ struct ToolsView: View {
                 }
             }
 
+            Section("外观") {
+                NavigationLink {
+                    AppearanceView()
+                } label: {
+                    ToolRow(icon: "eye",
+                            title: "护眼模式",
+                            detail: "BETA · 底色与卡片配色、应用图标")
+                }
+            }
+
             Section(L("System")) {
                 ForEach(systemTools) { tool in
                     toolRow(tool)
@@ -88,6 +98,7 @@ struct ToolsView: View {
             }
         }
         .navigationTitle(Brand.name)
+        .eyeCareList()
     }
 
     @ViewBuilder

@@ -195,6 +195,7 @@ struct BackupsView: View {
         }
         .id(refreshTick)
         .navigationTitle(L("Backups"))
+        .eyeCareList()
         .task {
             await reloadAllInPlaceBackups()
         }

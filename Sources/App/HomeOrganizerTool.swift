@@ -40,7 +40,7 @@ struct HomeOrganizerTool: View {
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Color(uiColor: EyeCareTheme.dynamicBackground))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 bottomInputBar
             }
@@ -60,6 +60,7 @@ struct HomeOrganizerTool: View {
             }
         }
         .navigationTitle(L("AI Home Organizer"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -261,7 +262,7 @@ struct HomeOrganizerTool: View {
         }
         .padding(14)
         .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
+            Color(uiColor: EyeCareTheme.dynamicCard),
             in: RoundedRectangle(cornerRadius: 20, style: .continuous)
         )
     }
@@ -319,7 +320,7 @@ struct HomeOrganizerTool: View {
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
         .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
+            Color(uiColor: EyeCareTheme.dynamicCard),
             in: RoundedRectangle(cornerRadius: 20, style: .continuous)
         )
     }
@@ -431,7 +432,7 @@ struct HomeOrganizerTool: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
+                Color(uiColor: EyeCareTheme.dynamicCard),
                 in: RoundedRectangle(cornerRadius: 18, style: .continuous)
             )
         }
@@ -1099,6 +1100,7 @@ private struct ModelPickerSheet: View {
             }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic))
             .navigationTitle(L("Choose Model"))
+            .eyeCareList()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -1288,6 +1290,7 @@ private struct OrganizerAPISettingsSheet: View {
                 }
             }
             .navigationTitle(L("AI Settings"))
+            .eyeCareList()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -1335,6 +1338,7 @@ private struct OrganizerModelPickerView: View {
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
         .navigationTitle(L("Model"))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -1413,6 +1417,7 @@ private struct OrganizerSnapshotsSheet: View {
                 }
             }
             .navigationTitle(L("Snapshots & Backup"))
+            .eyeCareList()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -1540,6 +1545,7 @@ private struct OrganizerPlanPreviewSheet: View {
                 }
             }
             .navigationTitle(L("Plan Preview"))
+            .eyeCareList()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

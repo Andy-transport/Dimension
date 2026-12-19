@@ -43,6 +43,7 @@ struct SpringBoardTool: View {
             }
         }
         .navigationTitle(L(titleKey))
+        .eyeCareList()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

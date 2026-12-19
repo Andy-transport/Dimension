@@ -857,8 +857,8 @@ struct TrainModelIconView: View {
 
     var body: some View {
         if let key = TrainModelData.headImages[modelName],
-           let img = UIImage(named: "ModelHead-\(key)") {
-            Image(uiImage: img).resizable().scaledToFit()
+           let img = UIImage(named: "ModelHead-\(key).webp") {
+            Image(uiImage: img).resizable().interpolation(.high).antialiased(true).scaledToFit()
                 .frame(width: size, height: size)
                 .accessibilityLabel("\(modelName)车头图")
         } else {

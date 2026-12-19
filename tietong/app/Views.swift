@@ -967,7 +967,7 @@ struct CompareView: View {
                     dateRow(title: "调图前", date: $before)
                     dateRow(title: "调图后", date: $after)
                     trainCodeField
-                    Text("离线数据包覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)。同一数据包内各车次时刻不变，对比差异主要来自两个日期的开行日不同（新增/取消为该日开行与否）。填车次号则只对比这一趟，不填按出发/到达站对比。")
+                    Text("调图前用上一版数据包 \(OfflineData.previous.feedVersion)，调图后用最新数据包 \(pack.feedVersion)（覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)）。新增/取消/时刻变更/停站变化按两版数据包真对比；交路为联网运用记录。填车次号则只对比这一趟，不填按出发/到达站对比。")
                         .font(.caption).foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button {
@@ -1020,7 +1020,7 @@ struct CompareView: View {
             if q.count >= 2 && pack.train(code: q) == nil {
                 let candidates = pack.searchTrains(q, limit: 5)
                 if candidates.isEmpty {
-                    Text("离线包无此车次：\(q)。")
+                    Text("两版数据包都无此车次：\(q)。")
                         .font(.caption).foregroundColor(.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
@@ -1050,7 +1050,7 @@ struct CompareView: View {
         if q.isEmpty {
             trainCodeMessage = nil
             onCompare(before, after, nil)
-        } else if pack.train(code: q) != nil {
+        } else if pack.train(code: q) != nil || OfflineData.previous.train(code: q) != nil {
             trainCodeMessage = nil
             onCompare(before, after, q)
         } else if pack.searchTrainCount(q) > 0 {
@@ -1095,7 +1095,7 @@ struct CompareResultsView: View {
     var onSelectTrain: ((TrainResult, Station, Station, Date) -> Void)? = nil
     @State private var showUnchanged = false
 
-    private var beforeList: [TrainResult] { OfflineData.shared.query(from: from, to: to, date: before) }
+    private var beforeList: [TrainResult] { OfflineData.previous.query(from: from, to: to, date: before) }
     private var afterList: [TrainResult] { OfflineData.shared.query(from: from, to: to, date: after) }
 
     private struct Groups {
@@ -1114,7 +1114,7 @@ struct CompareResultsView: View {
         var addedPool: [TrainResult] = []
         for r in afterList {
             if let old = beforeByCode[r.train.code] {
-                if old.departMin != r.departMin || old.arriveMin != r.arriveMin {
+                if old.departMin != r.departMin || old.arriveMin != r.arriveMin || old.train.fromName != r.train.fromName || old.train.toName != r.train.toName || old.train.stops.count != r.train.stops.count {
                     g.changed.append((old, r))
                 } else {
                     g.unchanged.append(r)
@@ -1157,53 +1157,76 @@ struct CompareResultsView: View {
         }
     }
 
-    // 单车次调图对比：只看这一趟在两日期开行与否与图定时刻
+    // 单车次调图对比：上一版数据包（调图前）vs 最新数据包（调图后）真对比
     @ViewBuilder
     private func singleTrainBody(code: String) -> some View {
+        let oldPack = OfflineData.previous
+        let newPack = OfflineData.shared
+        let oldTrain = oldPack.train(code: code)
+        let newTrain = newPack.train(code: code)
         ScrollView {
             VStack(spacing: 12) {
-                if let train = OfflineData.shared.train(code: code),
-                   let result = OfflineData.shared.fullResult(for: train) {
+                if oldTrain != nil || newTrain != nil {
+                    let shown = newTrain ?? oldTrain!
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            Text(train.code).font(.title3).bold()
-                            Chip(text: train.typeName, highlighted: true, typePrefix: train.prefix)
+                            Text(code).font(.title3).bold()
+                            Chip(text: shown.typeName, highlighted: true, typePrefix: shown.prefix)
                             Spacer()
-                            Text("\(train.fromName) → \(train.toName)")
+                            Text("\(shown.fromName) → \(shown.toName)")
                                 .font(.caption).foregroundColor(.secondary)
                         }
-                        Text("图定时刻 \(train.fromName) \(fmtMin(result.departMin)) 发 → \(train.toName) \(fmtMin(result.arriveMin))\(dayLabel(result.arriveMin)) 到 · 历时 \(fmtDuration(result.durationMin))。同一数据包内时刻不变，对比看两日期开行与否。")
-                            .font(.caption).foregroundColor(.secondary)
-                        Text("走行线路：\(routeText(train))")
-                            .font(.caption).foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if let oldTrain, let r = oldPack.fullResult(for: oldTrain) {
+                            Text("调图前（数据包 \(oldPack.feedVersion)）：\(oldTrain.fromName) \(fmtMin(r.departMin)) 发 → \(oldTrain.toName) \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) 到 · 历时 \(fmtDuration(r.durationMin))")
+                                .font(.caption).foregroundColor(.secondary)
+                            Text("走行线路：\(routeText(oldTrain, pack: oldPack))")
+                                .font(.caption).foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text("调图前（数据包 \(oldPack.feedVersion)）：无此车次。")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
+                        if let newTrain, let r = newPack.fullResult(for: newTrain) {
+                            Text("调图后（数据包 \(newPack.feedVersion)）：\(newTrain.fromName) \(fmtMin(r.departMin)) 发 → \(newTrain.toName) \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) 到 · 历时 \(fmtDuration(r.durationMin))")
+                                .font(.caption).foregroundColor(.secondary)
+                            Text("走行线路：\(routeText(newTrain, pack: newPack))")
+                                .font(.caption).foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text("调图后（数据包 \(newPack.feedVersion)）：无此车次。")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
                         Divider()
-                        singleDayRow(title: "调图前", date: before, train: train)
-                        singleDayRow(title: "调图后", date: after, train: train)
-                        let runsBefore = OfflineData.shared.runs(train, on: before)
-                        let runsAfter = OfflineData.shared.runs(train, on: after)
-                        Text(runsBefore == runsAfter
-                             ? (runsBefore ? "结论：两日期都开行，时刻未变。" : "结论：两日期都不开行。")
-                             : (runsAfter ? "结论：调图后新增开行（调图前不开行）。" : "结论：调图后取消开行（调图前开行）。"))
+                        singleDayRow(title: "调图前", date: before, train: oldTrain, pack: oldPack)
+                        singleDayRow(title: "调图后", date: after, train: newTrain, pack: newPack)
+                        Text(singleConclusion(oldTrain: oldTrain, newTrain: newTrain))
                             .font(.subheadline).bold()
-                            .foregroundColor(runsBefore == runsAfter ? .primary : (runsAfter ? .green : .red))
-                        if !runsAfter && OfflineData.shared.dayOffset(for: after) != nil {
-                            renumberSection(train: train)
+                        if newTrain == nil, let oldTrain {
+                            renumberSection(train: oldTrain)
                         }
-                        // 对比加调图后交路（用户 2026-12-19 定）：调图后开行看本车次交路，
-                        // 取消开行且有疑似改号候选时看候选车次交路，无候选不硬凑
-                        if runsAfter {
-                            RoutingSectionView(trainCode: train.code, title: "调图后交路")
-                        } else if let cand = OfflineData.shared.renumberCandidates(for: train, before: before, after: after).first {
+                        // 交路常显：调图后有车看调图后车次交路；取消且有疑似改号看候选；
+                        // 无候选看调图前车次交路并注明。交路是联网运用记录，非未来图定保证。
+                        if newTrain != nil {
+                            RoutingSectionView(trainCode: code, title: "调图后交路")
+                        } else if let oldTrain,
+                                  let cand = newPack.renumberCandidatesAcrossPacks(for: oldTrain, oldPack: oldPack, after: after).first {
                             RoutingSectionView(trainCode: cand.train.code, title: "调图后交路（疑似改号 \(cand.train.code)）")
+                        } else {
+                            RoutingSectionView(trainCode: code, title: "调图前交路（调图后无此车次）")
                         }
-                        if let onSelectTrain,
-                           let f = OfflineData.shared.station(named: train.fromName),
-                           let t = OfflineData.shared.station(named: train.toName) {
-                            Button("查看全部停站时刻") {
-                                onSelectTrain(result, f, t, after)
+                        Text("交路来自联网运用记录（最近担当车组与担当顺序），调图后实际担当以开行日为准。")
+                            .font(.caption2).foregroundColor(.secondary)
+                        if let newTrain, let r = newPack.fullResult(for: newTrain),
+                           let f = newPack.station(named: newTrain.fromName),
+                           let t = newPack.station(named: newTrain.toName) {
+                            TicketSectionView(code: code, from: f, to: t, date: after,
+                                              departText: fmtMin(r.departMin))
+                            if let onSelectTrain {
+                                Button("查看全部停站时刻") {
+                                    onSelectTrain(r, f, t, after)
+                                }
+                                .ttGlassButton()
                             }
-                            .ttGlassButton()
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1211,8 +1234,8 @@ struct CompareResultsView: View {
                     .ttSolidCard()
                 } else {
                     VStack(spacing: 8) {
-                        Text("离线包无此车次：\(code)").bold()
-                        Text("数据包覆盖 \(OfflineData.shared.feedStartText) 至 \(OfflineData.shared.feedEndText)，查不到不等于现实中没有这趟车。")
+                        Text("两版数据包都无此车次：\(code)").bold()
+                        Text("调图前数据包 \(oldPack.feedVersion)，调图后数据包 \(newPack.feedVersion)（覆盖 \(newPack.feedStartText) 至 \(newPack.feedEndText)），查不到不等于现实中没有这趟车。")
                             .font(.caption).foregroundColor(.secondary)
                     }
                     .frame(maxWidth: .infinity)
@@ -1228,15 +1251,37 @@ struct CompareResultsView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    // 调图后不开行时：找疑似改号候选（始发终到相同/时刻相近/停站相近），无候选如实说
+    private func singleConclusion(oldTrain: OfflineTrain?, newTrain: OfflineTrain?) -> String {
+        switch (oldTrain, newTrain) {
+        case (nil, .some): return "结论：调图后新增车次（调图前无此车次）。"
+        case (.some, nil): return "结论：调图后取消（新数据包无此车次，可能改号，见下）。"
+        case let (.some(o), .some(n)):
+            let oldPack = OfflineData.previous, newPack = OfflineData.shared
+            let oStops = o.stops.map { "\(oldPack.stationName($0.stationIdx)) \($0.arriveMin)/\($0.departMin)" }
+            let nStops = n.stops.map { "\(newPack.stationName($0.stationIdx)) \($0.arriveMin)/\($0.departMin)" }
+            if oStops == nStops && o.fromName == n.fromName && o.toName == n.toName {
+                let runsBefore = oldPack.runs(o, on: before)
+                let runsAfter = newPack.runs(n, on: after)
+                if runsBefore == runsAfter {
+                    return runsBefore ? "结论：两版时刻与停站未变，两日期都开行。" : "结论：两版时刻与停站未变，两日期都不开行。"
+                }
+                return runsAfter ? "结论：时刻未变，调图后日期开行（调图前日期不开行）。" : "结论：时刻未变，调图后日期不开行（调图前日期开行）。"
+            }
+            return "结论：调图后时刻或停站已变更（见上两版走行线路）。"
+        case (nil, nil): return ""
+        }
+    }
+
+    // 调图后无此车次时：跨包找疑似改号候选，无候选如实说
     @ViewBuilder
     private func renumberSection(train: OfflineTrain) -> some View {
-        let candidates = OfflineData.shared.renumberCandidates(for: train, before: before, after: after)
+        let candidates = OfflineData.shared.renumberCandidatesAcrossPacks(
+            for: train, oldPack: OfflineData.previous, after: after)
         Divider()
         if candidates.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text("未找到疑似改号").font(.subheadline).bold().foregroundColor(.purple)
-                Text("调图后日期没有始发终到相同、发到时刻相近的新增车次，\(train.code) 疑似直接取消开行（离线包推测）。")
+                Text("新数据包里没有始发终到相同、发到时刻相近的新增车次，\(train.code) 疑似直接取消（两版数据包推测）。")
                     .font(.caption).foregroundColor(.secondary)
             }
         } else {
@@ -1270,16 +1315,16 @@ struct CompareResultsView: View {
         }
     }
 
-    private func singleDayRow(title: String, date: Date, train: OfflineTrain) -> some View {
-        let inPack = OfflineData.shared.dayOffset(for: date) != nil
-        let runs = OfflineData.shared.runs(train, on: date)
+    private func singleDayRow(title: String, date: Date, train: OfflineTrain?, pack: OfflineData) -> some View {
+        let inPack = pack.dayOffset(for: date) != nil
+        let runs = train.map { pack.runs($0, on: date) } ?? false
         return HStack(spacing: 8) {
             Text(title).foregroundColor(.secondary)
             Text(OfflineCache.dayText(date))
             Spacer()
-            Text(!inPack ? "超出数据包覆盖期" : (runs ? "开行" : "不开行"))
+            Text(train == nil ? "无此车次" : (!inPack ? "超出数据包覆盖期" : (runs ? "开行" : "不开行")))
                 .bold()
-                .foregroundColor(!inPack ? .orange : (runs ? .green : .red))
+                .foregroundColor(train == nil || !runs ? .red : (inPack ? .green : .orange))
         }
         .font(.subheadline)
     }
@@ -1294,7 +1339,7 @@ struct CompareResultsView: View {
                         .font(.caption).foregroundColor(.secondary)
                     Text("新增 \(g.added.count) · 取消 \(g.removed.count) · 时刻变更 \(g.changed.count) · 疑似改号 \(g.renumbered.count) · 未变化 \(g.unchanged.count)")
                         .font(.caption).bold()
-                    Text("离线数据包内时刻不变，差异主要来自开行日不同。")
+                    Text("调图前数据包 \(OfflineData.previous.feedVersion) · 调图后数据包 \(OfflineData.shared.feedVersion)，两版真对比。点车次行看调图后交路。")
                         .font(.caption2).foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1303,12 +1348,12 @@ struct CompareResultsView: View {
 
                 if !g.added.isEmpty {
                     sectionCard(title: "新增车次（调图后开行）", color: .green) {
-                        ForEach(g.added) { trainLine($0) }
+                        ForEach(g.added) { trainLine($0, pack: OfflineData.shared, routing: true) }
                     }
                 }
                 if !g.removed.isEmpty {
                     sectionCard(title: "取消车次（调图后不开行）", color: .red) {
-                        ForEach(g.removed) { trainLine($0) }
+                        ForEach(g.removed) { trainLine($0, pack: OfflineData.previous, routing: false) }
                     }
                 }
                 if !g.changed.isEmpty {
@@ -1357,7 +1402,7 @@ struct CompareResultsView: View {
                     Button(showUnchanged ? "收起" : "展开查看") { showUnchanged.toggle() }
                         .ttGlassButton()
                     if showUnchanged {
-                        ForEach(g.unchanged) { trainLine($0) }
+                        ForEach(g.unchanged) { trainLine($0, pack: OfflineData.shared, routing: true) }
                     }
                 }
             }
@@ -1375,7 +1420,7 @@ struct CompareResultsView: View {
         let afterAlts = OfflineData.shared.sameCityAlternatives(from: from, to: to, date: after)
         let useAfter = !afterAlts.isEmpty
         let alts = useAfter ? afterAlts
-            : OfflineData.shared.sameCityAlternatives(from: from, to: to, date: before)
+            : OfflineData.previous.sameCityAlternatives(from: from, to: to, date: before)
         let altDate = useAfter ? after : before
         if !alts.isEmpty {
             sectionCard(title: "同城其他站有车（\(OfflineCache.dayText(altDate))）", color: .blue) {
@@ -1409,12 +1454,12 @@ struct CompareResultsView: View {
     }
 
     /// 走行线路：全程停站顺序（离线包图定停站）
-    private func routeText(_ train: OfflineTrain) -> String {
-        let names = train.stops.map { OfflineData.shared.stationName($0.stationIdx) }
+    private func routeText(_ train: OfflineTrain, pack: OfflineData = OfflineData.shared) -> String {
+        let names = train.stops.map { pack.stationName($0.stationIdx) }
         return names.isEmpty ? "\(train.fromName) → \(train.toName)" : names.joined(separator: " → ")
     }
 
-    private func trainLine(_ r: TrainResult) -> some View {
+    private func trainLine(_ r: TrainResult, pack: OfflineData, routing: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(r.train.code).bold()
@@ -1422,8 +1467,16 @@ struct CompareResultsView: View {
                 Spacer()
                 Text("\(fmtMin(r.departMin)) → \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) · \(fmtDuration(r.durationMin))")
                     .font(.caption).foregroundColor(.secondary)
+                if routing {
+                    NavigationLink {
+                        RoutingPageView(trainCode: r.train.code, title: "调图后交路 \(r.train.code)")
+                    } label: {
+                        Text("交路").font(.caption).bold()
+                    }
+                    .ttGlassButton()
+                }
             }
-            Text("走行：\(routeText(r.train))")
+            Text("走行：\(routeText(r.train, pack: pack))")
                 .font(.caption2).foregroundColor(.secondary)
                 .lineLimit(2)
         }

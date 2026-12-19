@@ -13,7 +13,7 @@ xcrun -sdk iphoneos swiftc -target arm64-apple-ios16.0 -O -parse-as-library \
   app/TietongApp.swift app/Models.swift app/OfflineData.swift app/Services.swift app/Cache.swift app/Views.swift app/RoutingViews.swift app/EmuIcons.swift app/PlanMapViews.swift app/StationCoords.swift app/StationMapViews.swift app/TrainModelViews.swift app/EmuAssignmentViews.swift app/TicketViews.swift \
   -o "$APP_DIR/Tietong"
 cp app/Info.plist "$APP_DIR/Info.plist"
-python3 -c "import base64; open('build/Payload/Tietong.app/trains.json.gz','wb').write(base64.b64decode(open('app/trains.json.gz.b64').read()))"
+python3 -c "import base64; open('build/Payload/Tietong.app/trains.json.gz','wb').write(base64.b64decode(open('app/trains.json.gz.b64').read())); open('build/Payload/Tietong.app/trains-prev.json.gz','wb').write(base64.b64decode(open('app/trains-prev.json.gz.b64').read()))"
 test -f "$APP_DIR/trains.json.gz" || { echo "ERROR offline pack missing" >&2; exit 1; }
 ls -lh "$APP_DIR/trains.json.gz"
 cp -R app/en.lproj app/zh-Hans.lproj "$APP_DIR/"
@@ -50,9 +50,9 @@ PY2
 test -f "$APP_DIR/SplashIcon.png" || { echo "ERROR splash icon missing" >&2; exit 1; }
 python3 - << 'PY3'
 import base64, glob, os
-for src in sorted(glob.glob("icon/model-heads/*.png.b64")):
-    key = os.path.basename(src)[:-8]
-    open(f"build/Payload/Tietong.app/ModelHead-{key}.png", "wb").write(base64.b64decode(open(src).read()))
+for src in sorted(glob.glob("icon/model-heads/*.webp.b64")):
+    key = os.path.basename(src)[:-9]
+    open(f"build/Payload/Tietong.app/ModelHead-{key}.webp", "wb").write(base64.b64decode(open(src).read()))
 print("model head images decoded")
 PY3
 # Asset catalog app icon (App Store Connect requires Assets.car + CFBundleIconName)

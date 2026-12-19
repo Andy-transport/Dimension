@@ -2,7 +2,8 @@ import Foundation
 import Compression
 
 // MARK: - 离线时刻数据包（预置进包，完全离线）
-// trains.json.gz：12,127 趟 / 3,293 站，服务期 2026-12-01 至 2027-03-06
+// trains.json.gz：12,207 趟 / 3,286 站，服务期 2026-12-04 至 2027-03-10（feed 20261219）
+// trains-prev.json.gz：上一版 12,127 趟 / 3,293 站（feed 20261216），调图对比的「调图前」用
 // 来源 wensimehrp/chinese-railway-gtfs，CC BY 4.0，已做格式转换（关于页署名）
 
 struct OfflineStop: Hashable {
@@ -34,7 +35,10 @@ struct TrainResult: Identifiable, Hashable {
 }
 
 final class OfflineData {
-    static let shared = OfflineData()
+    static let shared = OfflineData(resource: "trains.json")
+    /// 上一版数据包（调图前），对比页专用；懒加载，不拖慢首启
+    static let previous = OfflineData(resource: "trains-prev.json")
+    private let resource: String
 
     private(set) var meta: [String: Any] = [:]
     private(set) var stations: [Station] = []          // 下标即 stationIdx
@@ -47,21 +51,27 @@ final class OfflineData {
     private var trainsByStation: [Int: [Int]] = [:]   // stationIdx -> train 下标
     private(set) var loadError: String?
 
-    var feedVersion: String { (meta["feed_version"] as? String) ?? "20261216" }
-    var feedStartText: String { "2026-12-01" }
-    var feedEndText: String { "2027-03-06" }
+    var feedVersion: String { (meta["feed_version"] as? String) ?? "" }
+    var feedStartText: String { Self.dateText(meta["feed_start"] as? String) }
+    var feedEndText: String { Self.dateText(meta["feed_end"] as? String) }
+    private static func dateText(_ ymd: String?) -> String {
+        guard let ymd, ymd.count == 8 else { return ymd ?? "" }
+        return "\(ymd.prefix(4))-\(ymd.dropFirst(4).prefix(2))-\(ymd.suffix(2))"
+    }
     var trainCount: Int { trains.count }
     var stationCount: Int { stations.count }
 
-    // 日历基准 2026-12-01，共 96 天
-    private let calendarBase: Date = {
-        var c = DateComponents(); c.year = 2026; c.month = 12; c.day = 1
+    // 日历基准/天数读数据包 meta（calendar_base / calendar_days），换包不用改代码
+    private var calendarBase: Date {
+        let ymd = (meta["calendar_base"] as? String) ?? "20261204"
+        var c = DateComponents()
+        c.year = Int(ymd.prefix(4)); c.month = Int(ymd.dropFirst(4).prefix(2)); c.day = Int(ymd.suffix(2))
         c.timeZone = TimeZone(identifier: "Asia/Shanghai")
-        return Calendar(identifier: .gregorian).date(from: c)!
-    }()
-    private let calendarDays = 96
+        return Calendar(identifier: .gregorian).date(from: c) ?? Date()
+    }
+    private var calendarDays: Int { (meta["calendar_days"] as? Int) ?? 97 }
 
-    private init() { load() }
+    private init(resource: String) { self.resource = resource; load() }
 
     func dayOffset(for date: Date) -> Int? {
         var cal = Calendar(identifier: .gregorian)
@@ -568,6 +578,33 @@ final class OfflineData {
         }
     }
 
+    /// 跨包疑似改号：old 来自上一版包，候选在本包（调图后）里找
+    /// 始发终到相同、时刻相近、停站相近，且旧包没有这个车次号（新增）。
+    func renumberCandidatesAcrossPacks(for old: OfflineTrain, oldPack: OfflineData,
+                                       after: Date, limit: Int = 3) -> [RenumberCandidate] {
+        guard let oldFirst = old.stops.first, let oldLast = old.stops.last else { return [] }
+        let oldStopSet = Set(old.stops.map { oldPack.stationName($0.stationIdx) })
+        var scored: [(score: Double, cand: RenumberCandidate)] = []
+        for t in trains where t.code != old.code
+            && oldPack.train(code: t.code) == nil
+            && t.fromName == old.fromName && t.toName == old.toName
+            && runs(t, on: after) {
+            guard let f = t.stops.first, let l = t.stops.last else { continue }
+            let depDiff = abs(f.departMin - oldFirst.departMin)
+            let arrDiff = abs(l.arriveMin - oldLast.arriveMin)
+            guard depDiff <= 60, arrDiff <= 60 else { continue }
+            let common = oldStopSet.intersection(Set(t.stops.map { stationName($0.stationIdx) })).count
+            let sim = Double(common) / Double(max(old.stops.count, t.stops.count, 1))
+            let score = Double(depDiff + arrDiff) + (1 - sim) * 120
+            guard score <= 110 else { continue }
+            scored.append((score, RenumberCandidate(
+                train: t, departDiffMin: depDiff, arriveDiffMin: arrDiff,
+                commonStops: common, oldStopCount: old.stops.count,
+                newStopCount: t.stops.count)))
+        }
+        return scored.sorted { $0.score < $1.score }.prefix(limit).map(\.cand)
+    }
+
     func renumberCandidates(for old: OfflineTrain, before: Date, after: Date,
                             limit: Int = 3) -> [RenumberCandidate] {
         guard let oldFirst = old.stops.first, let oldLast = old.stops.last else { return [] }
@@ -595,7 +632,7 @@ final class OfflineData {
     }
 
     private func load() {
-        guard let url = Bundle.main.url(forResource: "trains.json", withExtension: "gz"),
+        guard let url = Bundle.main.url(forResource: resource, withExtension: "gz"),
               let gz = try? Data(contentsOf: url) else {
             loadError = "离线数据包缺失"; return
         }

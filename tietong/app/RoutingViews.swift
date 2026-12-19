@@ -1250,6 +1250,26 @@ struct RoutingSectionView: View {
 
 // MARK: - 交路查询页
 
+struct RoutingPageView: View {
+    var trainCode: String
+    var title: String
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                RoutingSectionView(trainCode: trainCode, title: title)
+                Text("交路来自联网运用记录（最近担当车组与担当顺序），调图后实际担当以开行日为准。")
+                    .font(.caption2).foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding()
+            .ttReadableWidth(980)
+        }
+        .ttPageBackground()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct RoutingQueryView: View {
     @State private var input = ""
     @State private var queriedCode: String? = nil
@@ -1552,7 +1572,7 @@ struct SettingsView: View {
                    title: "版权说明") { AboutCopyrightView() }
             divider
             navRow(icon: "books.vertical.fill", color: Color(red: 0.55, green: 0.58, blue: 0.62),
-                   title: "关于", value: "1.0.0 (54)") { AboutView() }
+                   title: "关于", value: "1.0.0 (55)") { AboutView() }
         }
         .background(Color(UIColor.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -1659,7 +1679,7 @@ private struct SettingsGeneralView: View {
                         Label("版本更新", systemImage: "arrow.triangle.2.circlepath")
                             .foregroundColor(.primary)
                         Spacer()
-                        Text("1.0.0 (54)").foregroundColor(.secondary)
+                        Text("1.0.0 (55)").foregroundColor(.secondary)
                     }
                 }
             }
@@ -1673,7 +1693,7 @@ private struct SettingsGeneralView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (54)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (55)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1727,7 +1747,7 @@ struct AboutView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (54)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (55)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1739,7 +1759,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (54)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (55)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)

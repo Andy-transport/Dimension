@@ -297,11 +297,13 @@ struct TrainQueryView: View {
                     TrainResultsView(from: f, to: t, date: d) { result, rf, rt in
                         path.append(.detail(result: result, from: rf, to: rt, date: d))
                     }
+                    .id("results|\(f.name)|\(f.code)->\(t.name)|\(t.code)|\(OfflineCache.dayText(d))")
                 case .detail(let result, let f, let t, let d):
                     TrainDetailView(result: result, from: f, to: t, date: d)
                 case .compare(let f, let t):
-                    CompareView(from: f, to: t) { before, after, code in
-                        path.append(.compareResults(from: f, to: t, before: before, after: after, trainCode: code))
+                    // 对比页内切换/重选起终点后，必须用页内当前站，不能用进页时捕获的 f/t（65 修）
+                    CompareView(from: f, to: t) { cf, ct, before, after, code in
+                        path.append(.compareResults(from: cf, to: ct, before: before, after: after, trainCode: code))
                     }
                 case .lineDiagram(let name, let backbone):
                     LineDiagramPage(trainCode: "", lineTitle: name, lineBackbone: backbone)
@@ -575,7 +577,12 @@ struct TrainResultsView: View {
     // 重跑全包 query + 同城替代（body 内多处访问 all/shown/alternatives），滚动时反复重算掉帧。
     @State private var cachedAll: [TrainResult] = []
     @State private var cachedAlternatives: [OfflineData.SameCityAlternative] = []
-    @State private var resultsLoaded = false
+    // 缓存必须绑定本次区间+日期：切换起终点后若 SwiftUI 复用本页 @State，
+    // 旧 resultsLoaded=true 会让新区间仍显示旧区间结果（65 修）。
+    @State private var loadedKey: String? = nil
+    private var queryKey: String {
+        "\(from.name)|\(from.code)->\(to.name)|\(to.code)|\(OfflineCache.dayText(date))"
+    }
 
     private var all: [TrainResult] { cachedAll }
     private var shown: [TrainResult] {
@@ -587,10 +594,20 @@ struct TrainResultsView: View {
             : cachedAlternatives.filter { TrainType.matches(filterID: filter, code: $0.result.train.code) }
     }
     private func loadResultsIfNeeded() {
-        guard !resultsLoaded else { return }
-        resultsLoaded = true
+        guard loadedKey != queryKey else { return }
+        let isFirstLoad = loadedKey == nil
+        loadedKey = queryKey
         cachedAll = OfflineData.shared.query(from: from, to: to, date: date)
         cachedAlternatives = OfflineData.shared.sameCityAlternatives(from: from, to: to, date: date)
+        if !isFirstLoad {
+            // 区间变了：上一区间的筛选与 12306 补查结果一并清掉，避免串区间
+            filter = "全部"
+            showAlternatives = false
+            liveByCode = [:]
+            liveAll = []
+            ticketMessage = nil
+            ticketQueriedAt = nil
+        }
     }
     private var inPack: Bool { OfflineData.shared.dayOffset(for: date) != nil }
     // 当天已开走的车次灰显（不隐藏，当天其他车次正常查询）；跨分钟自动刷新
@@ -668,6 +685,7 @@ struct TrainResultsView: View {
         }
         .ttPageBackground()
         .onAppear { loadResultsIfNeeded(); nowTick = Date() }
+        .onChange(of: queryKey) { _ in loadResultsIfNeeded() }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { nowTick = $0 }
         .navigationTitle("\(from.name) → \(to.name)")
         .navigationBarTitleDisplayMode(.inline)
@@ -1115,7 +1133,7 @@ struct TrainDetailView: View {
 struct CompareView: View {
     @State var from: Station
     @State var to: Station
-    var onCompare: (Date, Date, String?) -> Void
+    var onCompare: (Station, Station, Date, Date, String?) -> Void
     @State private var before = OfflineData.shared.defaultCompareDates().before
     @State private var after = OfflineData.shared.defaultCompareDates().after
     @State private var pickingFrom = false
@@ -1240,10 +1258,10 @@ struct CompareView: View {
         let q = OfflineData.normalizedTrainCode(trainCodeInput)
         if q.isEmpty {
             trainCodeMessage = nil
-            onCompare(before, after, nil)
+            onCompare(from, to, before, after, nil)
         } else if !pack.trains(code: q).isEmpty {
             trainCodeMessage = nil
-            onCompare(before, after, q)
+            onCompare(from, to, before, after, q)
         } else if pack.searchTrainCount(q) > 0 {
             trainCodeMessage = "没有正好是 \(q) 的车次，点下面候选选一趟，或清空车次号按站对比。"
         } else {

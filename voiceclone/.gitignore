@@ -1,0 +1,8 @@
+# build.sh 会按固定版本重新下载并校验，不进源码仓
+models/
+vendor/
+.venv/
+build/
+artifacts/
+*.ipa
+.DS_Store

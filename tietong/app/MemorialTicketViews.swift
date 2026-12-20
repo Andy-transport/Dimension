@@ -184,6 +184,12 @@ struct MemorialTicketView: View {
             .ttReadableWidth(760)
         }
         .ttPageBackground()
+        .onChange(of: seatType) { newType in
+            // 价格按 12306 当次查询：切换席别时换成该席别 12306 票价
+            if let text = prices[newType] {
+                price = text.replacingOccurrences(of: "¥", with: "")
+            }
+        }
         .navigationTitle("纪念票生成器")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $pickingFrom) {
@@ -282,8 +288,8 @@ struct MemorialTicketView: View {
     @MainActor
     private func renderImage() -> UIImage? {
         let renderer = ImageRenderer(content: MemorialTicketCard(data: ticketData)
-            .frame(width: 640, height: 405))
-        renderer.scale = 3
+            .frame(width: 603, height: 378.5))
+        renderer.scale = 2 // 生成图 1206×757，与供图同尺寸
         return renderer.uiImage
     }
 
@@ -398,10 +404,16 @@ struct MemorialTicketCard: View {
                         .fill(Color(red: 0.55, green: 0.83, blue: 0.90))
                         .frame(height: 46 * k)
                 }
-                // 淡色列车剪影（示意底纹）
+                // 背景保留（按供图）：浅蓝渐变 + 淡青动车组侧影斜贯票面
+                // （车头在左、车窗列向右延伸）+ 底部色带上方 CR 重复底纹条
                 trainSilhouette(k: k)
-                    .offset(x: 120 * k, y: 205 * k)
-                    .opacity(0.16)
+                    .offset(x: 92 * k, y: 188 * k)
+                Text(String(repeating: "CR ", count: 42))
+                    .font(sans(11 * k))
+                    .foregroundColor(Color(red: 0.45, green: 0.78, blue: 0.86).opacity(0.55))
+                    .lineLimit(1)
+                    .frame(width: 640 * k, alignment: .leading)
+                    .offset(y: 344 * k)
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text(data.ticketNo)
@@ -516,7 +528,7 @@ struct MemorialTicketCard: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 26 * k))
         }
-        .aspectRatio(640 / 405, contentMode: .fit)
+        .aspectRatio(1206 / 757, contentMode: .fit) // 与供图同尺寸比例
     }
 
     private func stationBlock(name: String, pinyin: String, k: CGFloat) -> some View {
@@ -540,21 +552,63 @@ struct MemorialTicketCard: View {
     }
 
     private func trainSilhouette(k: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 26 * k)
-                .fill(Color(red: 0.35, green: 0.75, blue: 0.85))
-                .frame(width: 460 * k, height: 54 * k)
-                .rotationEffect(.degrees(-4))
-            HStack(spacing: 14 * k) {
-                ForEach(0..<8, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 4 * k)
-                        .fill(Color.white.opacity(0.85))
-                        .frame(width: 30 * k, height: 20 * k)
+        // 供图背景：淡青动车组侧影，流线车头朝左下、车身向右上斜贯，
+        // 一排车窗、车门与裙板线均为低透明度底纹，不抢票面文字。
+        let body = Color(red: 0.42, green: 0.80, blue: 0.88)
+        return ZStack(alignment: .topLeading) {
+            // 车身主体（流线型：左端尖鼻、右端出画）
+            Path { p in
+                p.move(to: CGPoint(x: 0, y: 62 * k))
+                p.addQuadCurve(to: CGPoint(x: 88 * k, y: 18 * k),
+                               control: CGPoint(x: 18 * k, y: 30 * k))
+                p.addLine(to: CGPoint(x: 560 * k, y: 18 * k))
+                p.addLine(to: CGPoint(x: 560 * k, y: 78 * k))
+                p.addLine(to: CGPoint(x: 70 * k, y: 78 * k))
+                p.addQuadCurve(to: CGPoint(x: 0, y: 62 * k),
+                               control: CGPoint(x: 22 * k, y: 76 * k))
+                p.closeSubpath()
+            }
+            .fill(body.opacity(0.20))
+            // 车头驾驶窗
+            Path { p in
+                p.move(to: CGPoint(x: 34 * k, y: 44 * k))
+                p.addQuadCurve(to: CGPoint(x: 84 * k, y: 26 * k),
+                               control: CGPoint(x: 52 * k, y: 30 * k))
+                p.addLine(to: CGPoint(x: 104 * k, y: 26 * k))
+                p.addLine(to: CGPoint(x: 96 * k, y: 46 * k))
+                p.addLine(to: CGPoint(x: 52 * k, y: 50 * k))
+                p.closeSubpath()
+            }
+            .fill(body.opacity(0.28))
+            // 车窗列
+            HStack(spacing: 16 * k) {
+                ForEach(0..<9, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 3 * k)
+                        .fill(body.opacity(0.34))
+                        .frame(width: 30 * k, height: 22 * k)
                 }
             }
-            .offset(x: 150 * k, y: 12 * k)
-            .rotationEffect(.degrees(-4))
+            .offset(x: 150 * k, y: 30 * k)
+            // 车门
+            ForEach([128, 330, 500], id: \.self) { x in
+                RoundedRectangle(cornerRadius: 3 * k)
+                    .stroke(body.opacity(0.30), lineWidth: 2 * k)
+                    .frame(width: 22 * k, height: 52 * k)
+                    .offset(x: CGFloat(x) * k, y: 24 * k)
+            }
+            // 裙板/轨道线
+            Rectangle().fill(body.opacity(0.22))
+                .frame(width: 560 * k, height: 3 * k)
+                .offset(y: 84 * k)
+            Rectangle().fill(body.opacity(0.14))
+                .frame(width: 560 * k, height: 2 * k)
+                .offset(y: 94 * k)
+            Text("CRH")
+                .font(sans(17 * k, weight: .semibold))
+                .foregroundColor(body.opacity(0.35))
+                .offset(x: 205 * k, y: 56 * k)
         }
+        .rotationEffect(.degrees(-3.5), anchor: .leading)
     }
 
     private var qrImage: Image {

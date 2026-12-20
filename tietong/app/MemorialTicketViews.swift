@@ -421,18 +421,24 @@ struct MemorialTicketCard: View {
         GeometryReader { geo in
             let k = geo.size.width / 640
             ZStack(alignment: .topLeading) {
-                // 自定义底图（原图不变、铺满票面）；无则默认浅蓝底
-                if let backgroundData, let ui = UIImage(data: backgroundData) {
-                    Image(uiImage: ui).resizable().scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()
-                }
-                // 浅蓝底 + 底部色带
+                // 浅蓝底（始终保留，自定义底图按蓝色车淡影效果渲染在其上）
                 LinearGradient(colors: [Color(red: 0.93, green: 0.98, blue: 1.0),
                                         Color(red: 0.80, green: 0.94, blue: 0.98),
                                         Color(red: 0.72, green: 0.91, blue: 0.96)],
                                startPoint: .top, endPoint: .bottom)
-                    .opacity(backgroundData == nil ? 1 : 0)
+                // 自定义底图：去饱和 + 淡青染色 + 低不透明度 + multiply，
+                // 呈供图蓝色动车组淡影效果，不再原图直铺压住票面文字
+                if let backgroundData, let ui = UIImage(data: backgroundData) {
+                    Image(uiImage: ui).resizable().scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                        .saturation(0.12)
+                        .contrast(0.92)
+                        .brightness(0.18)
+                        .colorMultiply(Color(red: 0.62, green: 0.88, blue: 0.94))
+                        .opacity(0.42)
+                        .blendMode(.multiply)
+                }
                 VStack(spacing: 0) {
                     Spacer()
                     Rectangle()

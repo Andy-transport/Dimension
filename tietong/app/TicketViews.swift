@@ -331,6 +331,33 @@ final class TicketService {
     }
 }
 
+// MARK: - 席别余票一行：逐席别上色，有票绿、无票灰、候补橙
+// 结果行此前整行按「任一席别有票」染绿，无票也绿；改逐席别判断。
+
+struct SeatLineView: View {
+    var seats: [SeatInfo]
+    var body: some View {
+        if seats.isEmpty {
+            Text("余票：12306未返回席别信息")
+                .font(.caption2).foregroundColor(.secondary)
+        } else {
+            seats.enumerated().reduce(Text("")) { acc, pair in
+                let seat = pair.element
+                let sep = pair.offset == 0 ? "" : " · "
+                let color: Color = seat.hasTicket ? .green
+                    : (seat.availability == "候补" ? .orange : .secondary)
+                return acc
+                    + Text(sep).font(.caption2).foregroundColor(.secondary)
+                    + Text("\(seat.name) ").font(.caption2).foregroundColor(.secondary)
+                    + Text(seat.availabilityText).font(.caption2)
+                        .foregroundColor(color)
+                        .fontWeight(seat.hasTicket ? .semibold : .regular)
+            }
+            .lineLimit(2)
+        }
+    }
+}
+
 // MARK: - 席别余票小标签：有票绿、无票灰、候补橙
 
 struct SeatSummaryView: View {

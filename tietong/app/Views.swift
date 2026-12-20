@@ -916,12 +916,7 @@ struct TrainRowView: View {
             Text("\(result.train.fromName) → \(result.train.toName)")
                 .font(.caption).foregroundColor(.secondary)
             if let live {
-                Text(live.seats.isEmpty
-                     ? "余票：12306未返回席别信息"
-                     : live.seats.map { "\($0.name) \($0.availabilityText)" }.joined(separator: " · "))
-                    .font(.caption2)
-                    .foregroundColor(live.hasTicket ? .green : .secondary)
-                    .lineLimit(2)
+                SeatLineView(seats: live.seats)
             }
         }
         .padding(14)
@@ -976,12 +971,7 @@ struct LiveTrainRowView: View {
                 Text("\(live.startName) → \(live.endName)")
                     .font(.caption).foregroundColor(.secondary)
             }
-            Text(live.seats.isEmpty
-                 ? "余票：12306未返回席别信息"
-                 : live.seats.map { "\($0.name) \($0.availabilityText)" }.joined(separator: " · "))
-                .font(.caption2)
-                .foregroundColor(live.hasTicket ? .green : .secondary)
-                .lineLimit(2)
+            SeatLineView(seats: live.seats)
             if !live.remark.isEmpty {
                 Text(live.remark).font(.caption2).foregroundColor(.orange).lineLimit(2)
             }

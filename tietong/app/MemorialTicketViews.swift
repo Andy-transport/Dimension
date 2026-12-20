@@ -538,13 +538,13 @@ struct MemorialTicketCard: View {
         VStack(spacing: 0) {
             HStack(alignment: .lastTextBaseline, spacing: 18 * k) {
                 Text(spaced(name))
-                    .font(song(46 * k, weight: .semibold))
+                    .font(song(56 * k, weight: .semibold))
                     .lineLimit(1).minimumScaleFactor(0.55)
                 Text("站")
-                    .font(song(24 * k))
+                    .font(song(27 * k))
             }
             Text(pinyin)
-                .font(song(26 * k))
+                .font(song(28 * k))
                 .lineLimit(1).minimumScaleFactor(0.6)
         }
     }

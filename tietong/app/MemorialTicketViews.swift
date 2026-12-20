@@ -1,5 +1,6 @@
 import SwiftUI
 import Photos
+import PhotosUI
 import CoreImage.CIFilterBuiltins
 
 // MARK: - 纪念票生成器
@@ -35,6 +36,8 @@ struct MemorialTicketView: View {
     @State private var maskedID = ""
     @State private var ticketNo = "A" + String(format: "%06d", Int.random(in: 100000...999999))
     @State private var shareURL: URL? = nil
+    @State private var bgItem: PhotosPickerItem? = nil
+    @State private var bgData: Data? = nil // 自定义底图（本机，不上传）
 
     init(from: Station, to: Station, date: Date) {
         _from = State(initialValue: from)
@@ -66,7 +69,7 @@ struct MemorialTicketView: View {
         ScrollView {
             VStack(spacing: 16) {
                 // 票面预览（按图比例 640×405 设计稿缩放）
-                MemorialTicketCard(data: ticketData)
+                MemorialTicketCard(data: ticketData, backgroundData: bgData)
                     .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
 
                 HStack(spacing: 12) {
@@ -80,6 +83,28 @@ struct MemorialTicketView: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .ttGlassButton()
+                }
+
+                HStack(spacing: 12) {
+                    PhotosPicker(selection: $bgItem, matching: .images) {
+                        Label(bgData == nil ? "自定义底图" : "更换底图", systemImage: "photo")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .ttGlassButton()
+                    if bgData != nil {
+                        Button { bgData = nil; bgItem = nil } label: {
+                            Label("恢复默认底图", systemImage: "arrow.uturn.backward")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .ttGlassButton()
+                    }
+                }
+                .onChange(of: bgItem) { item in
+                    Task {
+                        if let data = try? await item?.loadTransferable(type: Data.self) {
+                            await MainActor.run { bgData = data }
+                        }
+                    }
                 }
 
                 // 车次从 12306 获取
@@ -287,7 +312,7 @@ struct MemorialTicketView: View {
 
     @MainActor
     private func renderImage() -> UIImage? {
-        let renderer = ImageRenderer(content: MemorialTicketCard(data: ticketData)
+        let renderer = ImageRenderer(content: MemorialTicketCard(data: ticketData, backgroundData: bgData)
             .frame(width: 603, height: 378.5))
         renderer.scale = 2 // 生成图 1206×757，与供图同尺寸
         return renderer.uiImage
@@ -381,6 +406,7 @@ struct MemorialTicketData {
 /// 票号、车次、日期时刻、票价、车厢座号、底部编码用无衬线。
 struct MemorialTicketCard: View {
     var data: MemorialTicketData
+    var backgroundData: Data? = nil
 
     // 票面字体全改宋体（STSongti SC），粗细按原版式
     private func song(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
@@ -395,11 +421,18 @@ struct MemorialTicketCard: View {
         GeometryReader { geo in
             let k = geo.size.width / 640
             ZStack(alignment: .topLeading) {
+                // 自定义底图（原图不变、铺满票面）；无则默认浅蓝底
+                if let backgroundData, let ui = UIImage(data: backgroundData) {
+                    Image(uiImage: ui).resizable().scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                }
                 // 浅蓝底 + 底部色带
                 LinearGradient(colors: [Color(red: 0.93, green: 0.98, blue: 1.0),
                                         Color(red: 0.80, green: 0.94, blue: 0.98),
                                         Color(red: 0.72, green: 0.91, blue: 0.96)],
                                startPoint: .top, endPoint: .bottom)
+                    .opacity(backgroundData == nil ? 1 : 0)
                 VStack(spacing: 0) {
                     Spacer()
                     Rectangle()
@@ -410,6 +443,7 @@ struct MemorialTicketCard: View {
                 // （车头在左、车窗列向右延伸）+ 底部色带上方 CR 重复底纹条
                 trainSilhouette(k: k)
                     .offset(x: 92 * k, y: 188 * k)
+                    .opacity(backgroundData == nil ? 1 : 0)
                 Text(String(repeating: "CR ", count: 42))
                     .font(sans(11 * k))
                     .foregroundColor(Color(red: 0.45, green: 0.78, blue: 0.86).opacity(0.55))

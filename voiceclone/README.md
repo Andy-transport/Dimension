@@ -43,3 +43,5 @@ bash build.sh   # 在 macOS + Xcode 上运行，产出 artifacts/VoiceClone-1.0.
 - `vendor/` sherpa-onnx / ONNX Runtime xcframework zip（build.sh 可重新下载校验）
 - `LICENSE-NOTES.md` / `MODEL-TEST.md` / `MODEL-DISTRIBUTION.md` 核查与实测记录
 - `sample-zh.wav` 本机 Linux 用模型自带参考音频生成的中文样音
+
+构建分支：VitreaCard voiceclone-build（自签 IPA，模型随包）。

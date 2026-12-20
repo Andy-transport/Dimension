@@ -1299,6 +1299,119 @@ struct CompareView: View {
     }
 }
 
+
+/// 对比结果头图：按实际担当车型显示。
+/// 车型来自联网运用记录的最近担当车组（调图后有记录优先取调图后，
+/// 只有调图前记录时明示日期与「调图后以开行日为准」）；介绍取该车型
+/// 在车型检索中的自有介绍首段，点「车型详情」看完整介绍。
+/// 查不到记录不拿通用图冒充具体车型。
+struct ActualModelHeaderView: View {
+    var trainCode: String
+    @State private var sightings: [Sighting] = []
+    @State private var loading = true
+    @State private var loadFailed = false
+
+    private var adjustmentDay: String { OfflineCache.dayText(OfflineData.shared.adjustmentDate) }
+    private var latest: Sighting? {
+        sightings.first { String($0.date.prefix(10)) >= adjustmentDay } ?? sightings.first
+    }
+    private var latestIsPostAdjustment: Bool {
+        guard let latest else { return false }
+        return String(latest.date.prefix(10)) >= adjustmentDay
+    }
+
+    var body: some View {
+        ZStack {
+            Text(trainCode)
+                .font(.system(size: 72, weight: .heavy, design: .rounded))
+                .italic()
+                .foregroundColor(.primary.opacity(0.08))
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: 128)
+        .padding()
+        .ttSolidCard(cornerRadius: 18)
+        .task(id: trainCode) { await load() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if loading {
+            HStack(spacing: 12) {
+                ProgressView()
+                Text("正在查 \(trainCode) 实际担当车型…")
+                    .font(.subheadline).foregroundColor(.secondary)
+                Spacer()
+            }
+        } else if let latest {
+            let modelName = TrainModelData.iconModelName(forEmu: latest.emuNo)
+            let model = TrainModelData.all.first { $0.name == modelName }
+            HStack(alignment: .top, spacing: 14) {
+                TrainModelIconView(modelName: modelName, size: 104)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(latestIsPostAdjustment ? "实际车型（调图后记录）" : "实际车型（最近记录）")
+                        .font(.caption).foregroundColor(.secondary)
+                    Text(modelName)
+                        .font(.title2).bold()
+                        .foregroundColor(ttModelNameColor(modelName))
+                    if let model {
+                        Text(model.paramLine)
+                            .font(.caption).foregroundColor(.secondary)
+                        Text(model.introduction.components(separatedBy: "\n\n").first ?? model.introduction)
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        NavigationLink {
+                            TrainModelDetailView(model: model, emuNumber: latest.emuDisplay)
+                        } label: {
+                            HStack(spacing: 2) {
+                                Text("车型详情（完整介绍）")
+                                Image(systemName: "chevron.right").font(.caption2)
+                            }
+                            .font(.caption).bold()
+                        }
+                    } else {
+                        Text("该车型参数与介绍尚未收录，不作推测。")
+                            .font(.subheadline).foregroundColor(.secondary)
+                    }
+                    Text("担当车组 \(latest.emuDisplay) · 记录 \(latest.dateText)\(latestIsPostAdjustment ? "" : "（调图前记录，调图后实际担当以开行日为准）")")
+                        .font(.caption2).foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("实际车型暂无记录").font(.headline)
+                Text(loadFailed
+                     ? "运用记录查询失败且无本机缓存，实际担当车型未定，不拿通用图冒充；联网后重进本页再查。"
+                     : "运用记录里暂无 \(trainCode) 的担当车组，实际车型未定，不拿通用图冒充；调图后以开行日实际担当为准。")
+                    .font(.subheadline).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func load() async {
+        loading = true
+        loadFailed = false
+        do {
+            sightings = try await RailService.shared.sightings(train: trainCode)
+        } catch {
+            if let cache = OfflineCache.loadRouting(key: "train-\(trainCode.uppercased())") {
+                sightings = cache.sightings
+            } else {
+                sightings = []
+                loadFailed = true
+            }
+        }
+        loading = false
+    }
+}
+
 struct CompareResultsView: View {
     var from: Station
     var to: Station
@@ -1393,24 +1506,9 @@ struct CompareResultsView: View {
             VStack(spacing: 12) {
                 if !variants.isEmpty {
                     let shown = newTrain ?? oldTrain ?? variants[0]
-                    // 头图横幅：大字车次号水印 + 车头图（不冒充具体车型）
-                    ZStack {
-                        Text(code)
-                            .font(.system(size: 72, weight: .heavy, design: .rounded))
-                            .italic()
-                            .foregroundColor(.primary.opacity(0.08))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.4)
-                        if let icon = UIImage(named: "SplashIcon") {
-                            Image(uiImage: icon)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(height: 96)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 128)
-                    .ttSolidCard(cornerRadius: 18)
+                    // 头图按实际担当车型：取运用记录最近担当车组对应的车型图与介绍，
+                    // 不再用通用开屏图冒充；无记录时如实留空说明。
+                    ActualModelHeaderView(trainCode: code)
                     // 主卡：车次号胶囊 + 类型 + 区段，调图前/后时间线
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 8) {

@@ -356,6 +356,33 @@ final class OfflineData {
         stationIndicesByName[name]?.first.map { stations[$0] }
     }
 
+    struct StationBoardEntry: Identifiable, Hashable {
+        var train: OfflineTrain
+        var stop: OfflineStop
+        var id: String { train.id + "|board|" + String(stop.stationIdx) }
+    }
+    /// 车站大屏：某站某日全部出发/到达车次（离线图定；候车室/检票口离线包没有，不编造）
+    func stationBoard(station: Station, date: Date, departures: Bool) -> [StationBoardEntry] {
+        guard let indices = stationIndicesByName[station.name] else { return [] }
+        let idxSet = Set(indices)
+        var candidates = Set<Int>()
+        for i in indices { candidates.formUnion(trainsByStation[i] ?? []) }
+        var out: [StationBoardEntry] = []
+        for idx in candidates {
+            let t = trains[idx]
+            guard runs(t, on: date),
+                  let stop = t.stops.first(where: { idxSet.contains($0.stationIdx) }) else { continue }
+            // 出发大屏不列终到本站的车（到站后不再出发）；到达大屏不列始发站
+            if departures && t.stops.last?.stationIdx == stop.stationIdx { continue }
+            if !departures && t.stops.first?.stationIdx == stop.stationIdx { continue }
+            out.append(StationBoardEntry(train: t, stop: stop))
+        }
+        return out.sorted {
+            (departures ? $0.stop.departMin : $0.stop.arriveMin)
+                < (departures ? $1.stop.departMin : $1.stop.arriveMin)
+        }
+    }
+
     /// 整趟车的结果（始发站 -> 终到站），供车次号查询进详情
     func fullResult(for train: OfflineTrain) -> TrainResult? {
         guard let first = train.stops.first, let last = train.stops.last else { return nil }

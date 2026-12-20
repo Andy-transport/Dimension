@@ -91,19 +91,19 @@ struct RoutingDiagramView: View {
                     VStack(spacing: 0) {
                         ZStack {
                             Circle()
-                                .fill(isCurrent ? Color.blue : Color(UIColor.secondarySystemGroupedBackground))
+                                .fill(isCurrent ? TTTheme.accent : TTTheme.card)
                                 .frame(width: 18, height: 18)
                             Circle()
-                                .stroke(Color.blue, lineWidth: 2.5)
+                                .stroke(TTTheme.accent, lineWidth: 2.5)
                                 .frame(width: 18, height: 18)
                         }
                         if index < nodes.count - 1 {
                             Rectangle()
-                                .fill(Color.blue.opacity(0.45))
+                                .fill(TTTheme.accent.opacity(0.55))
                                 .frame(width: 2.5, height: 34)
                             Image(systemName: "arrowtriangle.down.fill")
                                 .font(.system(size: 9))
-                                .foregroundColor(Color.blue.opacity(0.6))
+                                .foregroundColor(TTTheme.accent.opacity(0.7))
                                 .padding(.bottom, 2)
                         }
                     }
@@ -117,7 +117,7 @@ struct RoutingDiagramView: View {
                                  highlighted: true,
                                  typePrefix: String(node.code.prefix(while: { $0.isLetter })))
                             if isCurrent {
-                                Text("当前车次").font(.caption).foregroundColor(.blue)
+                                Text("当前车次").font(.caption).foregroundColor(TTTheme.accent)
                             }
                         }
                         if !node.subtitle.isEmpty {
@@ -392,7 +392,7 @@ struct TimeSpaceDiagramView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     filterChip(label: "全部", selected: selectedTypes.isEmpty,
-                               tint: .blue, textColor: .white) {
+                               tint: TTTheme.ink, textColor: .white) {
                         selectedTypes = []
                     }
                     ForEach(presentTypes, id: \.self) { pre in
@@ -406,11 +406,11 @@ struct TimeSpaceDiagramView: View {
                     }
                     Divider().frame(height: 22)
                     filterChip(label: "全部班次", selected: shiftFilter == 0,
-                               tint: .blue, textColor: .white) { shiftFilter = 0 }
+                               tint: TTTheme.ink, textColor: .white) { shiftFilter = 0 }
                     filterChip(label: "第一班", selected: shiftFilter == 1,
-                               tint: .blue, textColor: .white) { shiftFilter = 1 }
+                               tint: TTTheme.ink, textColor: .white) { shiftFilter = 1 }
                     filterChip(label: "第二班", selected: shiftFilter == 2,
-                               tint: .blue, textColor: .white) { shiftFilter = 2 }
+                               tint: TTTheme.ink, textColor: .white) { shiftFilter = 2 }
                 }
                 .padding(.horizontal, 2).padding(.vertical, 2)
             }
@@ -451,7 +451,7 @@ struct TimeSpaceDiagramView: View {
     var body: some View {
         if immersive {
             ZStack(alignment: .topLeading) {
-                Color(UIColor.systemGroupedBackground).ignoresSafeArea()
+                TTTheme.page.ignoresSafeArea()
                 diagramBody
                     .sheet(item: $exportFile) { file in
                         DiagramShareSheet(url: file.url)
@@ -1617,7 +1617,7 @@ struct SettingsView: View {
                 .padding(.bottom, 36)
                 .ttReadableWidth(860)
             }
-            .background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
+            .background(TTTheme.page.ignoresSafeArea())
             .navigationBarHidden(true)
             .onAppear { locationStatus = CLLocationManager().authorizationStatus }
         }
@@ -1649,9 +1649,9 @@ struct SettingsView: View {
                    title: "版权说明") { AboutCopyrightView() }
             divider
             navRow(icon: "books.vertical.fill", color: Color(red: 0.55, green: 0.58, blue: 0.62),
-                   title: "关于", value: "1.0.0 (62)") { AboutView() }
+                   title: "关于", value: "1.0.0 (63)") { AboutView() }
         }
-        .background(Color(UIColor.secondarySystemGroupedBackground))
+        .background(TTTheme.card)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
@@ -1745,7 +1745,7 @@ private struct SettingsGeneralView: View {
                     Label("车次图标", systemImage: "tram.fill")
                 }
             }
-            .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+            .listRowBackground(TTTheme.card)
             Section {
                 Button { requestReview() } label: {
                     Label("去评分", systemImage: "star")
@@ -1756,11 +1756,11 @@ private struct SettingsGeneralView: View {
                         Label("版本更新", systemImage: "arrow.triangle.2.circlepath")
                             .foregroundColor(.primary)
                         Spacer()
-                        Text("1.0.0 (62)").foregroundColor(.secondary)
+                        Text("1.0.0 (63)").foregroundColor(.secondary)
                     }
                 }
             }
-            .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+            .listRowBackground(TTTheme.card)
         }
         .scrollContentBackground(.hidden)
         .ttReadableWidth(860)
@@ -1770,7 +1770,7 @@ private struct SettingsGeneralView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (62)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (63)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1824,7 +1824,7 @@ struct AboutView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (62)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (63)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1836,7 +1836,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (62)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (63)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)
@@ -1957,7 +1957,7 @@ private struct AboutTextPage: View {
                     Text(section.body)
                         .foregroundColor(.secondary)
                 }
-                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+                .listRowBackground(TTTheme.card)
             }
         }
         .scrollContentBackground(.hidden)
@@ -2083,7 +2083,7 @@ private struct AboutAppIconSettingsView: View {
                 AppIconPickerView()
                 CustomAppIconView()
             }
-            .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+            .listRowBackground(TTTheme.card)
         }
         .scrollContentBackground(.hidden)
         .ttReadableWidth(860)
@@ -2099,7 +2099,7 @@ private struct AboutTrainIconSettingsView: View {
             Section("车次图标") {
                 TrainIconPickerView()
             }
-            .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+            .listRowBackground(TTTheme.card)
         }
         .scrollContentBackground(.hidden)
         .ttReadableWidth(860)

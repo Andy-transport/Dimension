@@ -1,132 +1,111 @@
 import SwiftUI
 
-// MARK: - 样式：大面积实色卡片，只留小控件用系统液态玻璃
-// 卡片实色底（浅色白 / 深色深灰）；玻璃只保留：筛选胶囊、查询主按钮、
-// 交换/收藏圆钮、重置/展开小按钮，底栏为系统原生。
-extension View {
-    // Page background like iOS Settings: systemGroupedBackground (light #F2F2F7 / dark black)
-    func ttPageBackground() -> some View {
-        self.background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
+// MARK: - 样式：途行设计系统（63 重设计）
+// 石墨墨色 + 暖纸底 + 琥珀点缀，深色为墨黑底；不用蓝色主视觉。
+// 内容卡实色、细边、轻影；液态玻璃只留小圆钮，输入框与大卡实色。
+enum TTTheme {
+    static func dynamic(light: UIColor, dark: UIColor) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
-    // Duo 展开 / iPad 宽屏：内容限宽居中，避免单列全宽拉长；折叠外屏与 iPhone 不受影响
-    // Duo 规范：左侧安全距离 20pt（容器已有 16 padding，此处补 4），
-    // 右侧 84pt 控制栏/状态栏区由系统安全区自动避让，内容不进入
+    static var page: Color { dynamic(light: UIColor(red: 0.953, green: 0.937, blue: 0.902, alpha: 1),
+                                     dark: UIColor(red: 0.043, green: 0.047, blue: 0.055, alpha: 1)) }
+    static var card: Color { dynamic(light: .white,
+                                     dark: UIColor(red: 0.102, green: 0.110, blue: 0.133, alpha: 1)) }
+    static var inner: Color { dynamic(light: UIColor(red: 0.937, green: 0.918, blue: 0.875, alpha: 1),
+                                      dark: UIColor(red: 0.145, green: 0.153, blue: 0.184, alpha: 1)) }
+    static var ink: Color { dynamic(light: UIColor(red: 0.086, green: 0.094, blue: 0.110, alpha: 1),
+                                    dark: UIColor(red: 0.949, green: 0.941, blue: 0.918, alpha: 1)) }
+    static var accent: Color { Color(red: 0.851, green: 0.467, blue: 0.024) } // 琥珀
+    static var accentSoft: Color { accent.opacity(0.14) }
+    static var line: Color { dynamic(light: UIColor.black.withAlphaComponent(0.08),
+                                     dark: UIColor.white.withAlphaComponent(0.10)) }
+}
+
+extension View {
+    func ttPageBackground() -> some View {
+        self.background(TTTheme.page.ignoresSafeArea())
+    }
     func ttReadableWidth(_ maxWidth: CGFloat = 980) -> some View {
         self.padding(.leading, 4)
             .frame(maxWidth: maxWidth)
             .frame(maxWidth: .infinity)
     }
-
-    // 实色底卡片（不用液态玻璃）：浅色白、深色深灰，带系统分隔线细边
-    func ttSolidCard(cornerRadius: CGFloat = 14) -> some View {
-        self.background(Color(UIColor.secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: cornerRadius))
+    func ttSolidCard(cornerRadius: CGFloat = 18) -> some View {
+        self.background(TTTheme.card, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(TTTheme.line, lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.05), radius: 10, y: 3)
     }
-
-    // 卡内控件实色底（站名钮/日期行/输入框/图容器）：浅灰 / 深灰，与外卡区分
-    func ttInnerCard(cornerRadius: CGFloat = 12) -> some View {
-        self.background(Color(UIColor.tertiarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: cornerRadius))
+    func ttInnerCard(cornerRadius: CGFloat = 14) -> some View {
+        self.background(TTTheme.inner, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(TTTheme.line, lineWidth: 1))
     }
-
-    @ViewBuilder
-    func ttGlassChip(highlighted: Bool, tint: Color = .blue) -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffect(.regular.tint(highlighted ? tint : tint.opacity(0.35)).interactive(),
-                             in: Capsule())
-        } else {
-            self.background(highlighted ? tint : tint.opacity(0.15),
-                            in: Capsule())
-        }
+    // 筛选胶囊：实色类型色 / 淡底，不再玻璃
+    func ttGlassChip(highlighted: Bool, tint: Color = TTTheme.accent) -> some View {
+        self.background(highlighted ? tint : tint.opacity(0.13), in: Capsule())
+            .overlay(Capsule().stroke(tint.opacity(highlighted ? 0 : 0.22), lineWidth: 1))
     }
-
-    // 按钮液态玻璃：系统原生单层 glassEffect，不手搭衬底/描边/阴影
-    @ViewBuilder
     func ttGlassCapsule(tint: Color? = nil) -> some View {
-        if #available(iOS 26.0, *) {
-            if let tint {
-                self.glassEffect(.regular.tint(tint).interactive(), in: Capsule())
-            } else {
-                self.glassEffect(.regular.interactive(), in: Capsule())
-            }
-        } else if let tint {
-            self.background(tint, in: Capsule())
-        } else {
-            self.background(.ultraThinMaterial, in: Capsule())
-        }
+        self.background(tint ?? TTTheme.inner, in: Capsule())
+            .overlay(Capsule().stroke(TTTheme.line, lineWidth: 1))
     }
-    /// 卡片式/行式按钮液态玻璃单层（圆角矩形），不手搭衬底/描边/阴影
-    @ViewBuilder
+    // 输入框/行式控件：实色内卡（名称保留兼容旧调用）
     func ttGlassCard(cornerRadius: CGFloat = 14) -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffect(.regular.interactive(),
-                             in: RoundedRectangle(cornerRadius: cornerRadius))
-        } else {
-            self.background(.ultraThinMaterial,
-                            in: RoundedRectangle(cornerRadius: cornerRadius))
-        }
+        self.ttInnerCard(cornerRadius: cornerRadius)
     }
     @ViewBuilder
     func ttGlassCircle() -> some View {
         if #available(iOS 26.0, *) {
             self.glassEffect(.regular.interactive(), in: Circle())
         } else {
-            self.background(.ultraThinMaterial, in: Circle())
+            self.background(TTTheme.card, in: Circle())
+                .overlay(Circle().stroke(TTTheme.line, lineWidth: 1))
         }
     }
-
-    // 主按钮/小按钮液态玻璃单层（glassEffect），尺寸恒定、按压只变透明度防弹跳
-    func ttProminentButton() -> some View {
-        self.buttonStyle(TTStableProminentButtonStyle())
-    }
-
-    func ttGlassButton() -> some View {
-        self.buttonStyle(TTStableGlassButtonStyle())
-    }
-
-    func ttGlassCircleButton() -> some View {
-        self.buttonStyle(TTStableCircleButtonStyle())
-    }
+    func ttProminentButton() -> some View { self.buttonStyle(TTStableProminentButtonStyle()) }
+    func ttGlassButton() -> some View { self.buttonStyle(TTStableGlassButtonStyle()) }
+    func ttGlassCircleButton() -> some View { self.buttonStyle(TTStableCircleButtonStyle()) }
 }
 
-/// 稳定主按钮：蓝色液态玻璃胶囊单层，按压仅降透明度，无缩放/形变/位移
+/// 主按钮：墨色实底胶囊（深色反白），琥珀只作点缀；按压仅降透明度
 struct TTStableProminentButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var scheme
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundColor(.white)
+            .font(.body.weight(.semibold))
+            .foregroundColor(scheme == .dark ? .black : .white)
             .padding(.horizontal, 18)
-            .frame(minHeight: 38)
-            .ttGlassCapsule(tint: Color.blue.opacity(isEnabled ? 1 : 0.4))
-            .opacity(configuration.isPressed ? 0.75 : 1)
+            .frame(minHeight: 46)
+            .background((scheme == .dark ? Color.white : TTTheme.ink).opacity(isEnabled ? 1 : 0.35),
+                        in: Capsule())
+            .opacity(configuration.isPressed ? 0.72 : 1)
             .contentShape(Capsule())
     }
 }
-
-/// 稳定小按钮：液态玻璃胶囊单层，按压仅降透明度
 struct TTStableGlassButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundColor(.primary)
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(TTTheme.ink)
             .padding(.horizontal, 14)
-            .frame(minHeight: 34)
+            .frame(minHeight: 36)
             .ttGlassCapsule()
             .opacity(!isEnabled ? 0.4 : (configuration.isPressed ? 0.7 : 1))
             .contentShape(Capsule())
     }
 }
-
-/// 稳定圆钮：液态玻璃圆形单层，按压仅降透明度
 struct TTStableCircleButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundColor(.primary)
-            .frame(width: 40, height: 40)
+            .foregroundColor(TTTheme.ink)
+            .frame(width: 42, height: 42)
             .ttGlassCircle()
             .opacity(!isEnabled ? 0.4 : (configuration.isPressed ? 0.7 : 1))
-            .contentShape(Circle())
+            .contentShape(Capsule())
     }
 }
 
@@ -161,9 +140,9 @@ struct Chip: View {
     var typePrefix: String? = nil
     var tintOverride: Color? = nil
     var body: some View {
-        let tint = tintOverride ?? typePrefix.map { TrainTypeColor.color(forPrefix: $0) } ?? .blue
+        let tint = tintOverride ?? typePrefix.map { TrainTypeColor.color(forPrefix: $0) } ?? TTTheme.accent
         Text(text)
-            .font(.caption)
+            .font(.caption.weight(.semibold))
             .foregroundColor(highlighted
                 ? (typePrefix.map { TrainTypeColor.textColor(forPrefix: $0) } ?? .white)
                 : .primary)
@@ -185,6 +164,7 @@ enum TrainRoute: Hashable {
     case compare(from: Station, to: Station)
     case compareResults(from: Station, to: Station, before: Date, after: Date, trainCode: String?)
     case lineDiagram(name: String, backbone: [String])
+    case stationBoard(station: Station)
 }
 
 struct TrainQueryView: View {
@@ -220,6 +200,7 @@ struct TrainQueryView: View {
     @State private var trainCodeInput = ""
     @State private var trainCodeMessage: String?
     @State private var lineKeyword = ""
+    @Environment(\.scenePhase) private var scenePhase
 
     private var pack: OfflineData { OfflineData.shared }
     private var dateInPack: Bool { pack.dayOffset(for: date) != nil }
@@ -229,6 +210,16 @@ struct TrainQueryView: View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)], spacing: 16) {
                     VStack(spacing: 16) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("途行").font(.system(size: 30, weight: .bold, design: .rounded)).foregroundColor(TTTheme.ink)
+                                Text("TrackGo · 离线车次与交路").font(.caption).foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Text("离线时刻表").font(.caption.weight(.semibold)).foregroundColor(TTTheme.accent)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(TTTheme.accentSoft, in: Capsule())
+                        }
                         HStack(alignment: .center, spacing: 12) {
                             stationButton(title: "出发站", station: from) { pickingFrom = true }
                             Button {
@@ -303,6 +294,25 @@ struct TrainQueryView: View {
                     }
                     .buttonStyle(.plain)
 
+                    Button {
+                        path.append(.stationBoard(station: from))
+                    } label: {
+                        HStack {
+                            Image(systemName: "list.bullet.rectangle.portrait")
+                                .foregroundColor(TTTheme.accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("车站大屏").bold().foregroundColor(.primary)
+                                Text("出发 / 到达大屏 · 已出发车次灰显")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundColor(.secondary)
+                        }
+                        .padding()
+                        .ttSolidCard()
+                    }
+                    .buttonStyle(.plain)
+
                     VStack(alignment: .leading, spacing: 4) {
                         Text("离线时刻表").font(.subheadline).bold()
                         Text("数据包 \(pack.feedVersion) · 覆盖 \(pack.feedStartText) 至 \(pack.feedEndText) · \(pack.trainCount) 趟 / \(pack.stationCount) 站。图定时刻，完全离线查询；临客加开、停运与晚点不在内，出行请以车站公告为准。仅查询，不售票。")
@@ -338,10 +348,18 @@ struct TrainQueryView: View {
                     }
                 case .lineDiagram(let name, let backbone):
                     LineDiagramPage(trainCode: "", lineTitle: name, lineBackbone: backbone)
+                case .stationBoard(let station):
+                    StationBoardView(initialStation: station)
                 case .compareResults(let f, let t, let b, let a, let code):
                     CompareResultsView(from: f, to: t, before: b, after: a, trainCode: code) { result, rf, rt, d in
                         path.append(.detail(result: result, from: rf, to: rt, date: d))
                     }
+                }
+            }
+            .onChange(of: scenePhase) { phase in
+                // 时间自动切换：跨天回前台时，查询日期自动切到今天（当天其他车次仍可正常查）
+                if phase == .active && Calendar.current.startOfDay(for: date) < Calendar.current.startOfDay(for: Date()) {
+                    date = Date()
                 }
             }
             .onChange(of: from) { _ in saveQueryStations() }
@@ -377,14 +395,18 @@ struct TrainQueryView: View {
 
     private func stationButton(title: String, station: Station, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .center, spacing: 4) {
-                Text(title).font(.caption).foregroundColor(.secondary)
-                Text(station.name).font(.title3).bold().foregroundColor(.primary)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+            VStack(alignment: .center, spacing: 5) {
+                HStack(spacing: 5) {
+                    Circle().fill(TTTheme.accent).frame(width: 6, height: 6)
+                    Text(title).font(.caption.weight(.semibold)).foregroundColor(.secondary)
+                }
+                Text(station.name).font(.title2.weight(.bold)).foregroundColor(TTTheme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.65)
+                Text(station.code).font(.caption2.monospaced()).foregroundColor(.secondary)
             }
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .center)
+            .frame(maxWidth: .infinity, minHeight: 78, alignment: .center)
             .padding(.horizontal, 8).padding(.vertical, 12)
-            .ttGlassCard(cornerRadius: 12)
+            .ttInnerCard(cornerRadius: 16)
         }
         .buttonStyle(.plain)
     }
@@ -452,7 +474,7 @@ struct TrainQueryView: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: "chart.xyaxis.line")
-                                    .foregroundColor(.blue)
+                                    .foregroundColor(TTTheme.accent)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(line.name).bold().foregroundColor(.primary)
                                     Text("\(line.routeText) · 点开看线路运行图")
@@ -593,6 +615,16 @@ struct TrainResultsView: View {
         cachedAlternatives = OfflineData.shared.sameCityAlternatives(from: from, to: to, date: date)
     }
     private var inPack: Bool { OfflineData.shared.dayOffset(for: date) != nil }
+    // 当天已开走的车次灰显（不隐藏，当天其他车次正常查询）；跨分钟自动刷新
+    @State private var nowTick = Date()
+    private func isPast(departMin: Int) -> Bool {
+        let cal = Calendar.current
+        guard cal.isDate(date, inSameDayAs: nowTick) else {
+            return cal.startOfDay(for: date) < cal.startOfDay(for: nowTick)
+        }
+        let mins = cal.component(.hour, from: nowTick) * 60 + cal.component(.minute, from: nowTick)
+        return departMin % 1440 < mins && departMin < 1440
+    }
     // 12306 补查到、离线包未收录的车次（调图后 T/K 新字头等）：不再丢弃，单独成节显示。
     // 只来自用户手动点查询的当次返回；预售期外查不到，离线包补齐前以此补全本区间结果。
     private var liveMissing: [LiveTrain] {
@@ -609,7 +641,7 @@ struct TrainResultsView: View {
                 filterBar
                 ticketCard
                 if OfflineData.shared.postAdjustmentIncomplete && OfflineData.shared.isPostAdjustment(date) {
-                    Text("2026-12-28 调图后离线数据不完整：当天包内仅 \(OfflineData.shared.runningCount(on: date)) 趟，T/K 新字头等大量车次尚未收录。结果不全，查不到不等于没有；点上方「查询余票和标识」可连 12306 补查本区间全部车次（含 T/K 新字头），补查到的离线未收录车次会单独列在下方。请以 12306 和车站公告为准。")
+                    Text("2026-12-28 调图后离线数据尚未补齐全部车次，T/K 新字头等大量车次待上游完整包。结果不全，查不到不等于没有；点上方「查询余票和标识」可连 12306 补查本区间全部车次（含 T/K 新字头），补查到的离线未收录车次会单独列在下方。请以 12306 和车站公告为准。")
                         .font(.caption).foregroundColor(.orange)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
@@ -635,11 +667,12 @@ struct TrainResultsView: View {
                     Text("共 \(shown.count) 趟 · 离线图定时刻")
                         .font(.caption).foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12, alignment: .top)], spacing: 12) {
+                    LazyVStack(spacing: 10) {
                         ForEach(shown) { result in
                             Button { onSelect(result, from, to) } label: {
                                 TrainRowView(result: result, fromName: from.name, toName: to.name,
-                                             live: liveByCode[result.train.code])
+                                             live: liveByCode[result.train.code],
+                                             isPast: isPast(departMin: result.departMin))
                             }
                             .buttonStyle(.plain)
                         }
@@ -656,7 +689,8 @@ struct TrainResultsView: View {
             .ttReadableWidth(1180)
         }
         .ttPageBackground()
-        .onAppear { loadResultsIfNeeded() }
+        .onAppear { loadResultsIfNeeded(); nowTick = Date() }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { nowTick = $0 }
         .navigationTitle("\(from.name) → \(to.name)")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -711,6 +745,10 @@ struct TrainResultsView: View {
         .ttSolidCard(cornerRadius: 12)
     }
 
+    private static func minutes(_ text: String) -> Int {
+        let parts = text.split(separator: ":").compactMap { Int($0) }
+        return parts.count == 2 ? parts[0] * 60 + parts[1] : 9999
+    }
     private func queryTickets() async {
         ticketLoading = true
         ticketMessage = nil
@@ -742,9 +780,9 @@ struct TrainResultsView: View {
             }
             Text("以下车次离线时刻表尚未收录（调图后新字头/新车次等），为手动连 12306 当次查到的本区间全部结果中未对齐离线行的部分；时刻、余票与标识以 12306 当次返回为准，预售期外查不到。")
                 .font(.caption2).foregroundColor(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12, alignment: .top)], spacing: 12) {
+            LazyVStack(spacing: 10) {
                 ForEach(liveMissing) { live in
-                    LiveTrainRowView(live: live)
+                    LiveTrainRowView(live: live, isPast: isPast(departMin: Self.minutes(live.departure)))
                 }
             }
         }
@@ -771,10 +809,11 @@ struct TrainResultsView: View {
                 Text("按站名城市前缀推断同城站组合（如锦州地区站 × 北京地区站），每趟实际出发/到达站见卡片，请确认车站再出行。")
                     .font(.caption2).foregroundColor(.secondary)
                 if directEmpty || showAlternatives {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12, alignment: .top)], spacing: 12) {
+                    LazyVStack(spacing: 10) {
                         ForEach(alts) { alt in
                             Button { onSelect(alt.result, alt.from, alt.to) } label: {
-                                TrainRowView(result: alt.result, fromName: alt.from.name, toName: alt.to.name)
+                                TrainRowView(result: alt.result, fromName: alt.from.name, toName: alt.to.name,
+                                             isPast: isPast(departMin: alt.result.departMin))
                             }
                             .buttonStyle(.plain)
                         }
@@ -828,6 +867,7 @@ struct TrainRowView: View {
     var fromName: String
     var toName: String
     var live: LiveTrain? = nil   // 手动查12306后才有：标识 + 席别余票
+    var isPast: Bool = false     // 当天已开走：整卡灰显
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -843,13 +883,13 @@ struct TrainRowView: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(fmtMin(result.departMin)).font(.title3).bold().foregroundColor(.primary)
+                    Text(fmtMin(result.departMin)).font(.title3.weight(.bold)).monospacedDigit().foregroundColor(.primary)
                     Text(fromName).font(.caption).foregroundColor(.secondary)
                 }
                 Image(systemName: "arrow.right").foregroundColor(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) {
-                        Text(fmtMin(result.arriveMin)).font(.title3).bold().foregroundColor(.primary)
+                        Text(fmtMin(result.arriveMin)).font(.title3.weight(.bold)).monospacedDigit().foregroundColor(.primary)
                         let dl = dayLabel(result.arriveMin)
                         if !dl.isEmpty {
                             Text(dl).font(.caption2).foregroundColor(.orange)
@@ -876,14 +916,23 @@ struct TrainRowView: View {
                     .lineLimit(2)
             }
         }
-        .padding(12)
-        .ttSolidCard(cornerRadius: 12)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ttSolidCard(cornerRadius: 16)
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(TrainTypeColor.color(forPrefix: result.train.prefix))
+                .frame(width: 4).padding(.vertical, 14).padding(.leading, 5)
+        }
+        .opacity(isPast ? 0.42 : 1)
+        .saturation(isPast ? 0.15 : 1)
     }
 }
 
 // 12306 补查行：只有当次返回的发到时刻/历时/席别，无离线停站表，不进详情、不补造停站。
 struct LiveTrainRowView: View {
     var live: LiveTrain
+    var isPast: Bool = false
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -899,16 +948,17 @@ struct LiveTrainRowView: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(live.departure).font(.title3).bold().foregroundColor(.primary)
+                    Text(live.departure).font(.title3.weight(.bold)).monospacedDigit().foregroundColor(.primary)
                     Text(live.fromName).font(.caption).foregroundColor(.secondary)
                 }
                 Image(systemName: "arrow.right").foregroundColor(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(live.arrival).font(.title3).bold().foregroundColor(.primary)
+                    Text(live.arrival).font(.title3.weight(.bold)).monospacedDigit().foregroundColor(.primary)
                     Text(live.toName).font(.caption).foregroundColor(.secondary)
                 }
                 Spacer()
-                Text("\(live.startName) → \(live.endName)")
+                Text(live.startName.allSatisfy({ $0.isASCII }) || live.endName.allSatisfy({ $0.isASCII })
+                     ? "" : "\(live.startName) → \(live.endName)")
                     .font(.caption).foregroundColor(.secondary)
                     .multilineTextAlignment(.trailing)
             }
@@ -922,8 +972,11 @@ struct LiveTrainRowView: View {
                 Text(live.remark).font(.caption2).foregroundColor(.orange).lineLimit(2)
             }
         }
-        .padding(12)
-        .ttSolidCard(cornerRadius: 12)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .ttInnerCard(cornerRadius: 16)
+        .opacity(isPast ? 0.42 : 1)
+        .saturation(isPast ? 0.15 : 1)
     }
 }
 
@@ -947,7 +1000,7 @@ struct StationPickerView: View {
                         Text(station.code).font(.caption).foregroundColor(.secondary)
                     }
                 }
-                .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
+                .listRowBackground(TTTheme.card)
             }
             .scrollContentBackground(.hidden)
             .searchable(text: $keyword, prompt: "站名或电报码")
@@ -1030,8 +1083,8 @@ struct TrainDetailView: View {
                             && stop.arriveMin <= result.arriveMin
                         HStack(spacing: 10) {
                             Circle()
-                                .fill(name == from.name || name == to.name ? Color.blue
-                                      : (inSegment ? Color.blue.opacity(0.5) : Color.gray.opacity(0.4)))
+                                .fill(name == from.name || name == to.name ? TTTheme.accent
+                                      : (inSegment ? TTTheme.ink.opacity(0.55) : Color.gray.opacity(0.35)))
                                 .frame(width: 8, height: 8)
                             Text(name)
                                 .bold(name == from.name || name == to.name)
@@ -1100,7 +1153,7 @@ struct CompareView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if pack.postAdjustmentIncomplete {
-                        Text("数据残缺：12 月 28 日后包内仅约三千趟，官方图定 12,418 列，T/K 新字头等大量车次尚未收录。新增/取消统计不完整，查不到不等于取消；G1 及京长替代车次 T1/T2/T501/T504/T505/T508、G315/G316 已按 12306 停站补入。")
+                        Text("数据残缺：12 月 28 日后离线包尚未收录全部车次（官方图定 12,418 列，T/K 新字头等大量车次待上游完整包），新增/取消统计不完整，查不到不等于取消；已按 12306 补入 G1 及京长替代车次，其余车次可在结果页手动连 12306 补查本区间全部车次。")
                             .font(.caption).foregroundColor(.orange)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -1214,14 +1267,18 @@ struct CompareView: View {
 
     private func stationButton(title: String, station: Station, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .center, spacing: 4) {
-                Text(title).font(.caption).foregroundColor(.secondary)
-                Text(station.name).font(.title3).bold().foregroundColor(.primary)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+            VStack(alignment: .center, spacing: 5) {
+                HStack(spacing: 5) {
+                    Circle().fill(TTTheme.accent).frame(width: 6, height: 6)
+                    Text(title).font(.caption.weight(.semibold)).foregroundColor(.secondary)
+                }
+                Text(station.name).font(.title2.weight(.bold)).foregroundColor(TTTheme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.65)
+                Text(station.code).font(.caption2.monospaced()).foregroundColor(.secondary)
             }
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .center)
+            .frame(maxWidth: .infinity, minHeight: 78, alignment: .center)
             .padding(.horizontal, 8).padding(.vertical, 12)
-            .ttGlassCard(cornerRadius: 12)
+            .ttInnerCard(cornerRadius: 16)
         }
         .buttonStyle(.plain)
     }
@@ -1816,5 +1873,133 @@ struct CompareResultsView: View {
                 .font(.caption2).foregroundColor(.secondary)
                 .lineLimit(2)
         }
+    }
+}
+
+// MARK: - 车站大屏（出发/到达，离线图定；已出发/已到达灰显）
+struct StationBoardView: View {
+    var initialStation: Station
+    @State private var station: Station
+    @State private var departures = true
+    @State private var date = Date()
+    @State private var picking = false
+    @State private var keyword = ""
+    @State private var nowTick = Date()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(initialStation: Station) {
+        self.initialStation = initialStation
+        _station = State(initialValue: initialStation)
+    }
+    private var entries: [OfflineData.StationBoardEntry] {
+        let all = OfflineData.shared.stationBoard(station: station, date: date, departures: departures)
+        let q = keyword.trimmingCharacters(in: .whitespaces).uppercased()
+        return q.isEmpty ? all : all.filter { $0.train.code.contains(q) }
+    }
+    private func isPast(_ e: OfflineData.StationBoardEntry) -> Bool {
+        let cal = Calendar.current
+        let mins = departures ? e.stop.departMin : e.stop.arriveMin
+        if cal.isDate(date, inSameDayAs: nowTick) {
+            let now = cal.component(.hour, from: nowTick) * 60 + cal.component(.minute, from: nowTick)
+            return mins < 1440 && mins % 1440 < now
+        }
+        return cal.startOfDay(for: date) < cal.startOfDay(for: nowTick)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Button { picking = true } label: {
+                    HStack(spacing: 8) {
+                        Text(station.name + "站").font(.system(size: 30, weight: .bold, design: .rounded))
+                            .foregroundColor(TTTheme.ink)
+                        Image(systemName: "chevron.down").foregroundColor(TTTheme.accent)
+                        Spacer()
+                        DatePicker("", selection: $date, displayedComponents: .date).labelsHidden()
+                    }
+                }
+                .buttonStyle(.plain)
+                Text("以下为离线图定时刻，仅供参考，请以车站公告为准。候车室/检票口离线数据未收录。")
+                    .font(.caption).foregroundColor(.secondary)
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+                    TextField("输入车次查询", text: $keyword)
+                        .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .ttInnerCard(cornerRadius: 14)
+                Picker("", selection: $departures) {
+                    Text("出发大屏").tag(true)
+                    Text("到达大屏").tag(false)
+                }
+                .pickerStyle(.segmented)
+
+                let list = entries
+                let upcoming = list.filter { !isPast($0) }
+                let past = list.filter { isPast($0) }
+                boardCard(title: departures ? "即将出发 · \(upcoming.count) 趟" : "即将到达 · \(upcoming.count) 趟",
+                          rows: upcoming, past: false)
+                if !past.isEmpty {
+                    boardCard(title: departures ? "以下为已出发车次 · \(past.count) 趟" : "以下为已到达车次 · \(past.count) 趟",
+                              rows: past, past: true)
+                }
+                if list.isEmpty {
+                    Text("该站所选日期在离线时刻表中没有\(departures ? "出发" : "到达")车次（可能该日不开行，或调图后数据尚未补齐）。")
+                        .font(.caption).foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding().ttSolidCard()
+                }
+            }
+            .padding()
+            .ttReadableWidth(980)
+        }
+        .ttPageBackground()
+        .navigationTitle("车站大屏")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $picking) {
+            StationPickerView(title: "选择车站") { station = $0; picking = false }
+        }
+        .onAppear { nowTick = Date() }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { nowTick = $0 }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active && Calendar.current.startOfDay(for: date) < Calendar.current.startOfDay(for: Date()) {
+                date = Date()
+            }
+        }
+    }
+
+    private func boardCard(title: String, rows: [OfflineData.StationBoardEntry], past: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
+                .padding(.bottom, 8)
+            HStack {
+                Text("车次").frame(width: 76, alignment: .leading)
+                Text(departures ? "终到" : "始发").frame(maxWidth: .infinity, alignment: .leading)
+                Text(departures ? "发时" : "到时").frame(width: 64, alignment: .trailing)
+                Text("候车室/检票口").frame(width: 96, alignment: .trailing)
+            }
+            .font(.caption.weight(.semibold)).foregroundColor(.secondary)
+            .padding(.vertical, 6)
+            ForEach(rows) { e in
+                Divider()
+                HStack {
+                    Text(e.train.code).font(.body.weight(.bold)).monospacedDigit()
+                        .foregroundColor(past ? .secondary : TTTheme.accent)
+                        .frame(width: 76, alignment: .leading)
+                    Text(departures ? e.train.toName : e.train.fromName)
+                        .frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
+                    Text(fmtMin(departures ? e.stop.departMin : e.stop.arriveMin)
+                         + dayLabel(departures ? e.stop.departMin : e.stop.arriveMin))
+                        .monospacedDigit()
+                        .frame(width: 64, alignment: .trailing)
+                    Text("--/--").foregroundColor(.secondary)
+                        .frame(width: 96, alignment: .trailing)
+                }
+                .padding(.vertical, 10)
+                .opacity(past ? 0.45 : 1)
+            }
+        }
+        .padding()
+        .ttSolidCard()
     }
 }

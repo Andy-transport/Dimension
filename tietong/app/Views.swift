@@ -1,66 +1,74 @@
 import SwiftUI
 
-// MARK: - 样式：途行设计系统（63 重设计）
-// 石墨墨色 + 暖纸底 + 琥珀点缀，深色为墨黑底；不用蓝色主视觉。
-// 内容卡实色、细边、轻影；液态玻璃只留小圆钮，输入框与大卡实色。
+// MARK: - 样式：颜色还原 (62)，排版重做（64）
+// 颜色：系统分组底（浅色 #F2F2F7/深色黑）、白/深灰卡、浅灰内卡、蓝色液态玻璃小控件。
+// 排版：单列分区、时刻网格、去卡套卡；不改配色。
 enum TTTheme {
-    static func dynamic(light: UIColor, dark: UIColor) -> Color {
-        Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
-    }
-    static var page: Color { dynamic(light: UIColor(red: 0.953, green: 0.937, blue: 0.902, alpha: 1),
-                                     dark: UIColor(red: 0.043, green: 0.047, blue: 0.055, alpha: 1)) }
-    static var card: Color { dynamic(light: .white,
-                                     dark: UIColor(red: 0.102, green: 0.110, blue: 0.133, alpha: 1)) }
-    static var inner: Color { dynamic(light: UIColor(red: 0.937, green: 0.918, blue: 0.875, alpha: 1),
-                                      dark: UIColor(red: 0.145, green: 0.153, blue: 0.184, alpha: 1)) }
-    static var ink: Color { dynamic(light: UIColor(red: 0.086, green: 0.094, blue: 0.110, alpha: 1),
-                                    dark: UIColor(red: 0.949, green: 0.941, blue: 0.918, alpha: 1)) }
-    static var accent: Color { Color(red: 0.851, green: 0.467, blue: 0.024) } // 琥珀
-    static var accentSoft: Color { accent.opacity(0.14) }
-    static var line: Color { dynamic(light: UIColor.black.withAlphaComponent(0.08),
-                                     dark: UIColor.white.withAlphaComponent(0.10)) }
+    static var page: Color { Color(UIColor.systemGroupedBackground) }
+    static var card: Color { Color(UIColor.secondarySystemGroupedBackground) }
+    static var inner: Color { Color(UIColor.tertiarySystemGroupedBackground) }
+    static var ink: Color { Color(UIColor.label) }
+    static var accent: Color { .blue }
+    static var accentSoft: Color { Color.blue.opacity(0.12) }
+    static var line: Color { Color(UIColor.separator) }
 }
 
 extension View {
     func ttPageBackground() -> some View {
         self.background(TTTheme.page.ignoresSafeArea())
     }
+    // Duo/iPad 宽屏限宽居中；左侧安全距离 20pt，右侧系统安全区避让
     func ttReadableWidth(_ maxWidth: CGFloat = 980) -> some View {
         self.padding(.leading, 4)
             .frame(maxWidth: maxWidth)
             .frame(maxWidth: .infinity)
     }
-    func ttSolidCard(cornerRadius: CGFloat = 18) -> some View {
-        self.background(TTTheme.card, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .stroke(TTTheme.line, lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.05), radius: 10, y: 3)
+    func ttSolidCard(cornerRadius: CGFloat = 14) -> some View {
+        self.background(TTTheme.card, in: RoundedRectangle(cornerRadius: cornerRadius))
     }
-    func ttInnerCard(cornerRadius: CGFloat = 14) -> some View {
-        self.background(TTTheme.inner, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .stroke(TTTheme.line, lineWidth: 1))
+    func ttInnerCard(cornerRadius: CGFloat = 12) -> some View {
+        self.background(TTTheme.inner, in: RoundedRectangle(cornerRadius: cornerRadius))
     }
-    // 筛选胶囊：实色类型色 / 淡底，不再玻璃
-    func ttGlassChip(highlighted: Bool, tint: Color = TTTheme.accent) -> some View {
-        self.background(highlighted ? tint : tint.opacity(0.13), in: Capsule())
-            .overlay(Capsule().stroke(tint.opacity(highlighted ? 0 : 0.22), lineWidth: 1))
+    @ViewBuilder
+    func ttGlassChip(highlighted: Bool, tint: Color = .blue) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(highlighted ? tint : tint.opacity(0.35)).interactive(),
+                             in: Capsule())
+        } else {
+            self.background(highlighted ? tint : tint.opacity(0.15), in: Capsule())
+        }
     }
+    // 按钮液态玻璃：系统原生单层，不手搭衬底/描边/阴影
+    @ViewBuilder
     func ttGlassCapsule(tint: Color? = nil) -> some View {
-        self.background(tint ?? TTTheme.inner, in: Capsule())
-            .overlay(Capsule().stroke(TTTheme.line, lineWidth: 1))
+        if #available(iOS 26.0, *) {
+            if let tint {
+                self.glassEffect(.regular.tint(tint).interactive(), in: Capsule())
+            } else {
+                self.glassEffect(.regular.interactive(), in: Capsule())
+            }
+        } else if let tint {
+            self.background(tint, in: Capsule())
+        } else {
+            self.background(.ultraThinMaterial, in: Capsule())
+        }
     }
-    // 输入框/行式控件：实色内卡（名称保留兼容旧调用）
+    @ViewBuilder
     func ttGlassCard(cornerRadius: CGFloat = 14) -> some View {
-        self.ttInnerCard(cornerRadius: cornerRadius)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.interactive(),
+                             in: RoundedRectangle(cornerRadius: cornerRadius))
+        } else {
+            self.background(.ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: cornerRadius))
+        }
     }
     @ViewBuilder
     func ttGlassCircle() -> some View {
         if #available(iOS 26.0, *) {
             self.glassEffect(.regular.interactive(), in: Circle())
         } else {
-            self.background(TTTheme.card, in: Circle())
-                .overlay(Circle().stroke(TTTheme.line, lineWidth: 1))
+            self.background(.ultraThinMaterial, in: Circle())
         }
     }
     func ttProminentButton() -> some View { self.buttonStyle(TTStableProminentButtonStyle()) }
@@ -68,19 +76,17 @@ extension View {
     func ttGlassCircleButton() -> some View { self.buttonStyle(TTStableCircleButtonStyle()) }
 }
 
-/// 主按钮：墨色实底胶囊（深色反白），琥珀只作点缀；按压仅降透明度
+/// 主按钮：蓝色液态玻璃胶囊单层，按压仅降透明度；高度 46 为排版调整
 struct TTStableProminentButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.colorScheme) private var scheme
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
-            .foregroundColor(scheme == .dark ? .black : .white)
+            .foregroundColor(.white)
             .padding(.horizontal, 18)
             .frame(minHeight: 46)
-            .background((scheme == .dark ? Color.white : TTTheme.ink).opacity(isEnabled ? 1 : 0.35),
-                        in: Capsule())
-            .opacity(configuration.isPressed ? 0.72 : 1)
+            .ttGlassCapsule(tint: Color.blue.opacity(isEnabled ? 1 : 0.4))
+            .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(Capsule())
     }
 }
@@ -88,10 +94,9 @@ struct TTStableGlassButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
-            .foregroundColor(TTTheme.ink)
+            .foregroundColor(.primary)
             .padding(.horizontal, 14)
-            .frame(minHeight: 36)
+            .frame(minHeight: 34)
             .ttGlassCapsule()
             .opacity(!isEnabled ? 0.4 : (configuration.isPressed ? 0.7 : 1))
             .contentShape(Capsule())
@@ -101,11 +106,11 @@ struct TTStableCircleButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundColor(TTTheme.ink)
-            .frame(width: 42, height: 42)
+            .foregroundColor(.primary)
+            .frame(width: 40, height: 40)
             .ttGlassCircle()
             .opacity(!isEnabled ? 0.4 : (configuration.isPressed ? 0.7 : 1))
-            .contentShape(Capsule())
+            .contentShape(Circle())
     }
 }
 
@@ -140,9 +145,9 @@ struct Chip: View {
     var typePrefix: String? = nil
     var tintOverride: Color? = nil
     var body: some View {
-        let tint = tintOverride ?? typePrefix.map { TrainTypeColor.color(forPrefix: $0) } ?? TTTheme.accent
+        let tint = tintOverride ?? typePrefix.map { TrainTypeColor.color(forPrefix: $0) } ?? .blue
         Text(text)
-            .font(.caption.weight(.semibold))
+            .font(.caption)
             .foregroundColor(highlighted
                 ? (typePrefix.map { TrainTypeColor.textColor(forPrefix: $0) } ?? .white)
                 : .primary)
@@ -208,18 +213,8 @@ struct TrainQueryView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)], spacing: 16) {
+                VStack(spacing: 20) {
                     VStack(spacing: 16) {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("途行").font(.system(size: 30, weight: .bold, design: .rounded)).foregroundColor(TTTheme.ink)
-                                Text("TrackGo · 离线车次与交路").font(.caption).foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            Text("离线时刻表").font(.caption.weight(.semibold)).foregroundColor(TTTheme.accent)
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(TTTheme.accentSoft, in: Capsule())
-                        }
                         HStack(alignment: .center, spacing: 12) {
                             stationButton(title: "出发站", station: from) { pickingFrom = true }
                             Button {
@@ -258,60 +253,23 @@ struct TrainQueryView: View {
 
                     highSpeedLineCard
 
-                    Button {
-                        NotificationCenter.default.post(name: .ttOpenRouting, object: nil)
-                    } label: {
-                        HStack {
-                            Image(systemName: "arrow.triangle.branch")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("交路查询").bold().foregroundColor(.primary)
-                                Text("查车次交路与车组运用（联网）")
-                                    .font(.caption).foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundColor(.secondary)
+                    VStack(spacing: 0) {
+                        entryRow(icon: "arrow.triangle.branch", title: "交路查询",
+                                 subtitle: "查车次交路与车组运用（联网）") {
+                            NotificationCenter.default.post(name: .ttOpenRouting, object: nil)
                         }
-                        .padding()
-                        .ttSolidCard()
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        path.append(.compare(from: from, to: to))
-                    } label: {
-                        HStack {
-                            Image(systemName: "arrow.left.arrow.right.circle")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("调图对比").bold().foregroundColor(.primary)
-                                Text("对比两个日期的车次变化（离线）")
-                                    .font(.caption).foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundColor(.secondary)
+                        Divider().padding(.leading, 44)
+                        entryRow(icon: "arrow.left.arrow.right.circle", title: "调图对比",
+                                 subtitle: "对比两个日期的车次变化（离线）") {
+                            path.append(.compare(from: from, to: to))
                         }
-                        .padding()
-                        .ttSolidCard()
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        path.append(.stationBoard(station: from))
-                    } label: {
-                        HStack {
-                            Image(systemName: "list.bullet.rectangle.portrait")
-                                .foregroundColor(TTTheme.accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("车站大屏").bold().foregroundColor(.primary)
-                                Text("出发 / 到达大屏 · 已出发车次灰显")
-                                    .font(.caption).foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundColor(.secondary)
+                        Divider().padding(.leading, 44)
+                        entryRow(icon: "list.bullet.rectangle.portrait", title: "车站大屏",
+                                 subtitle: "出发 / 到达大屏 · 已出发车次灰显") {
+                            path.append(.stationBoard(station: from))
                         }
-                        .padding()
-                        .ttSolidCard()
                     }
-                    .buttonStyle(.plain)
+                    .ttSolidCard()
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("离线时刻表").font(.subheadline).bold()
@@ -326,11 +284,10 @@ struct TrainQueryView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-                    .ttSolidCard()
+                    .padding(.horizontal, 4)
                 }
                 .padding()
-                .ttReadableWidth()
+                .ttReadableWidth(760)
             }
             .ttPageBackground()
             .navigationTitle("车次")
@@ -377,6 +334,27 @@ struct TrainQueryView: View {
         }
     }
 
+    private func entryRow(icon: String, title: String, subtitle: String,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.title3).foregroundColor(.blue)
+                    .frame(width: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).bold().foregroundColor(.primary)
+                    Text(subtitle).font(.caption).foregroundColor(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private func consumeMapPendingStation() {
         let defaults = UserDefaults.standard
         if let name = defaults.string(forKey: "mapPendingFromName"),
@@ -397,16 +375,16 @@ struct TrainQueryView: View {
         Button(action: action) {
             VStack(alignment: .center, spacing: 5) {
                 HStack(spacing: 5) {
-                    Circle().fill(TTTheme.accent).frame(width: 6, height: 6)
+                    Circle().fill(Color.blue).frame(width: 6, height: 6)
                     Text(title).font(.caption.weight(.semibold)).foregroundColor(.secondary)
                 }
-                Text(station.name).font(.title2.weight(.bold)).foregroundColor(TTTheme.ink)
+                Text(station.name).font(.title2.weight(.bold)).foregroundColor(.primary)
                     .lineLimit(1).minimumScaleFactor(0.65)
                 Text(station.code).font(.caption2.monospaced()).foregroundColor(.secondary)
             }
             .frame(maxWidth: .infinity, minHeight: 78, alignment: .center)
             .padding(.horizontal, 8).padding(.vertical, 12)
-            .ttInnerCard(cornerRadius: 16)
+            .ttGlassCard(cornerRadius: 12)
         }
         .buttonStyle(.plain)
     }
@@ -474,7 +452,7 @@ struct TrainQueryView: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: "chart.xyaxis.line")
-                                    .foregroundColor(TTTheme.accent)
+                                    .foregroundColor(.blue)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(line.name).bold().foregroundColor(.primary)
                                     Text("\(line.routeText) · 点开看线路运行图")
@@ -492,7 +470,7 @@ struct TrainQueryView: View {
                     }
                 }
                 }
-                .frame(maxHeight: 460)
+                .frame(maxHeight: 320)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -787,8 +765,6 @@ struct TrainResultsView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .ttSolidCard()
     }
 
     @ViewBuilder
@@ -821,8 +797,6 @@ struct TrainResultsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-            .ttSolidCard()
         } else if directEmpty {
             Text("同城其他站组合在当天也没有直达车次（离线时刻表）。")
                 .font(.caption).foregroundColor(.secondary)
@@ -870,7 +844,7 @@ struct TrainRowView: View {
     var isPast: Bool = false     // 当天已开走：整卡灰显
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text(result.train.code).font(.headline).foregroundColor(.primary)
                 Chip(text: result.train.typeName, highlighted: true, typePrefix: result.train.prefix)
@@ -878,36 +852,44 @@ struct TrainRowView: View {
                     TrainBadgeRow(badges: live.badges)
                 }
                 Spacer()
-                Text(fmtDuration(result.durationMin))
-                    .font(.caption).foregroundColor(.secondary)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(fmtMin(result.departMin)).font(.title3.weight(.bold)).monospacedDigit().foregroundColor(.primary)
-                    Text(fromName).font(.caption).foregroundColor(.secondary)
+                if result.train.onlyFirstLast {
+                    Text("仅首末站时刻").font(.caption2).foregroundColor(.orange)
                 }
-                Image(systemName: "arrow.right").foregroundColor(.secondary)
-                VStack(alignment: .leading, spacing: 1) {
+            }
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(fmtMin(result.departMin))
+                        .font(.title2.weight(.bold)).monospacedDigit().foregroundColor(.primary)
+                    Text(fromName).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(spacing: 3) {
+                    Text(fmtDuration(result.durationMin))
+                        .font(.caption).monospacedDigit().foregroundColor(.secondary)
+                    HStack(spacing: 2) {
+                        Rectangle().fill(Color.secondary.opacity(0.35)).frame(height: 1)
+                        Image(systemName: "arrow.right")
+                            .font(.caption2).foregroundColor(.secondary)
+                    }
+                }
+                .frame(width: 92)
+                .padding(.top, 6)
+                VStack(alignment: .trailing, spacing: 2) {
                     HStack(spacing: 4) {
-                        Text(fmtMin(result.arriveMin)).font(.title3.weight(.bold)).monospacedDigit().foregroundColor(.primary)
+                        Text(fmtMin(result.arriveMin))
+                            .font(.title2.weight(.bold)).monospacedDigit().foregroundColor(.primary)
                         let dl = dayLabel(result.arriveMin)
                         if !dl.isEmpty {
                             Text(dl).font(.caption2).foregroundColor(.orange)
                         }
                     }
-                    Text(toName).font(.caption).foregroundColor(.secondary)
+                    Text(toName).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
                 }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text("\(result.train.fromName) → \(result.train.toName)")
-                        .font(.caption).foregroundColor(.secondary)
-                    if result.train.onlyFirstLast {
-                        Text("仅首末站时刻").font(.caption2).foregroundColor(.orange)
-                    }
-                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
+            Text("\(result.train.fromName) → \(result.train.toName)")
+                .font(.caption).foregroundColor(.secondary)
             if let live {
-                // 席别余票一行摘要（票价在详情查本趟）
                 Text(live.seats.isEmpty
                      ? "余票：12306未返回席别信息"
                      : live.seats.map { "\($0.name) \($0.availabilityText)" }.joined(separator: " · "))
@@ -918,12 +900,7 @@ struct TrainRowView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .ttSolidCard(cornerRadius: 16)
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(TrainTypeColor.color(forPrefix: result.train.prefix))
-                .frame(width: 4).padding(.vertical, 14).padding(.leading, 5)
-        }
+        .ttSolidCard(cornerRadius: 14)
         .opacity(isPast ? 0.42 : 1)
         .saturation(isPast ? 0.15 : 1)
     }
@@ -934,7 +911,7 @@ struct LiveTrainRowView: View {
     var live: LiveTrain
     var isPast: Bool = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text(live.code).font(.headline).foregroundColor(.primary)
                 Chip(text: "12306补查", highlighted: true,
@@ -943,24 +920,35 @@ struct LiveTrainRowView: View {
                     TrainBadgeRow(badges: live.badges)
                 }
                 Spacer()
-                Text(live.duration.isEmpty ? "" : "历时 \(live.duration)")
-                    .font(.caption).foregroundColor(.secondary)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(live.departure).font(.title3.weight(.bold)).monospacedDigit().foregroundColor(.primary)
-                    Text(live.fromName).font(.caption).foregroundColor(.secondary)
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(live.departure)
+                        .font(.title2.weight(.bold)).monospacedDigit().foregroundColor(.primary)
+                    Text(live.fromName).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
                 }
-                Image(systemName: "arrow.right").foregroundColor(.secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(live.arrival).font(.title3.weight(.bold)).monospacedDigit().foregroundColor(.primary)
-                    Text(live.toName).font(.caption).foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(spacing: 3) {
+                    Text(live.duration.isEmpty ? "" : "历时 \(live.duration)")
+                        .font(.caption).monospacedDigit().foregroundColor(.secondary)
+                    HStack(spacing: 2) {
+                        Rectangle().fill(Color.secondary.opacity(0.35)).frame(height: 1)
+                        Image(systemName: "arrow.right")
+                            .font(.caption2).foregroundColor(.secondary)
+                    }
                 }
-                Spacer()
-                Text(live.startName.allSatisfy({ $0.isASCII }) || live.endName.allSatisfy({ $0.isASCII })
-                     ? "" : "\(live.startName) → \(live.endName)")
+                .frame(width: 92)
+                .padding(.top, 6)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(live.arrival)
+                        .font(.title2.weight(.bold)).monospacedDigit().foregroundColor(.primary)
+                    Text(live.toName).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            if !(live.startName.allSatisfy({ $0.isASCII }) || live.endName.allSatisfy({ $0.isASCII })) {
+                Text("\(live.startName) → \(live.endName)")
                     .font(.caption).foregroundColor(.secondary)
-                    .multilineTextAlignment(.trailing)
             }
             Text(live.seats.isEmpty
                  ? "余票：12306未返回席别信息"
@@ -974,7 +962,7 @@ struct LiveTrainRowView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .ttInnerCard(cornerRadius: 16)
+        .ttInnerCard(cornerRadius: 14)
         .opacity(isPast ? 0.42 : 1)
         .saturation(isPast ? 0.15 : 1)
     }
@@ -1077,23 +1065,32 @@ struct TrainDetailView: View {
                         Text("该车次在离线数据包中只有始发与终到站记录，中间站时刻缺失，不做补造；查不到中间站不等于不停靠。")
                             .font(.caption).foregroundColor(.orange)
                     }
+                    HStack(spacing: 10) {
+                        Text("车站").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("到达").frame(width: 64, alignment: .trailing)
+                        Text("出发").frame(width: 64, alignment: .trailing)
+                    }
+                    .font(.caption.weight(.semibold)).foregroundColor(.secondary)
+                    .padding(.leading, 18)
                     ForEach(Array(train.stops.enumerated()), id: \.offset) { _, stop in
                         let name = OfflineData.shared.stationName(stop.stationIdx)
                         let inSegment = stop.departMin >= result.departMin
                             && stop.arriveMin <= result.arriveMin
                         HStack(spacing: 10) {
                             Circle()
-                                .fill(name == from.name || name == to.name ? TTTheme.accent
-                                      : (inSegment ? TTTheme.ink.opacity(0.55) : Color.gray.opacity(0.35)))
+                                .fill(name == from.name || name == to.name ? Color.blue
+                                      : (inSegment ? Color.blue.opacity(0.5) : Color.gray.opacity(0.4)))
                                 .frame(width: 8, height: 8)
                             Text(name)
                                 .bold(name == from.name || name == to.name)
                                 .foregroundColor(inSegment ? .primary : .secondary)
-                            Spacer()
-                            Text("到 \(fmtMin(stop.arriveMin))\(dayLabel(stop.arriveMin))")
-                                .font(.caption).foregroundColor(.secondary)
-                            Text("发 \(fmtMin(stop.departMin))\(dayLabel(stop.departMin))")
-                                .font(.caption).foregroundColor(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("\(fmtMin(stop.arriveMin))\(dayLabel(stop.arriveMin))")
+                                .font(.subheadline).monospacedDigit().foregroundColor(.secondary)
+                                .frame(width: 64, alignment: .trailing)
+                            Text("\(fmtMin(stop.departMin))\(dayLabel(stop.departMin))")
+                                .font(.subheadline).monospacedDigit().foregroundColor(.secondary)
+                                .frame(width: 64, alignment: .trailing)
                         }
                     }
                 }
@@ -1269,10 +1266,10 @@ struct CompareView: View {
         Button(action: action) {
             VStack(alignment: .center, spacing: 5) {
                 HStack(spacing: 5) {
-                    Circle().fill(TTTheme.accent).frame(width: 6, height: 6)
+                    Circle().fill(Color.blue).frame(width: 6, height: 6)
                     Text(title).font(.caption.weight(.semibold)).foregroundColor(.secondary)
                 }
-                Text(station.name).font(.title2.weight(.bold)).foregroundColor(TTTheme.ink)
+                Text(station.name).font(.title2.weight(.bold)).foregroundColor(.primary)
                     .lineLimit(1).minimumScaleFactor(0.65)
                 Text(station.code).font(.caption2.monospaced()).foregroundColor(.secondary)
             }
@@ -1912,8 +1909,8 @@ struct StationBoardView: View {
                 Button { picking = true } label: {
                     HStack(spacing: 8) {
                         Text(station.name + "站").font(.system(size: 30, weight: .bold, design: .rounded))
-                            .foregroundColor(TTTheme.ink)
-                        Image(systemName: "chevron.down").foregroundColor(TTTheme.accent)
+                            .foregroundColor(.primary)
+                        Image(systemName: "chevron.down").foregroundColor(.blue)
                         Spacer()
                         DatePicker("", selection: $date, displayedComponents: .date).labelsHidden()
                     }
@@ -1984,7 +1981,7 @@ struct StationBoardView: View {
                 Divider()
                 HStack {
                     Text(e.train.code).font(.body.weight(.bold)).monospacedDigit()
-                        .foregroundColor(past ? .secondary : TTTheme.accent)
+                        .foregroundColor(past ? .secondary : .blue)
                         .frame(width: 76, alignment: .leading)
                     Text(departures ? e.train.toName : e.train.fromName)
                         .frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)

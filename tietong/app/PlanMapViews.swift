@@ -162,7 +162,7 @@ struct PlanMapView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                TTTheme.page.ignoresSafeArea()
+                Color(UIColor.systemGroupedBackground).ignoresSafeArea()
                 if items.isEmpty {
                     emptyState
                 } else {
@@ -234,7 +234,7 @@ struct PlanMapView: View {
                     NavigationLink(value: item.id) {
                         PlanMapRow(item: item)
                     }
-                    .listRowBackground(TTTheme.card)
+                    .listRowBackground(Color(UIColor.secondarySystemGroupedBackground))
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             pendingDelete = item
@@ -378,7 +378,7 @@ private struct PlanMapRow: View {
                 }
             }
             .frame(width: 72, height: 54)
-            .background(TTTheme.inner)
+            .background(Color(UIColor.tertiarySystemGroupedBackground))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name)
@@ -409,7 +409,7 @@ private struct PlanMapDetailView: View {
 
     var body: some View {
         ZStack {
-            TTTheme.page.ignoresSafeArea()
+            Color(UIColor.systemGroupedBackground).ignoresSafeArea()
             if let image {
                 ZoomableImageView(image: image, imageID: item.id.hashValue)
                     .ignoresSafeArea(edges: .bottom)

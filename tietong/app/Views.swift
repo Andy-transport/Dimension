@@ -170,6 +170,7 @@ enum TrainRoute: Hashable {
     case compareResults(from: Station, to: Station, before: Date, after: Date, trainCode: String?)
     case lineDiagram(name: String, backbone: [String])
     case stationBoard(station: Station)
+    case memorialTicket(from: Station, to: Station, date: Date)
 }
 
 struct TrainQueryView: View {
@@ -268,6 +269,11 @@ struct TrainQueryView: View {
                                  subtitle: "出发 / 到达大屏 · 已出发车次灰显") {
                             path.append(.stationBoard(station: from))
                         }
+                        Divider().padding(.leading, 44)
+                        entryRow(icon: "ticket", title: "纪念票生成器",
+                                 subtitle: "按票面版式生成 · 车次从 12306 获取") {
+                            path.append(.memorialTicket(from: from, to: to, date: date))
+                        }
                     }
                     .ttSolidCard()
 
@@ -309,6 +315,8 @@ struct TrainQueryView: View {
                     LineDiagramPage(trainCode: "", lineTitle: name, lineBackbone: backbone)
                 case .stationBoard(let station):
                     StationBoardView(initialStation: station)
+                case .memorialTicket(let f, let t, let d):
+                    MemorialTicketView(from: f, to: t, date: d)
                 case .compareResults(let f, let t, let b, let a, let code):
                     CompareResultsView(from: f, to: t, before: b, after: a, trainCode: code) { result, rf, rt, d in
                         path.append(.detail(result: result, from: rf, to: rt, date: d))

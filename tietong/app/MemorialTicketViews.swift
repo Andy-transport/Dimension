@@ -382,11 +382,13 @@ struct MemorialTicketData {
 struct MemorialTicketCard: View {
     var data: MemorialTicketData
 
+    // 票面字体全改宋体（STSongti SC），粗细按原版式
     private func song(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .serif)
+        .custom(weight == .semibold || weight == .bold
+                ? "STSongti-SC-Bold" : "STSongti-SC-Regular", size: size)
     }
     private func sans(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .default)
+        song(size, weight: weight)
     }
 
     var body: some View {

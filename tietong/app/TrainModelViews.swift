@@ -44,6 +44,7 @@ struct TrainModel: Identifiable, Hashable {
         if n.contains("氢能") || n.contains("H2") { return "氢能源市域客运" }
         if n.contains("动力集中") { return "动力集中客运" }
         if category == "出口与早期" { return "出口 / 早期探索车型" }
+        if n == "CR400AF-EX" { return "高速动卧（夕发朝至）" }
         if n.contains("动卧") || n.hasSuffix("E") && n.hasPrefix("CRH") { return "卧铺动车组" }
         if category == "城际市域" { return "城际 / 市域客运" }
         if n.hasPrefix("CR200J") || n.hasPrefix("LCR200J") { return "普速干线客运（动力集中）" }
@@ -57,7 +58,11 @@ struct TrainModel: Identifiable, Hashable {
         let n = name
         var parts: [String] = []
         // 平台与来历
-        if n.hasPrefix("CR450") {
+        if n == "CR400AF-EX" {
+            parts.append("CR400AF-EX 是中车青岛四方研制的新一代高速动卧，基于复兴号智能 3.0 平台，2026 年问世，共 13 列，编号范围 2568–2580。定位为接替、补充既有 CR400AF-AE，用于长途夜间动卧，服务跨城夕发朝至客流。")
+            parts.append("基本参数：16 辆编组、8 动 8 拖（8M8T）动力分散，设计最高速度 350 km/h；供电 25 kV、50 Hz，轮周牵引功率约 19500 kW，装机功率标注 20000 kW；转向架 SWM-400E1 / SWT-400E1，最大轴重不超过 17 t，铝合金车体宽 3360 mm，环境适用 −25℃～+40℃。定员合计 652 人，其中优选一等座 24 人、二等座 90 人、一等卧（软卧）538 人；8 车为卧餐合造车，含无障碍包厢。")
+            parts.append("智能 3.0 升级包括万兆光纤列车网络与网络安全防护、动力电池自救援（可自主走行不低于 40 km）、极限制动优化（350 km/h 制动距离明显缩短）、车窗防脱结构、气压调节策略优化与降噪提升，并延续智能动车组车载安全监测、以太网控车与智能运维体系；配套 CED420 主动控制受电弓，部分首批暂未换装。铺位沿用封闭式包间布局，每个铺位配阅读灯、插座、置物与氛围灯，全列卫生间与饮水设施配置充足。")
+        } else if n.hasPrefix("CR450") {
             parts.append("\(n) 属于 CR450 科技创新工程，是复兴号中国标准动车组的下一代产品。2024年12月29日，CR450AF 与 CR450BF 两列样车在北京国家铁道试验中心亮相，目标运营时速 400 公里、试验时速 450 公里。公开报道称其通过气动减阻、全要素轻量化和永磁牵引等技术，力争在 400 公里时速下把能耗、噪声和制动距离控制在与既有复兴号 350 公里时速运行时相当的水平；样车之后还要经历线路试验与运用考核，何时批量投入商业运营以国铁集团公布为准。")
         } else if n.hasPrefix("CR400") {
             parts.append("\(n) 属于复兴号 CR400 系列，即中国标准动车组。这一平台 2013 年启动研制，2017 年 6 月定名「复兴号」并在京沪高铁首发，随后承担时速 350 公里运营。不同厂家生产的同速度等级列车采用统一标准，可重联运行、互相救援，关键部件统型互换；8 辆编组为 4 动 4 拖，长编组与超长编组在此基础上扩编，以适应京沪、京广等大客流干线。")
@@ -562,8 +567,8 @@ enum TrainModelData {
               opSpeed: 350, designSpeed: 350, formation: "17辆编组", powerConfig: "8M9T", capacity: nil,
               note: "公开事实整理补齐；具体参数待核，涂装以实车为准。"),
         .init(name: "CR400AF-EX", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
-              opSpeed: 350, designSpeed: 350, formation: "16辆长编组", powerConfig: "8M8T", capacity: nil,
-              note: "公开事实整理补齐；具体参数待核，涂装以实车为准。"),
+              opSpeed: 350, designSpeed: 350, formation: "16辆长编组", powerConfig: "8M8T", capacity: 652,
+              note: "智能3.0平台新一代高速动卧，2026年问世，共13列（2568–2580）；优选一等座24、二等座90、一等卧538，8车卧餐合造含无障碍包厢。车头图暂同 CR400AF，涂装以实车为准。"),
         .init(name: "CR400BF-AZ", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
               opSpeed: 350, designSpeed: 350, formation: "16辆长编组", powerConfig: "8M8T", capacity: nil,
               note: "公开事实整理补齐；具体参数待核，涂装以实车为准。"),
@@ -1074,7 +1079,7 @@ enum TrainModelData {
             "CR400BFS": "CR400BF-S", "CR400BFX": "CR400BF-X",
             "CR400BFC": "CR400BF-C", "CR400BFG": "CR400BF-G", "CR400BFB": "CR400BF-B",
             "CR400AFX": "CR400AF-X", "CR400AFS": "CR400AF-S",
-            "CR400AFBS": "CR400AF-BS", "CR400AFAE": "CR400AF-AE",
+            "CR400AFBS": "CR400AF-BS", "CR400AFAE": "CR400AF-AE", "CR400AFEX": "CR400AF-EX",
             "CR300BFH": "CR300BF-H", "CR300AFH": "CR300AF-H(2.0)",
             "CR200JC": "CR200J-C", "CR200JH": "CR200J-H", "LCR200J3B": "LCR200J3-B",
             "CR200J3B": "CR200J3-B", "CR200J1D": "CR200J1-D",

@@ -1770,7 +1770,7 @@ private struct SettingsGeneralView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (72)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (73)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1824,7 +1824,7 @@ struct AboutView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (66)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (73)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1836,7 +1836,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (72)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (73)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)
@@ -1978,7 +1978,7 @@ private struct AboutFeatureView: View {
                 body: "离线列车时刻查询、调图对比，动车组交路与运用查询。仅查询，不售票；购票请前往 12306 官方渠道。"),
             AboutTextSection(
                 title: "车次与调图对比",
-                body: "车次、站名搜索、同城替代站与调图对比完全离线。预置数据包 \(pack.feedVersion)，覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟、\(pack.stationCount) 站。图定时刻，临客加开、停运与晚点不在内。"),
+                body: "车次、站名搜索、同城替代站与调图对比以离线包为主。预置数据包 \(pack.feedVersion)，覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟、\(pack.stationCount) 站。2026-12-28 调图后离线数据残缺（12 月 28 日包内仅 3,058 趟、官方图定 12,418 列，上游完整包尚未发布），调图后日期在预售期内进入结果页/对比结果页会自动连 12306 补查本区间一次（含 T/K），按车次号查不到与车站大屏也可补查，以 12306 当次为准。图定时刻，临客加开、停运与晚点不在内。"),
             AboutTextSection(
                 title: "交路与运行图",
                 body: "按车次号或车组号查询交路与运用，结果存到本机，断网时显示上次缓存并标注更新时间。专业列车运行图可按线路查看，并可保存为图片或 PDF。"),
@@ -1987,7 +1987,7 @@ private struct AboutFeatureView: View {
                 body: "离线检索车型参数、介绍与车头图，查看常见配属路局；配属记录可手动添加图片与备注，只存本机。"),
             AboutTextSection(
                 title: "余票、价格与列车标识",
-                body: "手动点查询时才联网查余票、价格和复、智、静、敬、兑、折、铺等列车标识。不登录、不售票、不自动刷新；标识只按当次查询返回显示。车次详情含动卧与商务座定价测算：动卧取消向上取整至百公里、锚定一等座1.6/1.8倍，商务座100km起步，分段里程按20km档取整，价格不低于所经线路最高单价的100km（动卧400km）；测算与12306票价分开显示，以12306为准。"),
+                body: "用户主动查询触发时才联网查余票、价格和复、智、静、敬、兑、折、铺等列车标识；调图后日期进入结果页/对比结果页会自动补查本区间一次。不登录、不售票、不轮询、不自动刷新；标识只按当次查询返回显示。车次详情含动卧与商务座定价测算：动卧取消向上取整至百公里、锚定一等座1.6/1.8倍，商务座100km起步，分段里程按20km档取整，价格不低于所经线路最高单价的100km（动卧400km）；测算与12306票价分开显示，以12306为准。"),
             AboutTextSection(
                 title: "规划图与地图",
                 body: "规划图由用户从相册选入，只存本机。地图显示车站位置、全国线网示意与单趟车次停站连线。"),
@@ -2008,7 +2008,7 @@ private struct AboutDataSourcesView: View {
                 body: "交路与运用为联网查询，结果缓存到本机并标注更新时间。运用记录可能延迟或不完整，请以实际担当车组为准。"),
             AboutTextSection(
                 title: "余票、价格与列车标识",
-                body: "仅在用户手动点查询时联网获取当次余票、价格与列车标识；不登录、不售票、不自动轮询。查不到时显示未知，不作推测。"),
+                body: "仅在用户主动查询触发时联网获取当次余票、价格与列车标识（调图后日期进入结果页/对比结果页自动补查本区间一次）；不登录、不售票、不轮询。查不到时显示未知，不作推测。"),
             AboutTextSection(
                 title: "车型与配属",
                 body: "车型参数与介绍参考公开资料自有整理，未核实字段留空；车头图为用户提供图片抠图或自行渲染示意，涂装细节以实车为准。常见配属路局为车型级整理，不是逐车组配属库，调拨以实车为准。"),
@@ -2062,7 +2062,7 @@ private struct AboutPrivacyView: View {
                 body: "本 App 不提供账号注册与登录。收藏、搜索与车型历史、交路缓存、规划图、车型照片与备注、配属记录、自定义图标等只存本机，不上传到开发者服务器；本 App 没有自有用户数据服务器。"),
             AboutTextSection(
                 title: "联网查询",
-                body: "车次与调图对比离线完成。查询交路与运用时，输入的车次号或车组号会发送给相应查询服务；手动查询余票、价格与列车标识时，区间、日期或车次信息会发送给相应查询服务。不会自动轮询，也不会登录或售票。"),
+                body: "车次与调图对比以离线包为主。查询交路与运用时，输入的车次号或车组号会发送给相应查询服务；查询余票、价格与列车标识（包括调图后日期进入结果页/对比结果页自动补查本区间一次）时，区间、日期或车次信息会发送给相应查询服务。不会自动轮询，也不会登录或售票。"),
             AboutTextSection(
                 title: "定位与相册",
                 body: "定位只在用户主动使用地图定位并授权后用于显示当前位置，本 App 不把定位存入自有服务器；Apple 地图服务的数据处理按系统与 Apple 的隐私规则。相册只读取用户主动选中的图片，选入的规划图、车型照片与图标图只存本机。"),

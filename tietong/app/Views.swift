@@ -205,6 +205,11 @@ struct TrainQueryView: View {
     @State private var pickingTo = false
     @State private var trainCodeInput = ""
     @State private var trainCodeMessage: String?
+    // 按车次号查不到时的 12306 补查（用当前起终点+日期查本区间，只列该车次）
+    @State private var codeLive: [LiveTrain] = []
+    @State private var codeLiveLoading = false
+    @State private var codeLiveMessage: String?
+    @State private var codeLiveQueriedAt: Date?
     @State private var lineKeyword = ""
     @Environment(\.scenePhase) private var scenePhase
 
@@ -282,7 +287,7 @@ struct TrainQueryView: View {
                         Text("数据包 \(pack.feedVersion) · 覆盖 \(pack.feedStartText) 至 \(pack.feedEndText) · \(pack.trainCount) 趟 / \(pack.stationCount) 站。图定时刻，完全离线查询；临客加开、停运与晚点不在内，出行请以车站公告为准。仅查询，不售票。")
                             .font(.caption).foregroundColor(.secondary)
                         if pack.postAdjustmentIncomplete {
-                            Text("注意：2026-12-28 调图后离线数据不完整，T/K 新字头等大量车次尚未收录，离线包待上游完整包；查不到不等于没有。调图后日期进入结果页会自动连 12306 补查本区间一次（含 T/K），补查以 12306 当次为准。G1 已按 12306 停站拆分调图前后两版。")
+                            Text("注意：2026-12-28 调图后离线数据严重不完整，上游完整包尚未发布（当前 feed \(pack.feedVersion)），12 月 28 日包内仅 3,058 趟、官方图定 12,418 列，T/K 新字头等大量车次尚未收录；查不到不等于没有。调图后日期进入结果页/对比结果页会自动连 12306 补查本区间一次（含 T/K），按车次号查不到、车站大屏也可补查，补查以 12306 当次为准。G1 已按 12306 停站拆分调图前后两版。")
                                 .font(.caption).foregroundColor(.orange)
                         }
                         if let err = pack.loadError {
@@ -329,8 +334,9 @@ struct TrainQueryView: View {
                     date = Date()
                 }
             }
-            .onChange(of: from) { _ in saveQueryStations() }
-            .onChange(of: to) { _ in saveQueryStations() }
+            .onChange(of: from) { _ in saveQueryStations(); clearCodeLive() }
+            .onChange(of: to) { _ in saveQueryStations(); clearCodeLive() }
+            .onChange(of: date) { _ in clearCodeLive() }
             .onAppear { consumeMapPendingStation() }
             .onReceive(NotificationCenter.default.publisher(for: .ttMapSetStation)) { _ in
                 consumeMapPendingStation()
@@ -413,6 +419,7 @@ struct TrainQueryView: View {
                         let up = OfflineData.normalizedTrainCode(newValue)
                         if up != newValue { trainCodeInput = up }
                         trainCodeMessage = nil
+                        clearCodeLive()
                     }
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     .ttGlassCard(cornerRadius: 12)
@@ -495,8 +502,9 @@ struct TrainQueryView: View {
             let candidates = pack.searchTrains(q, limit: 8)
             let total = pack.searchTrainCount(q)
             if candidates.isEmpty {
-                Text("离线包无此车次：\(q)。数据包覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟，查不到不等于现实中没有这趟车。")
+                Text("离线包无此车次：\(q)。数据包覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟，12 月 28 日后数据残缺（包内仅 3,058 趟），查不到不等于现实中没有这趟车。可按当前区间连 12306 补查。")
                     .font(.caption).foregroundColor(.secondary)
+                trainCodeSupplement(q)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(candidates) { train in
@@ -527,8 +535,59 @@ struct TrainQueryView: View {
                             .font(.caption2).foregroundColor(.secondary)
                             .padding(.top, 4)
                     }
+                    if pack.trains(code: q).isEmpty {
+                        trainCodeSupplement(q)
+                    }
                 }
             }
+        }
+    }
+
+    private func clearCodeLive() {
+        codeLive = []
+        codeLiveMessage = nil
+        codeLiveQueriedAt = nil
+        codeLiveLoading = false
+    }
+
+    // 离线查不到该车次号时：按当前出发/到达站与日期连 12306 查本区间一次，
+    // 只列车次号正好是 q 的当次返回；区间不对就改上方起终点再查，不编造停站。
+    @ViewBuilder
+    private func trainCodeSupplement(_ q: String) -> some View {
+        LiveSupplementCard(
+            title: "12306补查 \(q)",
+            subtitle: "离线包未收录 \(q)（调图后 T/K 新字头等）。点补查按当前区间 \(from.name) → \(to.name)、\(OfflineCache.dayText(date)) 连 12306 查本区间一次，只列 \(q) 的当次返回；若 \(q) 不停靠本区间会查不到，请改上方起终点再查。时刻与余票以 12306 当次为准，无离线停站表、不补造停站。仅查询，不登录、不售票、不轮询。",
+            loading: codeLiveLoading,
+            message: codeLiveMessage,
+            queriedAt: codeLiveQueriedAt,
+            liveTrains: codeLive,
+            emptyText: "12306 当次在本区间没有返回 \(q)（可能该日不开行、不停靠本区间，或车次号有误）；查不到不等于全网没有这趟车，请核对车次号与起终点，或以 12306 和车站公告为准。",
+            inPresale: TicketService.inPresaleWindow(date),
+            buttonTitle: codeLiveQueriedAt == nil ? "连12306补查本区间" : "重新补查",
+            onQuery: { Task { await queryCodeLive(q) } })
+    }
+
+    private func queryCodeLive(_ q: String) async {
+        guard TicketService.inPresaleWindow(date) else {
+            codeLiveMessage = "所选日期不在今天起15天预售期内，未向12306发请求；预售期开始后再补查。"
+            return
+        }
+        let queryFrom = from, queryTo = to, queryDate = date
+        let key = "\(q)|\(queryFrom.code)->\(queryTo.code)|\(OfflineCache.dayText(queryDate))"
+        codeLiveLoading = true
+        codeLiveMessage = nil
+        defer { codeLiveLoading = false }
+        do {
+            let trains = try await TicketService.shared.queryTrains(date: queryDate, from: queryFrom, to: queryTo)
+            let nowKey = "\(OfflineData.normalizedTrainCode(trainCodeInput))|\(from.code)->\(to.code)|\(OfflineCache.dayText(date))"
+            guard nowKey == key else { return }  // 区间/车次已变，丢弃不串
+            codeLive = trains.filter { $0.code == q }
+            codeLiveQueriedAt = Date()
+            if codeLive.isEmpty {
+                codeLiveMessage = "12306当次返回本区间 \(trains.count) 趟，其中没有 \(q)。"
+            }
+        } catch {
+            codeLiveMessage = "补查失败：\(error.localizedDescription) 离线结果照常显示。"
         }
     }
 
@@ -548,9 +607,9 @@ struct TrainQueryView: View {
         } else if let train = variants.first {
             openTrain(train)
         } else if pack.searchTrainCount(q) > 0 {
-            trainCodeMessage = "没有正好是 \(q) 的车次，下面是相近候选，点一趟查看。"
+            trainCodeMessage = "离线包没有正好是 \(q) 的车次，下面是相近候选；也可连12306按当前区间补查 \(q)。"
         } else {
-            trainCodeMessage = "离线包无此车次：\(q)。"
+            trainCodeMessage = "离线包无此车次：\(q)，可连12306按当前区间补查。"
         }
     }
 
@@ -668,8 +727,8 @@ struct TrainResultsView: View {
                 ticketCard
                 if OfflineData.shared.postAdjustmentIncomplete && OfflineData.shared.isPostAdjustment(date) {
                     Text(TicketService.inPresaleWindow(date)
-                         ? "2026-12-28 调图后离线数据尚未补齐全部车次，T/K 新字头等大量车次待上游完整包，离线包未全补齐。进入本页已自动连 12306 补查本区间一次（含 T/K），离线未收录车次单独列在下方，补查以 12306 当次为准；也可点上方「重新查询」。查不到不等于没有，请以 12306 和车站公告为准。"
-                         : "2026-12-28 调图后离线数据尚未补齐全部车次，T/K 新字头等大量车次待上游完整包，离线包未全补齐。所选日期不在预售期内，未向 12306 发请求自动补查；预售期开始后进入本页会自动补查本区间一次（含 T/K）。查不到不等于没有，请以 12306 和车站公告为准。")
+                         ? "2026-12-28 调图后离线数据尚未补齐全部车次，上游完整包尚未发布，12 月 28 日包内仅 3,058 趟（官方图定 12,418 列），T/K 新字头等大量车次未收录，离线包未全补齐。进入本页已自动连 12306 补查本区间一次（含 T/K），离线未收录车次单独列在下方，补查以 12306 当次为准；也可点上方「重新查询」。查不到不等于没有，请以 12306 和车站公告为准。"
+                         : "2026-12-28 调图后离线数据尚未补齐全部车次，上游完整包尚未发布，12 月 28 日包内仅 3,058 趟（官方图定 12,418 列），T/K 新字头等大量车次未收录，离线包未全补齐。所选日期不在预售期内，未向 12306 发请求自动补查；预售期开始后进入本页会自动补查本区间一次（含 T/K）。查不到不等于没有，请以 12306 和车站公告为准。")
                         .font(.caption).foregroundColor(.orange)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
@@ -1021,6 +1080,68 @@ struct LiveTrainRowView: View {
     }
 }
 
+// MARK: - 12306 补查卡（对比/车次号/大屏共用）
+// 查询层补齐：用户主动查询触发下连 12306 查当次区间，补列离线未收录车次（含 T/K）；
+// 不登录不售票不轮询，预售期外不发请求并明示。无离线停站表，不补造停站。
+struct LiveSupplementCard: View {
+    var title: String
+    var subtitle: String
+    var loading: Bool
+    var message: String?
+    var queriedAt: Date?
+    var liveTrains: [LiveTrain]
+    var emptyText: String
+    var inPresale: Bool
+    var queryEnabled: Bool = true
+    var buttonTitle: String
+    var onQuery: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(title).font(.subheadline).bold()
+                Spacer()
+                if let queriedAt {
+                    Text("查询时间 \(TicketSectionView.timeText(queriedAt)) · \(liveTrains.count) 趟")
+                        .font(.caption2).foregroundColor(.secondary)
+                }
+            }
+            Text(subtitle).font(.caption2).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let message {
+                Text(message).font(.caption).foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if queriedAt != nil && liveTrains.isEmpty {
+                Text(emptyText).font(.caption).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !inPresale {
+                Text("所选日期不在今天起15天预售期内，未向12306发请求；预售期开始后可补查。")
+                    .font(.caption).foregroundColor(.orange)
+            }
+            Button(action: onQuery) {
+                if loading {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("正在查询12306…")
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                } else {
+                    Text(buttonTitle).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+            }
+            .ttProminentButton()
+            .disabled(loading || !inPresale || !queryEnabled)
+            ForEach(liveTrains) { live in
+                LiveTrainRowView(live: live)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .ttSolidCard(cornerRadius: 18)
+    }
+}
+
 // MARK: - 站名搜索（包内站表，离线）
 
 struct StationPickerView: View {
@@ -1203,7 +1324,7 @@ struct CompareView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if pack.postAdjustmentIncomplete {
-                        Text("数据残缺：12 月 28 日后离线包尚未收录全部车次（官方图定 12,418 列，T/K 新字头等大量车次待上游完整包），新增/取消统计不完整，查不到不等于取消；已按 12306 补入 G1 及京长替代车次，其余车次可在结果页自动补查（调图后进入结果页连 12306 查本区间一次）或手动重查。")
+                        Text("数据残缺：上游完整包尚未发布，12 月 28 日包内仅 3,058 趟（官方图定 12,418 列），T/K 新字头等大量车次未收录，新增/取消统计不完整，查不到不等于取消；已按 12306 补入 G1 及京长替代车次。调图后日期在预售期内时，进入对比结果页会自动连 12306 补查本区间一次（含 T/K），也可手动重新补查。")
                             .font(.caption).foregroundColor(.orange)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -1257,7 +1378,7 @@ struct CompareView: View {
             if q.count >= 2 && pack.trains(code: q).count != 1 {
                 let candidates = pack.searchTrains(q, limit: 5)
                 if candidates.isEmpty {
-                    Text("离线包无此车次：\(q)。12 月 28 日后数据不完整，查不到不等于没有。")
+                    Text("离线包无此车次：\(q)。12 月 28 日后数据残缺（包内仅 3,058 趟），查不到不等于没有；点「开始对比」后可在对比结果页连 12306 补查本区间该车次。")
                         .font(.caption).foregroundColor(.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
@@ -1297,10 +1418,11 @@ struct CompareView: View {
         } else if !pack.trains(code: q).isEmpty {
             trainCodeMessage = nil
             onCompare(from, to, before, after, q)
-        } else if pack.searchTrainCount(q) > 0 {
-            trainCodeMessage = "没有正好是 \(q) 的车次，点下面候选选一趟，或清空车次号按站对比。"
         } else {
-            trainCodeMessage = "离线包无此车次：\(q)，清空车次号可按站对比。"
+            // 离线查不到（调图后 T/K 新字头等）也进对比结果页：页内连 12306
+            // 按所选区间补查该车次，查不到如实提示，不在此拦截。
+            trainCodeMessage = nil
+            onCompare(from, to, before, after, q)
         }
     }
 
@@ -1455,6 +1577,81 @@ struct CompareResultsView: View {
     var trainCode: String? = nil
     var onSelectTrain: ((TrainResult, Station, Station, Date) -> Void)? = nil
     @State private var showUnchanged = false
+    // 12306 补查：调图后日期在预售期内，进入对比结果页自动查本区间一次
+    // （站到站补列离线未收录含 T/K；单车次只列该车次），可手动重新补查。
+    @State private var liveAll: [LiveTrain] = []
+    @State private var liveLoading = false
+    @State private var liveMessage: String?
+    @State private var liveQueriedAt: Date?
+    @State private var autoQueriedKey: String? = nil
+    private var supplementKey: String {
+        "\(from.code)->\(to.code)|\(OfflineCache.dayText(after))|\(trainCode ?? "")"
+    }
+    private var showSupplement: Bool {
+        OfflineData.shared.postAdjustmentIncomplete && OfflineData.shared.isPostAdjustment(after)
+    }
+    private var supplementTrains: [LiveTrain] {
+        if let code = trainCode {
+            return liveAll.filter { $0.code == code }
+        }
+        let offlineCodes = Set(afterList.map { $0.train.code })
+        return liveAll.filter { !offlineCodes.contains($0.code) }
+            .sorted { $0.departure < $1.departure }
+    }
+    private func maybeAutoSupplement() {
+        guard showSupplement, autoQueriedKey != supplementKey else { return }
+        autoQueriedKey = supplementKey
+        guard TicketService.inPresaleWindow(after) else {
+            liveMessage = "调图后日期不在今天起15天预售期内，未自动补查、未向12306发请求；离线对比不完整，预售期开始后再进本页可自动补查含T/K的未收录车次。"
+            return
+        }
+        Task { await querySupplement() }
+    }
+    private func querySupplement() async {
+        guard TicketService.inPresaleWindow(after) else {
+            liveMessage = "调图后日期不在今天起15天预售期内，未向12306发请求；预售期开始后再补查。"
+            return
+        }
+        let key = supplementKey
+        let queryFrom = from, queryTo = to, queryDate = after
+        liveLoading = true
+        liveMessage = nil
+        defer { liveLoading = false }
+        do {
+            let trains = try await TicketService.shared.queryTrains(date: queryDate, from: queryFrom, to: queryTo)
+            guard supplementKey == key else { return }  // 区间已变，丢弃不串
+            liveAll = trains
+            liveQueriedAt = Date()
+            if let code = trainCode, !trains.contains(where: { $0.code == code }) {
+                liveMessage = "12306当次返回本区间 \(trains.count) 趟，其中没有 \(code)（可能该日不开行或不停靠本区间）。"
+            } else if trainCode == nil && supplementTrains.isEmpty {
+                liveMessage = "12306当次返回本区间 \(trains.count) 趟，未发现离线包未收录的车次。"
+            }
+        } catch {
+            guard supplementKey == key else { return }
+            liveMessage = "补查失败：\(error.localizedDescription) 离线对比照常显示。"
+        }
+    }
+    @ViewBuilder
+    private var supplementCard: some View {
+        if showSupplement {
+            LiveSupplementCard(
+                title: trainCode.map { "12306补查 \($0)（调图后）" } ?? "12306补查 · 离线未收录（调图后）",
+                subtitle: trainCode.map {
+                    "离线包调图后数据残缺（12 月 28 日包内仅 3,058 趟、官方图定 12,418 列，上游完整包尚未发布）。进入本页已自动按所选区间 \(from.name) → \(to.name)、\(OfflineCache.dayText(after)) 连 12306 补查一次，只列 \($0) 的当次返回；若 \($0) 不停靠本区间会查不到，请回上一页改起终点再对比。时刻与余票以 12306 当次为准，无离线停站表、不补造停站。仅查询，不登录、不售票、不轮询。"
+                } ?? "离线包调图后数据残缺（12 月 28 日包内仅 3,058 趟、官方图定 12,418 列，上游完整包尚未发布），上方新增/取消统计不完整。进入本页已自动按 \(from.name) → \(to.name)、\(OfflineCache.dayText(after)) 连 12306 补查本区间一次（含 T/K），下方只列离线未收录车次，以 12306 当次为准。仅查询，不登录、不售票、不轮询。",
+                loading: liveLoading,
+                message: liveMessage,
+                queriedAt: liveQueriedAt,
+                liveTrains: supplementTrains,
+                emptyText: trainCode.map {
+                    "12306 当次在本区间没有返回 \($0)；查不到不等于全网取消，请核对起终点，或以 12306 和车站公告为准。"
+                } ?? "12306 当次本区间车次均已在离线包中，或当次无返回；实际以 12306 和车站公告为准。",
+                inPresale: TicketService.inPresaleWindow(after),
+                buttonTitle: liveQueriedAt == nil ? "连12306补查本区间" : "重新补查",
+                onQuery: { Task { await querySupplement() } })
+        }
+    }
 
     private var beforeList: [TrainResult] { OfflineData.shared.query(from: from, to: to, date: before) }
     private var afterList: [TrainResult] { OfflineData.shared.query(from: from, to: to, date: after) }
@@ -1541,9 +1738,9 @@ struct CompareResultsView: View {
             VStack(spacing: 12) {
                 if !variants.isEmpty {
                     let shown = newTrain ?? oldTrain ?? variants[0]
-                    // 头图按实际担当车型：取运用记录最近担当车组对应的车型图与介绍，
-                    // 不再用通用开屏图冒充；无记录时如实留空说明。
-                    ActualModelHeaderView(trainCode: code)
+                    // 版式按用户对比结果效果图（只改排版不改色，中性系统色+类型色）：
+                    // 顶部卡左右双栏调图前/调图后 → 交路详情卡 → 结论卡 →
+                    // 数据提示/12306补查 → 实际车型头图/版本/开行对比/交路/余票。
                     // 主卡：车次号胶囊 + 类型 + 区段，调图前/后时间线
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 8) {
@@ -1563,48 +1760,51 @@ struct CompareResultsView: View {
                                 .font(.caption).foregroundColor(.secondary)
                                 .multilineTextAlignment(.trailing)
                         }
-                        ZStack(alignment: .topLeading) {
-                            Rectangle()
-                                .fill(Color.primary.opacity(0.16))
-                                .frame(width: 2)
-                                .frame(maxHeight: .infinity)
-                                .offset(x: 4)
-                                .padding(.vertical, 10)
-                            VStack(alignment: .leading, spacing: 14) {
-                                if let oldTrain, let r = pack.fullResult(for: oldTrain) {
-                                    compareTimelineRow(
-                                        label: "调图前", sublabel: "(\(OfflineCache.dayText(before)))",
-                                        content: "\(oldTrain.fromName) \(fmtMin(r.departMin)) 发 → \(oldTrain.toName) \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) 到\n历时 \(fmtDuration(r.durationMin))")
-                                    compareTimelineRow(
-                                        label: "走行线路", sublabel: nil,
-                                        content: routeText(oldTrain, pack: pack),
-                                        contentColor: .secondary)
-                                } else {
-                                    compareTimelineRow(
-                                        label: "调图前", sublabel: "(\(OfflineCache.dayText(before)))",
-                                        content: "该日无 \(code) 开行记录。",
-                                        contentColor: .secondary)
-                                }
-                                if let newTrain, let r = pack.fullResult(for: newTrain) {
-                                    compareTimelineRow(
-                                        label: "调图后", sublabel: "(\(OfflineCache.dayText(after)))",
-                                        content: "\(newTrain.fromName) \(fmtMin(r.departMin)) 发 → \(newTrain.toName) \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) 到\n历时 \(fmtDuration(r.durationMin))")
-                                    compareTimelineRow(
-                                        label: "走行线路", sublabel: nil,
-                                        content: routeText(newTrain, pack: pack),
-                                        contentColor: .secondary)
-                                } else {
-                                    compareTimelineRow(
-                                        label: "调图后", sublabel: "(\(OfflineCache.dayText(after)))",
-                                        content: "该日无 \(code) 开行记录。12 月 28 日后数据不完整，查不到不等于取消。",
-                                        contentColor: .orange)
-                                }
+                        HStack(alignment: .top, spacing: 10) {
+                            compareDualColumn(label: "调图前", date: before, train: oldTrain, pack: pack)
+                            VStack(spacing: 4) {
+                                Spacer(minLength: 28)
+                                Image(systemName: "arrow.right")
+                                    .font(.headline).foregroundColor(.secondary)
+                                Spacer(minLength: 0)
                             }
+                            compareDualColumn(label: "调图后", date: after, train: newTrain, pack: pack)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
                     .ttSolidCard(cornerRadius: 18)
+                    // 交路详情卡：调图前/调图后两行（日期范围、起终点横线、车次·历时、走行线路）
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("交路详情").font(.headline)
+                        compareRouteDetailRow(label: "调图前", date: before, train: oldTrain, pack: pack)
+                        Divider()
+                        compareRouteDetailRow(label: "调图后", date: after, train: newTrain, pack: pack)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .ttSolidCard(cornerRadius: 18)
+                    // 结论卡（紧跟交路详情）
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "info.circle.fill")
+                            .foregroundColor(.primary)
+                        Text(singleConclusion(oldTrain: oldTrain, newTrain: newTrain))
+                            .font(.subheadline).bold()
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .ttSolidCard(cornerRadius: 18)
+                    if pack.isPostAdjustment(before) || !pack.isPostAdjustment(after) {
+                        compareWarningCard("日期提醒：当前两个日期没有跨过 2026-12-28 调图日，上面只能比较所选日期，不能代表调图前后。")
+                    }
+                    if pack.postAdjustmentIncomplete && pack.isPostAdjustment(after) {
+                        compareWarningCard("数据提示：上游完整包尚未发布，12 月 28 日包内仅 3,058 趟（官方图定 12,418 列，所选调图后日期包内 \(pack.runningCount(on: after)) 趟），T/K 新字头等大量车次尚未收录；本页结论只对已收录数据成立，实际以 12306 和车站公告为准。")
+                    }
+                    supplementCard
+                    // 实际车型头图（信息保留，排在结论与补查之后）
+                    ActualModelHeaderView(trainCode: code)
                     // 版本卡
                     if variants.count > 1 {
                         VStack(alignment: .leading, spacing: 10) {
@@ -1657,24 +1857,6 @@ struct CompareResultsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
                     .ttSolidCard(cornerRadius: 18)
-                    // 结论卡
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "info.circle.fill")
-                            .foregroundColor(.primary)
-                        Text(singleConclusion(oldTrain: oldTrain, newTrain: newTrain))
-                            .font(.subheadline).bold()
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-                    .ttSolidCard(cornerRadius: 18)
-                    if pack.isPostAdjustment(before) || !pack.isPostAdjustment(after) {
-                        compareWarningCard("日期提醒：当前两个日期没有跨过 2026-12-28 调图日，上面只能比较所选日期，不能代表调图前后。")
-                    }
-                    if pack.postAdjustmentIncomplete && pack.isPostAdjustment(after) {
-                        compareWarningCard("数据提示：12 月 28 日后包内仅 \(pack.runningCount(on: after)) 趟，T/K 新字头等大量车次尚未收录；本页结论只对已收录数据成立，实际以 12306 和车站公告为准。")
-                    }
                     if newTrain == nil, let oldTrain {
                         VStack(alignment: .leading, spacing: 8) {
                             renumberSection(train: oldTrain)
@@ -1715,20 +1897,92 @@ struct CompareResultsView: View {
                 } else {
                     VStack(spacing: 8) {
                         Text("离线包无此车次：\(code)").bold()
-                        Text("数据包 \(pack.feedVersion)（覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)）。12 月 28 日后数据不完整，查不到不等于现实中没有这趟车。")
+                        Text("数据包 \(pack.feedVersion)（覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)）。12 月 28 日后数据残缺（包内仅 3,058 趟、官方图定 12,418 列），查不到不等于现实中没有这趟车；下方可连 12306 按所选区间补查该车次。")
                             .font(.caption).foregroundColor(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(16)
                     .ttSolidCard(cornerRadius: 18)
+                    supplementCard
                 }
             }
             .padding()
             .ttReadableWidth(980)
         }
         .ttPageBackground()
+        .onAppear { maybeAutoSupplement() }
         .navigationTitle("对比结果")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // 顶部卡双栏一栏：调图前/调图后（日期、发站时刻、到站时刻、历时胶囊）
+    @ViewBuilder
+    private func compareDualColumn(label: String, date: Date, train: OfflineTrain?, pack: OfflineData) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label).font(.subheadline).bold().foregroundColor(.secondary)
+            Text(OfflineCache.dayText(date)).font(.caption).foregroundColor(.secondary)
+            if let train, let r = pack.fullResult(for: train) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(fmtMin(r.departMin)).font(.title2.weight(.bold)).monospacedDigit()
+                    Text("\(train.fromName) 发").font(.caption).foregroundColor(.secondary).lineLimit(1)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 4) {
+                        Text(fmtMin(r.arriveMin)).font(.title2.weight(.bold)).monospacedDigit()
+                        let dl = dayLabel(r.arriveMin)
+                        if !dl.isEmpty {
+                            Text(dl).font(.caption2).foregroundColor(.orange)
+                        }
+                    }
+                    Text("\(train.toName) 到").font(.caption).foregroundColor(.secondary).lineLimit(1)
+                }
+                Text("历时 \(fmtDuration(r.durationMin))")
+                    .font(.caption).bold()
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Color.primary.opacity(0.08), in: Capsule())
+            } else {
+                Text("该日无 \(trainCode ?? "") 开行记录")
+                    .font(.subheadline).foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                if pack.isPostAdjustment(date) {
+                    Text("12 月 28 日后数据残缺，查不到不等于取消，见下方 12306 补查。")
+                        .font(.caption2).foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // 交路详情一行：日期范围、起终点横线、车次·历时、走行线路
+    @ViewBuilder
+    private func compareRouteDetailRow(label: String, date: Date, train: OfflineTrain?, pack: OfflineData) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(label).font(.subheadline).bold()
+                Text(train.map { pack.serviceRangeText(for: $0) } ?? OfflineCache.dayText(date))
+                    .font(.caption).foregroundColor(.secondary)
+                Spacer()
+            }
+            if let train, let r = pack.fullResult(for: train) {
+                HStack(spacing: 8) {
+                    Text(train.fromName).bold().lineLimit(1)
+                    Rectangle().fill(Color.secondary.opacity(0.35)).frame(height: 1)
+                    Image(systemName: "arrow.right").font(.caption2).foregroundColor(.secondary)
+                    Text(train.toName).bold().lineLimit(1)
+                }
+                Text("\(train.code) · 历时 \(fmtDuration(r.durationMin)) · \(fmtMin(r.departMin)) 发 → \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) 到")
+                    .font(.caption).foregroundColor(.secondary)
+                Text("走行线路：\(routeText(train, pack: pack))")
+                    .font(.caption2).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("该日无开行记录\(pack.isPostAdjustment(date) ? "（数据残缺，查不到不等于取消）" : "")。")
+                    .font(.caption).foregroundColor(.orange)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func compareTimelineRow(label: String, sublabel: String?,
@@ -1879,13 +2133,15 @@ struct CompareResultsView: View {
                             .font(.caption).foregroundColor(.orange)
                     }
                     if OfflineData.shared.postAdjustmentIncomplete && OfflineData.shared.isPostAdjustment(after) {
-                        Text("数据残缺：12 月 28 日后包内仅 \(OfflineData.shared.runningCount(on: after)) 趟，T/K 新字头等大量车次尚未收录；“调图后无记录”不等于取消，新增/取消统计不完整。")
+                        Text("数据残缺：上游完整包尚未发布，12 月 28 日包内仅 3,058 趟（官方图定 12,418 列，所选调图后日期包内 \(OfflineData.shared.runningCount(on: after)) 趟），T/K 新字头等大量车次尚未收录；“调图后无记录”不等于取消，新增/取消统计不完整。下方 12306 补查可补列本区间离线未收录车次。")
                             .font(.caption).foregroundColor(.orange)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
                 .ttSolidCard()
+
+                supplementCard
 
                 if !g.added.isEmpty {
                     sectionCard(title: "新增车次（调图后开行）", color: .green) {
@@ -1951,6 +2207,7 @@ struct CompareResultsView: View {
             .ttReadableWidth(980)
         }
         .ttPageBackground()
+        .onAppear { maybeAutoSupplement() }
         .navigationTitle("对比结果")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -2034,6 +2291,13 @@ struct StationBoardView: View {
     @State private var keyword = ""
     @State private var nowTick = Date()
     @Environment(\.scenePhase) private var scenePhase
+    // 调图后大屏 12306 补查：12306 只能按区间查，选对端站后补列本区间未收录
+    @State private var supplementOther: Station? = nil
+    @State private var pickingOther = false
+    @State private var boardLive: [LiveTrain] = []
+    @State private var boardLiveLoading = false
+    @State private var boardLiveMessage: String?
+    @State private var boardLiveQueriedAt: Date? = nil
 
     init(initialStation: Station) {
         self.initialStation = initialStation
@@ -2082,6 +2346,10 @@ struct StationBoardView: View {
                 }
                 .pickerStyle(.segmented)
 
+                if OfflineData.shared.postAdjustmentIncomplete && OfflineData.shared.isPostAdjustment(date) {
+                    boardSupplementCard
+                }
+
                 let list = entries
                 let upcoming = list.filter { !isPast($0) }
                 let past = list.filter { isPast($0) }
@@ -2107,12 +2375,104 @@ struct StationBoardView: View {
         .sheet(isPresented: $picking) {
             StationPickerView(title: "选择车站") { station = $0; picking = false }
         }
+        .sheet(isPresented: $pickingOther) {
+            StationPickerView(title: "选择对端站") { supplementOther = $0; pickingOther = false }
+        }
+        .onChange(of: station) { _ in clearBoardLive() }
+        .onChange(of: date) { _ in clearBoardLive() }
+        .onChange(of: departures) { _ in clearBoardLive() }
+        .onChange(of: supplementOther) { _ in clearBoardLive() }
         .onAppear { nowTick = Date() }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { nowTick = $0 }
         .onChange(of: scenePhase) { phase in
             if phase == .active && Calendar.current.startOfDay(for: date) < Calendar.current.startOfDay(for: Date()) {
                 date = Date()
             }
+        }
+    }
+
+    private func clearBoardLive() {
+        boardLive = []
+        boardLiveMessage = nil
+        boardLiveQueriedAt = nil
+        boardLiveLoading = false
+    }
+
+    private var boardSupplementMissing: [LiveTrain] {
+        let offlineCodes = Set(OfflineData.shared.stationBoard(station: station, date: date, departures: departures).map { $0.train.code })
+        return boardLive.filter { !offlineCodes.contains($0.code) }
+            .sorted { $0.departure < $1.departure }
+    }
+
+    @ViewBuilder
+    private var boardSupplementCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("数据残缺：上游完整包尚未发布，12 月 28 日包内仅 3,058 趟（官方图定 12,418 列），本站调图后大屏缺 T/K 新字头等大量车次，下方离线大屏不完整。12306 只能按区间查询，选一个对端站可补查本区间离线未收录车次；候车室/检票口仍未收录，显示 --/--。")
+                .font(.caption).foregroundColor(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                pickingOther = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "mappin.and.ellipse").foregroundColor(.blue)
+                    Text(supplementOther.map { "对端站：\($0.name)" } ?? "选择对端站（补查区间）")
+                        .foregroundColor(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .ttInnerCard(cornerRadius: 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            LiveSupplementCard(
+                title: "12306补查 · 本站相关区间",
+                subtitle: supplementOther.map {
+                    departures
+                        ? "按 \(station.name) → \($0.name)、\(OfflineCache.dayText(date)) 连 12306 查本区间一次，只列本站出发大屏离线未收录车次（含 T/K），以 12306 当次为准。换站/日期/方向/对端站后需重新补查，不串区间。仅查询，不登录、不售票、不轮询。"
+                        : "按 \($0.name) → \(station.name)、\(OfflineCache.dayText(date)) 连 12306 查本区间一次，只列本站到达大屏离线未收录车次（含 T/K），以 12306 当次为准。换站/日期/方向/对端站后需重新补查，不串区间。仅查询，不登录、不售票、不轮询。"
+                } ?? "先选对端站，再连 12306 补查本区间离线未收录车次（含 T/K）。仅查询，不登录、不售票、不轮询。",
+                loading: boardLiveLoading,
+                message: boardLiveMessage,
+                queriedAt: boardLiveQueriedAt,
+                liveTrains: boardSupplementMissing,
+                emptyText: "12306 当次本区间车次均已在本站离线大屏中，或当次无返回；实际以 12306 和车站公告为准。",
+                inPresale: TicketService.inPresaleWindow(date),
+                queryEnabled: supplementOther != nil,
+                buttonTitle: boardLiveQueriedAt == nil ? "连12306补查本区间" : "重新补查",
+                onQuery: { Task { await queryBoardLive() } })
+        }
+    }
+
+    private func queryBoardLive() async {
+        guard let other = supplementOther else {
+            boardLiveMessage = "先选择对端站，再补查本区间。"
+            return
+        }
+        guard TicketService.inPresaleWindow(date) else {
+            boardLiveMessage = "所选日期不在今天起15天预售期内，未向12306发请求；预售期开始后再补查。"
+            return
+        }
+        let queryFrom = departures ? station : other
+        let queryTo = departures ? other : station
+        let queryDate = date
+        let key = "\(queryFrom.code)->\(queryTo.code)|\(OfflineCache.dayText(queryDate))|\(departures)"
+        boardLiveLoading = true
+        boardLiveMessage = nil
+        defer { boardLiveLoading = false }
+        do {
+            let trains = try await TicketService.shared.queryTrains(date: queryDate, from: queryFrom, to: queryTo)
+            let nowFrom = departures ? station : (supplementOther ?? other)
+            let nowTo = departures ? (supplementOther ?? other) : station
+            let nowKey = "\(nowFrom.code)->\(nowTo.code)|\(OfflineCache.dayText(date))|\(departures)"
+            guard nowKey == key else { return }  // 区间已变，丢弃不串
+            boardLive = trains
+            boardLiveQueriedAt = Date()
+            if boardSupplementMissing.isEmpty {
+                boardLiveMessage = "12306当次返回本区间 \(trains.count) 趟，未发现本站大屏离线未收录的车次。"
+            }
+        } catch {
+            boardLiveMessage = "补查失败：\(error.localizedDescription) 离线大屏照常显示。"
         }
     }
 

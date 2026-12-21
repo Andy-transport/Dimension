@@ -214,7 +214,7 @@ enum TrainModelData {
         "CR400BF-GS": "CR400BF",
         "CR400BF-AX": "CR400BF",
         "CR400BF-BX": "CR400BF",
-        "CR400BF-GX": "CR400BF",
+        "CR400BF-GX": "CR400BF-GX",  // 用户供图专属头图（智能3.0高寒型），不再复用普通 CR400BF 金白图
         "CR300AF-H": "CR300AF",
         "CR200J1-A": "CR200J",
         "CR200J2-A": "CR200J",
@@ -601,7 +601,7 @@ enum TrainModelData {
               note: "公开事实整理补齐；具体参数待核，涂装以实车为准。"),
         .init(name: "CR400BF-GX", category: "复兴号", maker: "中车长春轨道客车股份有限公司",
               opSpeed: 350, designSpeed: 350, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
-              note: "公开事实整理补齐；具体参数待核，涂装以实车为准。"),
+              note: "智能3.0高寒型（CR400BF 智能系列），车头图为用户供图专属图；具体参数待核，涂装以实车为准。"),
         .init(name: "CR300AF-H", category: "复兴号", maker: "中车青岛四方机车车辆股份有限公司",
               opSpeed: 250, designSpeed: 250, formation: "8辆编组", powerConfig: "4M4T", capacity: nil,
               note: "公开事实整理补齐；具体参数待核，涂装以实车为准。"),
@@ -1186,6 +1186,7 @@ struct TrainModelIconView: View {
         case n.hasPrefix("CR450AF"): return ("CR450AF 系列", .red, 16, 11, 0, 0, 0)
         case n.hasPrefix("CR450BF"): return ("CR450BF 系列", .cyan, 16, 11, 0, 0, 1)
         case n.hasPrefix("CR400AF"): return ("CR400AF 系列", .red, 17, 12, 0, 0, 0)
+        case n == "CR400BF-GX": return ("CR400BF-GX 专属图", .orange, 15, 13, 0, 1, 1)
         case n.hasPrefix("CR400BF"): return ("CR400BF 系列", .orange, 15, 13, 0, 1, 1)
         case n.hasPrefix("CR300"): return ("CR300 系列", .blue, 18, 15, 0, 2, 0)
         case n.hasPrefix("CR200J"): return ("CR200J 系列", .green, 14, 16, 1, 1, 3)

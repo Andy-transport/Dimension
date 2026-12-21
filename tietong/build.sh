@@ -91,11 +91,15 @@ plutil -extract CFBundleDisplayName raw "$APP_DIR/Info.plist"
 # Watch app (watchOS 10+, offline train query, shares trains.json.gz)
 WATCH_DIR="$APP_DIR/Watch/TietongWatch.app"
 mkdir -p "$WATCH_DIR"
-xcrun -sdk watchos swiftc -target arm64-apple-watchos10.0 -O -parse-as-library \
-  -module-name TietongWatch \
-  -framework SwiftUI -framework Foundation -lcompression \
-  app/WatchApp.swift app/Models.swift app/OfflineData.swift \
-  -o "$WATCH_DIR/TietongWatch"
+for WARCH in arm64 arm64_32; do
+  xcrun -sdk watchos swiftc -target $WARCH-apple-watchos10.0 -O -parse-as-library \
+    -module-name TietongWatch \
+    -framework SwiftUI -framework Foundation -lcompression \
+    app/WatchApp.swift app/Models.swift app/OfflineData.swift \
+    -o "/tmp/TietongWatch-$WARCH"
+done
+xcrun lipo -create /tmp/TietongWatch-arm64 /tmp/TietongWatch-arm64_32 -output "$WATCH_DIR/TietongWatch"
+xcrun lipo -info "$WATCH_DIR/TietongWatch"
 cp app/WatchInfo.plist "$WATCH_DIR/Info.plist"
 cp "$APP_DIR/trains.json.gz" "$WATCH_DIR/trains.json.gz"
 cp -R app/en.lproj app/zh-Hans.lproj "$WATCH_DIR/"

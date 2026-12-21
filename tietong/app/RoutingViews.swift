@@ -1770,7 +1770,7 @@ private struct SettingsGeneralView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (66)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (72)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1836,7 +1836,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (71)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (72)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)

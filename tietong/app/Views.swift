@@ -282,7 +282,7 @@ struct TrainQueryView: View {
                         Text("数据包 \(pack.feedVersion) · 覆盖 \(pack.feedStartText) 至 \(pack.feedEndText) · \(pack.trainCount) 趟 / \(pack.stationCount) 站。图定时刻，完全离线查询；临客加开、停运与晚点不在内，出行请以车站公告为准。仅查询，不售票。")
                             .font(.caption).foregroundColor(.secondary)
                         if pack.postAdjustmentIncomplete {
-                            Text("注意：2026-12-28 调图后离线数据不完整，T/K 新字头等大量车次尚未收录；查不到不等于没有，实际以 12306 和车站公告为准。G1 已按 12306 停站拆分调图前后两版。")
+                            Text("注意：2026-12-28 调图后离线数据不完整，T/K 新字头等大量车次尚未收录，离线包待上游完整包；查不到不等于没有。调图后日期进入结果页会自动连 12306 补查本区间一次（含 T/K），补查以 12306 当次为准。G1 已按 12306 停站拆分调图前后两版。")
                                 .font(.caption).foregroundColor(.orange)
                         }
                         if let err = pack.loadError {
@@ -575,10 +575,13 @@ struct TrainResultsView: View {
     var onSelect: (TrainResult, Station, Station) -> Void
     @State private var filter = "全部"
     @State private var showAlternatives = false
-    // 余票/标识：手动点查询才连12306，不自动刷新；按车次号对齐直达车次行
+    // 余票/标识：调图后日期进入结果页自动连12306补查本区间一次（用户主动搜索触发，
+    // 单区间、只查一次、不轮询不自动刷新）；其余日期手动点查询。按车次号对齐直达车次行
     @State private var liveByCode: [String: LiveTrain] = [:]
     @State private var liveAll: [LiveTrain] = []   // 12306 当次返回的本区间全部车次（含离线未收录）
     @State private var ticketLoading = false
+    @State private var ticketLoadingKey: String? = nil
+    @State private var autoQueriedKey: String? = nil   // 已自动补查过的区间+日期，只触发一次
     @State private var ticketMessage: String?
     @State private var ticketQueriedAt: Date?
     // 滑动抽风修复：查询结果只算一次并缓存。原 computed property 每次 body 求值都
@@ -615,7 +618,26 @@ struct TrainResultsView: View {
             liveAll = []
             ticketMessage = nil
             ticketQueriedAt = nil
+            ticketLoading = false
+            ticketLoadingKey = nil
         }
+        maybeAutoQuery()
+    }
+    // 调图后（>=2026-12-28）离线包残缺：用户点查询进入结果页后，自动连 12306
+    // 查本区间一次，把离线未收录车次（含 T/K）列入补查节。同一区间+日期只触发
+    // 一次（autoQueriedKey 绑定 queryKey），切区间/日期后重查，不轮询、不自动刷新、
+    // 不登录不售票；预售期外不发请求并明示。离线包仍待上游完整包，不称已全补齐。
+    private func maybeAutoQuery() {
+        guard OfflineData.shared.postAdjustmentIncomplete,
+              OfflineData.shared.isPostAdjustment(date),
+              autoQueriedKey != queryKey else { return }
+        autoQueriedKey = queryKey
+        guard TicketService.inPresaleWindow(date) else {
+            ticketMessage = "所选日期不在今天起15天预售期内，未自动补查、未向12306发请求；离线结果不全，预售期开始后再查本区间可自动补查含T/K的未收录车次。"
+            return
+        }
+        let key = queryKey
+        Task { await queryTickets(forKey: key) }
     }
     private var inPack: Bool { OfflineData.shared.dayOffset(for: date) != nil }
     // 当天已开走的车次灰显（不隐藏，当天其他车次正常查询）；跨分钟自动刷新
@@ -629,7 +651,8 @@ struct TrainResultsView: View {
         return departMin % 1440 < mins && departMin < 1440
     }
     // 12306 补查到、离线包未收录的车次（调图后 T/K 新字头等）：不再丢弃，单独成节显示。
-    // 只来自用户手动点查询的当次返回；预售期外查不到，离线包补齐前以此补全本区间结果。
+    // 来自进入结果页时自动补查一次（调图后）或手动点查询的当次返回；预售期外查不到，
+    // 离线包补齐前以此补全本区间结果，补查以 12306 当次为准。
     private var liveMissing: [LiveTrain] {
         let offlineCodes = Set(all.map { $0.train.code })
         return liveAll
@@ -644,7 +667,9 @@ struct TrainResultsView: View {
                 filterBar
                 ticketCard
                 if OfflineData.shared.postAdjustmentIncomplete && OfflineData.shared.isPostAdjustment(date) {
-                    Text("2026-12-28 调图后离线数据尚未补齐全部车次，T/K 新字头等大量车次待上游完整包。结果不全，查不到不等于没有；点上方「查询余票和标识」可连 12306 补查本区间全部车次（含 T/K 新字头），补查到的离线未收录车次会单独列在下方。请以 12306 和车站公告为准。")
+                    Text(TicketService.inPresaleWindow(date)
+                         ? "2026-12-28 调图后离线数据尚未补齐全部车次，T/K 新字头等大量车次待上游完整包，离线包未全补齐。进入本页已自动连 12306 补查本区间一次（含 T/K），离线未收录车次单独列在下方，补查以 12306 当次为准；也可点上方「重新查询」。查不到不等于没有，请以 12306 和车站公告为准。"
+                         : "2026-12-28 调图后离线数据尚未补齐全部车次，T/K 新字头等大量车次待上游完整包，离线包未全补齐。所选日期不在预售期内，未向 12306 发请求自动补查；预售期开始后进入本页会自动补查本区间一次（含 T/K）。查不到不等于没有，请以 12306 和车站公告为准。")
                         .font(.caption).foregroundColor(.orange)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
@@ -717,7 +742,7 @@ struct TrainResultsView: View {
                 Text("12306 当次返回 \(liveAll.count) 趟：已按车次号对齐离线车次行，离线未收录的 \(liveMissing.count) 趟单独列在下方；票价点进车次详情查。")
                     .font(.caption).foregroundColor(.secondary)
             } else {
-                Text("点查询连12306查本区间全部车次、余票和标识（复/智/静/敬/兑/折/铺），离线未收录的车次（如调图后 T/K 新字头）会补列在下方。仅查询，不登录、不售票、不自动刷新。")
+                Text("调图后日期进入本页会自动连12306补查本区间一次；也可点查询连12306查本区间全部车次、余票和标识（复/智/静/敬/兑/折/铺），离线未收录的车次（如调图后 T/K 新字头）会补列在下方。仅查询，不登录、不售票、不轮询、不自动刷新。")
                     .font(.caption).foregroundColor(.secondary)
             }
             if !TicketService.inPresaleWindow(date) {
@@ -725,7 +750,8 @@ struct TrainResultsView: View {
                     .font(.caption).foregroundColor(.orange)
             }
             Button {
-                Task { await queryTickets() }
+                let key = queryKey
+                Task { await queryTickets(forKey: key) }
             } label: {
                 if ticketLoading {
                     HStack(spacing: 8) {
@@ -753,12 +779,21 @@ struct TrainResultsView: View {
         let parts = text.split(separator: ":").compactMap { Int($0) }
         return parts.count == 2 ? parts[0] * 60 + parts[1] : 9999
     }
-    private func queryTickets() async {
+    private func queryTickets(forKey key: String) async {
+        // 捕获本次区间/日期快照；返回时区间已变则丢弃结果，绝不串区间
+        let queryFrom = from, queryTo = to, queryDate = date
         ticketLoading = true
+        ticketLoadingKey = key
         ticketMessage = nil
-        defer { ticketLoading = false }
+        defer {
+            if ticketLoadingKey == key {
+                ticketLoading = false
+                ticketLoadingKey = nil
+            }
+        }
         do {
-            let trains = try await TicketService.shared.queryTrains(date: date, from: from, to: to)
+            let trains = try await TicketService.shared.queryTrains(date: queryDate, from: queryFrom, to: queryTo)
+            guard queryKey == key else { return }
             var byCode: [String: LiveTrain] = [:]
             for train in trains where byCode[train.code] == nil {
                 byCode[train.code] = train
@@ -770,11 +805,13 @@ struct TrainResultsView: View {
                 ticketMessage = "12306当次没有返回车次，余票未知；以下为离线时刻。"
             }
         } catch {
+            guard queryKey == key else { return }
             ticketMessage = "查询失败：\(error.localizedDescription) 余票未知，以下为离线时刻。"
         }
     }
 
-    // 12306 补查·离线未收录：手动查询当次返回，时刻/余票以 12306 为准；无离线停站详情，不编造。
+    // 12306 补查·离线未收录：自动补查一次（调图后）或手动查询当次返回，
+    // 时刻/余票以 12306 当次为准；无离线停站详情，不编造。
     private var liveMissingSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -782,7 +819,7 @@ struct TrainResultsView: View {
                 Spacer()
                 Text("\(liveMissing.count) 趟").font(.caption).foregroundColor(.secondary)
             }
-            Text("以下车次离线时刻表尚未收录（调图后新字头/新车次等），为手动连 12306 当次查到的本区间全部结果中未对齐离线行的部分；时刻、余票与标识以 12306 当次返回为准，预售期外查不到。")
+            Text("以下车次离线时刻表尚未收录（调图后 T/K 新字头等），为进入本页自动补查一次或手动连 12306 当次查到的本区间全部结果中未对齐离线行的部分；时刻、余票与标识以 12306 当次返回为准，预售期外查不到。离线包仍待上游完整包，未全补齐。")
                 .font(.caption2).foregroundColor(.secondary)
             LazyVStack(spacing: 10) {
                 ForEach(liveMissing) { live in
@@ -1166,7 +1203,7 @@ struct CompareView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if pack.postAdjustmentIncomplete {
-                        Text("数据残缺：12 月 28 日后离线包尚未收录全部车次（官方图定 12,418 列，T/K 新字头等大量车次待上游完整包），新增/取消统计不完整，查不到不等于取消；已按 12306 补入 G1 及京长替代车次，其余车次可在结果页手动连 12306 补查本区间全部车次。")
+                        Text("数据残缺：12 月 28 日后离线包尚未收录全部车次（官方图定 12,418 列，T/K 新字头等大量车次待上游完整包），新增/取消统计不完整，查不到不等于取消；已按 12306 补入 G1 及京长替代车次，其余车次可在结果页自动补查（调图后进入结果页连 12306 查本区间一次）或手动重查。")
                             .font(.caption).foregroundColor(.orange)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }

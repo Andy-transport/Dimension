@@ -13,3 +13,4 @@
 #import "WCLabExptEngine.h"
 #import "WCLabHotUpdate.h"
 #import "WCLabDynaCfg.h"
+#import "WQMRootViewController.h"

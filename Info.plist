@@ -132,6 +132,26 @@
 				<string>public.plain-text</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>WQManager App Backup</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>wqbackup</string>
+			</array>
+			<key>CFBundleTypeMIMETypes</key>
+			<array>
+				<string>application/x-wqmanager-backup</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.mumu.wqmanager.backup</string>
+			</array>
+		</dict>
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose an image to use as a custom icon or Wallet card artwork.</string>
@@ -139,6 +159,50 @@
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>打开加密备份前确认是你本人（应用数据管理）。</string>
+	<key>NSCameraUsageDescription</key>
+	<string>扫描另一台设备上的备份迁移码（应用数据管理）。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>在同一 Wi-Fi 下分享所选文件、接收另一台设备的备份（应用数据管理）。</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.mumu.wqmanager.import</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>wqmanager</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.apple.package</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>WQManager App Backup</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.mumu.wqmanager.backup</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>wqbackup</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-wqmanager-backup</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 </dict>
 </plist>

@@ -42,6 +42,16 @@ struct RootView: View {
             model.respring()
         }
         .onOpenURL { url in
+            // 应用数据管理（WQManager）：wqmanager:// 迁移码与 .wqbackup
+            // 文件先存待处理，待用户进入该工具时消费（WQMRootViewController）。
+            if url.scheme == "wqmanager" {
+                UserDefaults.standard.set(url.absoluteString, forKey: "wqmanager.pendingMigrationCode")
+                return
+            }
+            if url.isFileURL, url.pathExtension.lowercased() == "wqbackup" {
+                UserDefaults.standard.set(url.path, forKey: "wqmanager.pendingImportPath")
+                return
+            }
             // 微信实验室灰度配置分享导入：文件已拷进 Documents/Inbox，
             // 存路径待用户进入「微信实验室」时载入确认（WCLabContentView 消费）。
             guard url.isFileURL,

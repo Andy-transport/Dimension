@@ -1185,6 +1185,7 @@ struct TrainModelIconView: View {
         switch true {
         case n.hasPrefix("CR450AF"): return ("CR450AF 系列", .red, 16, 11, 0, 0, 0)
         case n.hasPrefix("CR450BF"): return ("CR450BF 系列", .cyan, 16, 11, 0, 0, 1)
+        case n == "CR400AF-EX": return ("CR400AF-EX 专属图", .red, 17, 12, 0, 0, 0)
         case n.hasPrefix("CR400AF"): return ("CR400AF 系列", .red, 17, 12, 0, 0, 0)
         case n == "CR400BF-GX": return ("CR400BF-GX 专属图", .orange, 15, 13, 0, 1, 1)
         case n.hasPrefix("CR400BF"): return ("CR400BF 系列", .orange, 15, 13, 0, 1, 1)

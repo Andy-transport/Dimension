@@ -34,8 +34,8 @@ jobs:
             mkdir -p Payload artifacts
             cp -R build/Vitrea.app Payload/
             ls -R Payload/Vitrea.app/PlugIns
-            zip -qr artifacts/Dimension_1.2.4.ipa Payload
-            ls -lh artifacts/Dimension_1.2.4.ipa
+            zip -qr artifacts/Dimension_1.2.5.ipa Payload
+            ls -lh artifacts/Dimension_1.2.5.ipa
       - store_artifacts:
           path: artifacts
           destination: vitrea-ipa

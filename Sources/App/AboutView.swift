@@ -122,8 +122,6 @@ struct CreditsView: View {
               url: "https://github.com/frs0n/GestaltEdit"),
         .init(name: "直板也要玻璃 GlassForSlabs（按应用开液态玻璃）", author: "VincentGan260", license: "GPL-3.0",
               url: "https://github.com/VincentGan260/GlassForSlabs"),
-        .init(name: "虚拟定位 iReloc（独立 App，URL Scheme 跳转，未内嵌代码/凭据）", author: "copymuse", license: "AGPL-3.0",
-              url: "https://github.com/copymuse/iReloc"),
         .init(name: "worse_query", author: "forcequitOS / Taj C", license: "GPL-3.0",
               url: "https://github.com/forcequitOS/worse_query"),
         .init(name: "NeoSpring", author: "rooootdev · neonmodder123 · skadz108", license: "GPL-3.0",

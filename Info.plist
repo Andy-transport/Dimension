@@ -56,10 +56,6 @@
 		<string>zh-Hans</string>
 		<string>zh-Hant</string>
 	</array>
-	<key>LSApplicationQueriesSchemes</key>
-	<array>
-		<string>ireloc</string>
-	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UILaunchScreen</key>

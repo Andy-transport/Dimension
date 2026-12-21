@@ -446,13 +446,13 @@ struct GlassForSlabsTool: View {
             }
 
             Section {
-                Text("直板也要玻璃 GlassForSlabs v2.1.1，作者 VincentGan260，GPL-3.0。微信模块整合 WCLab 实验缓存引擎，微博模块复用 WBDuoGlass 实验键。")
+                Text("超级玻璃（GlassForSlabs v2.1.1）作者 VincentGan260，GPL-3.0。微信模块整合 WCLab 实验缓存引擎，微博模块复用 WBDuoGlass 实验键。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .eyeCareRow()
             }
         }
-        .navigationTitle("直板也要玻璃")
+        .navigationTitle("超级玻璃")
         .eyeCareList()
         .onAppear { state.startupIfNeeded() }
         .onChange(of: preferWorseQuery) { _ in
@@ -475,6 +475,24 @@ struct GlassForSlabsTool: View {
     }
 }
 
+private extension ZBModule {
+    var brandColor: Color {
+        switch kind {
+        case .qq: return Color(red: 0.07, green: 0.64, blue: 0.96)
+        case .wechat: return Color(red: 0.03, green: 0.76, blue: 0.38)
+        case .wecom: return Color(red: 0.15, green: 0.45, blue: 0.95)
+        case .x: return .black
+        case .jd: return Color(red: 0.89, green: 0.09, blue: 0.13)
+        case .weibo: return Color(red: 0.92, green: 0.15, blue: 0.13)
+        case .taobao: return Color(red: 1.0, green: 0.42, blue: 0.0)
+        case .bili: return Color(red: 0.98, green: 0.45, blue: 0.65)
+        case .dp: return Color(red: 1.0, green: 0.55, blue: 0.0)
+        case .xhs: return Color(red: 1.0, green: 0.14, blue: 0.25)
+        case .tiktok: return .black
+        }
+    }
+}
+
 private struct ZBModuleRow: View {
     let module: ZBModule
     let enabled: Bool
@@ -483,10 +501,10 @@ private struct ZBModuleRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: module.symbol)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.primary)
-                .frame(width: 34, height: 34)
-                .facetGlassSurface(cornerRadius: 10)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(module.kind == .x || module.kind == .tiktok ? .white : module.brandColor)
+                .frame(width: 40, height: 40)
+                .facetGlassSurface(cornerRadius: 11, tint: module.brandColor.opacity(module.kind == .x || module.kind == .tiktok ? 0.85 : 0.18))
             VStack(alignment: .leading, spacing: 2) {
                 Text(module.title).font(.body)
                 Text(module.subtitle)

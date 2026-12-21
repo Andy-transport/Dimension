@@ -112,7 +112,7 @@ struct CreditsView: View {
               url: "https://github.com/YangJiiii/blobswap"),
         .init(name: "Device Toolbox (AI Home Organizer)", author: "Baby (ios151)", license: "Open Source",
               url: "https://github.com/ios151/Scripting"),
-        .init(name: "WCLab", author: "huami1314", license: "GPL-3.0",
+        .init(name: "微信实验室 WCLab v2.0.5（灰度实验开关/键值/备份/热更新/多开/启动图/提示音/Egg）", author: "huami1314 (huamidev)", license: "GPL-3.0",
               url: "https://github.com/huami1314/WCLab"),
         .init(name: "ResSet 27（分辨率）", author: "Jond-ie · 基于 ResSet16 / hotd0g", license: "GPL-3.0",
               url: "https://github.com/Jond-ie/ResSet27"),

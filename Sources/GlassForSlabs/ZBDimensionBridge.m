@@ -79,12 +79,17 @@ static BOOL ZBPathIsOpenable(NSString *path) {
     return -1;
 }
 
-/// wcduoglass 优先，其余随后（与上游 candidateGroups 顺序一致）。
+/// 手动覆盖组（微信实验室 wclab.appGroupOverride）最先，wcduoglass 次之，
+/// 其余随后（与上游 candidateGroups 顺序一致）。
 - (NSArray<NSString *> *)candidateGroups {
     NSMutableArray<NSString *> *out = [NSMutableArray array];
+    NSString *override = [[NSUserDefaults.standardUserDefaults stringForKey:@"wclab.appGroupOverride"]
+        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (override.length) [out addObject:override];
     NSArray<NSString *> *groups = [ZBBackend.shared entitledAppGroups];
     for (NSString *g in groups) {
-        if ([g rangeOfString:@"wcduoglass" options:NSCaseInsensitiveSearch].location != NSNotFound)
+        if ([g rangeOfString:@"wcduoglass" options:NSCaseInsensitiveSearch].location != NSNotFound &&
+            ![out containsObject:g])
             [out addObject:g];
     }
     for (NSString *g in groups) {

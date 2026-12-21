@@ -16,6 +16,8 @@ Facet incorporates ideas, protocols, or code adapted from the following open-sou
   - https://github.com/huami1314/GestaltX
 - **GlassForSlabs （直板也要玻璃）** — `VincentGan260`, per-app Liquid Glass toggles adapted into Dimension (ZB*Store data layer for WeChat/QQ/WeCom/X/JD/Weibo/Taobao/Bilibili/Dianping/Xiaohongshu/TikTok, v2.1.1), licensed under **GPL-3.0**. Sandbox access reuses Dimension's existing hotd0g / worse_query channels instead of the upstream IoSBosed routing layer. WeChat module integrates the WCLab experiment-cache engine; Weibo module reuses WBDuoGlass experiment keys.
   - https://github.com/VincentGan260/GlassForSlabs
+- **WCLab （微信实验室）** — `huami1314` (`huamidev`), WeChat gray-release experiment switches adapted into Dimension as the 微信实验室 tool (curated experiments, remote catalog sync, config import/export, key explorer, backups, hot update, multi-account/multi-clone, launch artwork, notification sounds, Egg), v2.0.5, licensed under **GPL-3.0**. Sandbox access reuses Dimension's existing hotd0g / worse_query channels (ZBDimensionBridge) instead of the upstream WCHotd0g / worse_query copies; the StarPrompt upsell is not included. Full license text: `LICENSE-WCLab-GPL-3.0.txt`.
+  - https://github.com/huami1314/WCLab
 - **worse_query** — Copyright (C) 2026 Taj C (`forcequitOS`), sandbox-escape access used by the MobileGestalt tool, licensed under **GPL-3.0**.
   - https://github.com/forcequitOS/worse_query
 

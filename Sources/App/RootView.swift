@@ -41,6 +41,13 @@ struct RootView: View {
             _ = RespringBridge.consumePending()
             model.respring()
         }
+        .onOpenURL { url in
+            // 微信实验室灰度配置分享导入：文件已拷进 Documents/Inbox，
+            // 存路径待用户进入「微信实验室」时载入确认（WCLabContentView 消费）。
+            guard url.isFileURL,
+                  ["json", "txt"].contains(url.pathExtension.lowercased()) else { return }
+            UserDefaults.standard.set(url.path, forKey: "wclab.pendingConfigPath")
+        }
     }
 }
 

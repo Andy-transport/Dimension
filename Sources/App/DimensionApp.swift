@@ -18,6 +18,7 @@ struct DimensionApp: App {
 
     init() {
         Hotd0g.consumeSavedTokens()
+        _ = WCConsumeSavedSandboxTokens()
     }
 
     var body: some Scene {

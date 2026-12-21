@@ -854,3 +854,14 @@
 "Original Watch pairing settings restored. Restart your iPhone if nanoregistryd still holds the previous compatibility table in memory." = "Original Watch pairing settings restored. Restart your iPhone if nanoregistryd still holds the previous compatibility table in memory.";
 "Existing paired Watch data is preserved. Reopen the Watch app after tapping Apply (restart your iPhone once if nanoregistryd already cached the compatibility table since boot). Note: major protocol mismatches across very distant watchOS generations may still limit some newer watch faces or sync features." = "Existing paired Watch data is preserved. Reopen the Watch app after tapping Apply (restart your iPhone once if nanoregistryd already cached the compatibility table since boot). Note: major protocol mismatches across very distant watchOS generations may still limit some newer watch faces or sync features.";
 "Pending changes — tap Apply to write" = "Pending changes — tap Apply to write";
+
+// WCLab v2.0.5 （微信实验室）— merged from Localizable.xcstrings; keys already present above keep Dimension wording.
+"%lld files" = "%lld files";
+"All (%lld accounts)" = "All (%lld accounts)";
+"Backed up %lld accounts." = "Backed up %lld accounts.";
+"Changes are written to all %lld accounts" = "Changes are written to all %lld accounts";
+"Deleted %lld backups" = "Deleted %lld backups";
+"Replaced %lld launch images. Restart WeChat to apply." = "Replaced %lld launch images. Restart WeChat to apply.";
+"Restored %lld launch images. Restart WeChat to apply." = "Restored %lld launch images. Restart WeChat to apply.";
+"This deletes %lld local backups. The WeChat cache isn't changed." = "This deletes %lld local backups. The WeChat cache isn't changed.";
+"File Size" = "File Size";

@@ -18,6 +18,8 @@ Facet incorporates ideas, protocols, or code adapted from the following open-sou
   - https://github.com/VincentGan260/GlassForSlabs
 - **WCLab （微信实验室）** — `huami1314` (`huamidev`), WeChat gray-release experiment switches adapted into Dimension as the 微信实验室 tool (curated experiments, remote catalog sync, config import/export, key explorer, backups, hot update, multi-account/multi-clone, launch artwork, notification sounds, Egg), v2.0.5, licensed under **GPL-3.0**. Sandbox access reuses Dimension's existing hotd0g / worse_query channels (ZBDimensionBridge) instead of the upstream WCHotd0g / worse_query copies; the StarPrompt upsell is not included. Full license text: `LICENSE-WCLab-GPL-3.0.txt`.
   - https://github.com/huami1314/WCLab
+- **iReloc （虚拟定位）** — `copymuse`, standalone virtual-accessory location app, licensed under **AGPL-3.0**. NOT embedded: its MFi-v3 credentials are absent from the open source (source builds need the developer's own Apple-issued certificate/key) and the official IPA carries them in an encrypted, brand-bound vault with anti-tampering integrity checks, so Dimension cannot perform the injection itself. Dimension's 虚拟定位 page is original code that only opens iReloc via its public `ireloc://` URL scheme.
+  - https://github.com/copymuse/iReloc
 - **worse_query** — Copyright (C) 2026 Taj C (`forcequitOS`), sandbox-escape access used by the MobileGestalt tool, licensed under **GPL-3.0**.
   - https://github.com/forcequitOS/worse_query
 

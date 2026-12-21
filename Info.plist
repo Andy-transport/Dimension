@@ -92,8 +92,29 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.huami.facet.passthm</string>
+			<key>UTTypeDescription</key>
+			<string>Passcode Theme Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.pkware.zip-archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>passthm</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose an image to use as your Wallet card artwork.</string>
+	<string>Choose an image to use as a custom icon or Wallet card artwork.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

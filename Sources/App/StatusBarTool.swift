@@ -11,6 +11,7 @@ struct StatusBarTool: View {
 
     var body: some View {
         List {
+            StatusPresets()
             Section {
                 Toggle(L("Carrier name"), isOn: $model.config.carrierOn).eyeCareRow()
                 if model.config.carrierOn {
@@ -18,11 +19,21 @@ struct StatusBarTool: View {
                         .textInputAutocapitalization(.never)
                         .eyeCareRow()
                 }
+                Toggle(L("Cellular label"), isOn: $model.config.carrierBadgeOn).eyeCareRow()
+                if model.config.carrierBadgeOn {
+                    TextField(L("Label text (empty to hide)"), text: $model.config.carrierBadge)
+                        .textInputAutocapitalization(.never)
+                }
                 Toggle(L("Second SIM name"), isOn: $model.config.secondaryCarrierOn).eyeCareRow()
                 if model.config.secondaryCarrierOn {
                     TextField(L("Carrier text"), text: $model.config.secondaryCarrier)
                         .textInputAutocapitalization(.never)
                         .eyeCareRow()
+                }
+                Toggle(L("Second SIM label"), isOn: $model.config.secondaryCarrierBadgeOn)
+                if model.config.secondaryCarrierBadgeOn {
+                    TextField(L("Label text (empty to hide)"), text: $model.config.secondaryCarrierBadge)
+                        .textInputAutocapitalization(.never)
                 }
                 if model.usesArchive {
                     Picker(L("Network type"), selection: $model.config.cellularType) {
@@ -48,7 +59,11 @@ struct StatusBarTool: View {
             } header: {
                 Text(L("Carrier"))
             } footer: {
-                Text(L("Override the cellular name shown in the status bar. The second SIM only appears on a dual-SIM device."))
+                if model.usesArchive {
+                    Text(L("Override the cellular name and SIM label shown in the status bar. Leave the label empty to hide it. On iOS 27+, enabling an override for a SIM replaces its entire cellular entry."))
+                } else {
+                    Text(L("Override the cellular name and SIM label shown in the status bar. Leave the label empty to hide it. The second SIM only appears on a dual-SIM device."))
+                }
             }
 
             Section {

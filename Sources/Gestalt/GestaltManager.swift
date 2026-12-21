@@ -21,6 +21,11 @@ final class GestaltManager: ObservableObject {
     @Published private(set) var backups: [BackupRecord] = []
     @Published private(set) var logs: [String] = []
     @Published var message: String?
+    /// Last connect/read failure, kept on the page (not only in an alert)
+    /// so a failed read never looks like "nothing happened".
+    @Published private(set) var lastError: String?
+    /// App Group diagnostic from the last connect attempt.
+    @Published private(set) var appGroupDiagnostic: String?
     @Published var isRespringing = false
     @Published var needsRespring = false
     @Published var choices: [String: PresetChoice] = [:]
@@ -131,7 +136,7 @@ final class GestaltManager: ObservableObject {
         logs.append("[\(time)] \(text)")
         if logs.count > 1000 { logs.removeFirst(logs.count - 1000) }
     }
-    private func failed(_ error: Error) { message = error.localizedDescription; log(error.localizedDescription) }
+    private func failed(_ error: Error) { message = error.localizedDescription; lastError = error.localizedDescription; log(error.localizedDescription) }
     private func accept(_ loaded: DocumentSnapshot) {
         snapshot = loaded; working = loaded.document
         choices = [:]; regionID = "keep"; regionCodeID = "keep"; modelID = "keep"; changesName = false; subtype = 0
@@ -335,17 +340,22 @@ final class GestaltManager: ObservableObject {
 
     func connect(showErrorAlert: Bool = true) async {
         guard !isBusy else { return }
-        isBusy = true; status = "Checking device access…"
-        log("[read] Starting MobileGestalt access")
+        isBusy = true; status = "Checking device access…"; lastError = nil
+        let groups = GXEntitlementsReader.usableAppGroups()
+        appGroupDiagnostic = groups.isEmpty
+            ? "签名里没有可用的 App Group，worse_query 无法读取。请用带 App Group 的证书重签（全能签里开启 App Group）。"
+            : "签名 App Group：\(groups.count) 个"
+        log("[read] Starting MobileGestalt access; app groups: \(groups.count)")
         defer { isBusy = false }
         do {
             let result = try await files.loadDevice()
-            accept(result); deviceAccessible = true; status = "Device connected"
+            accept(result); deviceAccessible = true; status = "Device connected"; lastError = nil
             log("[read] plist: \(result.data.count) bytes")
             for line in summarize(result.document) { log("[read] " + line) }
             log(L("Device connected"))
         } catch {
             deviceAccessible = false; status = "Device access unavailable"
+            lastError = error.localizedDescription
             if showErrorAlert { failed(error) } else { log(error.localizedDescription) }
         }
         await reloadBackups()

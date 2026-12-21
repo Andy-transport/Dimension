@@ -23,6 +23,7 @@ struct MobileGestaltTool: View {
     @State private var importOffer: PlistImportOffer?
     @State private var showsImportConfirmation = false
     @State private var didStartConnect = false
+    @State private var pendingConnect = false
 
     var body: some View {
         Group {
@@ -55,11 +56,12 @@ struct MobileGestaltTool: View {
                     .eyeCareRow()
             }
             Section {
-                Button { model = GestaltManager() } label: {
+                Button { pendingConnect = true; model = GestaltManager() } label: {
                     Label("连接并读取 MobileGestalt", systemImage: "cpu")
                 }
                 .eyeCareRow()
                 Button {
+                    pendingConnect = false
                     model = GestaltManager()
                     showsImporter = true
                 } label: {
@@ -92,11 +94,43 @@ struct MobileGestaltTool: View {
                     .eyeCareRow()
                 LabeledContent("iOS", value: UIDevice.current.systemVersion)
                     .eyeCareRow()
-                LabeledContent(L("Status"), value: L(model.hasDocument ? (model.sourceIsDevice ? "Connected" : "Local File") : (model.isBusy ? "Reading…" : "Not Loaded")))
+                LabeledContent(L("Status"), value: model.isBusy ? "连接中…" : model.hasDocument ? L(model.sourceIsDevice ? "Connected" : "Local File") : model.lastError != nil ? "读取失败" : L("Not Loaded"))
                     .eyeCareRow()
+                if model.isBusy {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("正在读取 MobileGestalt…").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .eyeCareRow()
+                }
                 if let document = model.working {
                     LabeledContent("CacheExtra", value: String(document.extra.count))
                         .eyeCareRow()
+                }
+            }
+
+            if let lastError = model.lastError, !model.hasDocument {
+                Section("读取失败") {
+                    Label(lastError, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .eyeCareRow()
+                    if let diagnostic = model.appGroupDiagnostic {
+                        Text(diagnostic)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .eyeCareRow()
+                    }
+                    Text("iOS \(UIDevice.current.systemVersion)：官方支持 27.0–27.3 beta 1；更高版本 worse_query 可能已被封，读取失败不影响其他工具。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .eyeCareRow()
+                    NavigationLink {
+                        GXSessionLogView().environmentObject(model)
+                    } label: {
+                        Label(L("Session Log"), systemImage: "text.alignleft")
+                    }
+                    .eyeCareRow()
                 }
             }
 
@@ -213,8 +247,9 @@ struct MobileGestaltTool: View {
             // Runs only after the user tapped Connect on the intro screen
             // (model is nil until then). Import-only entry skips the device
             // read so importing never triggers worse_query either.
-            guard !didStartConnect, !showsImporter else { return }
+            guard !didStartConnect, pendingConnect else { return }
             didStartConnect = true
+            pendingConnect = false
             await model.reloadBackups()
             await model.connect()
         }

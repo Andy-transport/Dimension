@@ -8,12 +8,18 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.1.8"
-    CURRENT_PROJECT_VERSION: "9"
+    MARKETING_VERSION: "1.1.9"
+    CURRENT_PROJECT_VERSION: "10"
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
+    CLANG_ENABLE_OBJC_ARC: YES
     ENABLE_BITCODE: NO
+
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    exactVersion: 0.9.21
 
 targets:
   Vitrea:
@@ -28,6 +34,7 @@ targets:
       - path: Sources/Resources/Manifests
         type: folder
     dependencies:
+      - package: ZIPFoundation
       - target: FacetWidgets
         embed: true
     settings:

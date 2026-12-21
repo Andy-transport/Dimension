@@ -130,6 +130,8 @@ struct CreditsView: View {
               url: "https://github.com/LinkPass888/AirBeep"),
         .init(name: "Nugget", author: "leminlimez", license: "GPL-3.0",
               url: "https://github.com/leminlimez/Nugget"),
+        .init(name: "CarCanvas", author: "leminlimez", license: "GPL-3.0",
+              url: "https://github.com/leminlimez/CarCanvas"),
         .init(name: "GoldenNugget", author: "GoldensHQ", license: "AGPL-3.0",
               url: "https://github.com/GoldensHQ/GoldenNugget"),
         .init(name: "AirliftSilence", author: "YiHoooong", license: "MIT",

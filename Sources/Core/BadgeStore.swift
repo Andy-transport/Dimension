@@ -235,9 +235,17 @@ final class BadgeStore {
 
     private func writeBadgeInternal(_ value: String, for bundleID: String, log: @escaping (String) -> Void) throws {
         let db = try openDB(readWrite: true)
+        var committed = false
         defer {
+            if !committed {
+                sqlite3_exec(db, "ROLLBACK;", nil, nil, nil)
+            }
             sqlite3_exec(db, "PRAGMA wal_checkpoint(PASSIVE);", nil, nil, nil)
             sqlite3_close(db)
+        }
+
+        guard sqlite3_exec(db, "BEGIN IMMEDIATE TRANSACTION;", nil, nil, nil) == SQLITE_OK else {
+            throw BadgeError.sqlite(String(cString: sqlite3_errmsg(db)))
         }
 
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -257,6 +265,10 @@ final class BadgeStore {
             guard sqlite3_step(stmt) == SQLITE_DONE else {
                 throw BadgeError.sqlite(String(cString: sqlite3_errmsg(db)))
             }
+            guard sqlite3_exec(db, "COMMIT;", nil, nil, nil) == SQLITE_OK else {
+                throw BadgeError.sqlite(String(cString: sqlite3_errmsg(db)))
+            }
+            committed = true
             log("cleared badge for \(bundleID)")
             return
         }
@@ -301,6 +313,10 @@ final class BadgeStore {
         guard sqlite3_step(writeStmt) == SQLITE_DONE else {
             throw BadgeError.sqlite(String(cString: sqlite3_errmsg(db)))
         }
+        guard sqlite3_exec(db, "COMMIT;", nil, nil, nil) == SQLITE_OK else {
+            throw BadgeError.sqlite(String(cString: sqlite3_errmsg(db)))
+        }
+        committed = true
         log("set badge '\(trimmed)' for \(bundleID)")
     }
 
@@ -312,9 +328,17 @@ final class BadgeStore {
 
     private func clearAllBadgesInternal(log: @escaping (String) -> Void) throws {
         let db = try openDB(readWrite: true)
+        var committed = false
         defer {
+            if !committed {
+                sqlite3_exec(db, "ROLLBACK;", nil, nil, nil)
+            }
             sqlite3_exec(db, "PRAGMA wal_checkpoint(PASSIVE);", nil, nil, nil)
             sqlite3_close(db)
+        }
+
+        guard sqlite3_exec(db, "BEGIN IMMEDIATE TRANSACTION;", nil, nil, nil) == SQLITE_OK else {
+            throw BadgeError.sqlite(String(cString: sqlite3_errmsg(db)))
         }
 
         let delSQL = "DELETE FROM kvs WHERE key IN (SELECT id FROM key_tab WHERE key = ?)"
@@ -327,6 +351,10 @@ final class BadgeStore {
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw BadgeError.sqlite(String(cString: sqlite3_errmsg(db)))
         }
+        guard sqlite3_exec(db, "COMMIT;", nil, nil, nil) == SQLITE_OK else {
+            throw BadgeError.sqlite(String(cString: sqlite3_errmsg(db)))
+        }
+        committed = true
         log("cleared all app badges")
     }
 

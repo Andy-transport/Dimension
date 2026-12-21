@@ -65,7 +65,7 @@ struct InstallRouteCard: View {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.subheadline)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(.primary)
                 Text(route.support)
                     .font(.subheadline.weight(.medium))
             }

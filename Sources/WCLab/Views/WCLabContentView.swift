@@ -74,8 +74,8 @@ struct WCLabContentView: View {
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(3)
         }
-        // 上游 AccentColor 为微信 Brand_100（#07C160），只在实验室子树内保留。
-        .tint(Color(red: 0x07 / 255, green: 0xC1 / 255, blue: 0x60 / 255))
+        // 与 Dimension 主界面一致：系统蓝色 tint，底栏走原生 Liquid Glass。
+        .tint(.blue)
         .environmentObject(store)
         // 从其它 App 分享进来的配置由 RootView 的 onOpenURL 先存进
         // wclab.pendingConfigPath（Dimension 只有一个根视图接文件），
@@ -190,8 +190,7 @@ struct WCLabContentView: View {
                 Button {
                     store.reloadActiveSnapshot()
                 } label: {
-                    Label(store.isBusy ? String(localized: "Reading…") : (store.sandboxReady ? String(localized: "Reload Cache") : String(localized: "Detect and Read Cache")),
-                          systemImage: "arrow.clockwise")
+                    WCLabToolRow(icon: "arrow.clockwise", title: store.isBusy ? "Reading…" : (store.sandboxReady ? "Reload Cache" : "Detect and Read Cache"))
                 }
                 .disabled(store.isBusy)
                 .eyeCareRow()
@@ -200,7 +199,7 @@ struct WCLabContentView: View {
                     get: { store.lockAfterWrite },
                     set: { store.setLockAfterWrite($0) }
                 )) {
-                    Label("Lock Cache After Writing", systemImage: "lock")
+                    WCLabToolRow(icon: "lock", title: "Lock Cache After Writing")
                 }
                 .eyeCareRow()
 
@@ -208,7 +207,7 @@ struct WCLabContentView: View {
                     Button {
                         store.unlockCache()
                     } label: {
-                        Label("Cache Locked · Tap to Unlock", systemImage: "lock.open")
+                        WCLabToolRow(icon: "lock.open", title: "Cache Locked · Tap to Unlock")
                     }
                     .eyeCareRow()
                 }
@@ -220,7 +219,7 @@ struct WCLabContentView: View {
                 NavigationLink {
                     TopMenuOrderView()
                 } label: {
-                    Label("+ Menu", systemImage: "plus.circle")
+                    WCLabToolRow(icon: "plus.circle", title: "+ Menu")
                 }
                 .disabled(!store.sandboxReady || store.isBusy || store.dynaCfg == nil)
                 .eyeCareRow()
@@ -234,21 +233,21 @@ struct WCLabContentView: View {
                 NavigationLink {
                     WCSoundView()
                 } label: {
-                    Label("Notification Sounds", systemImage: "bell.badge")
+                    WCLabToolRow(icon: "bell.badge", title: "Notification Sounds")
                 }
                 .disabled(store.containerPath == nil || store.isBusy)
                 .eyeCareRow()
                 NavigationLink {
                     WCLaunchView()
                 } label: {
-                    Label("Launch Image", systemImage: "photo")
+                    WCLabToolRow(icon: "photo", title: "Launch Image")
                 }
                 .disabled(store.containerPath == nil || store.isBusy)
                 .eyeCareRow()
                 NavigationLink {
                     WCEggView()
                 } label: {
-                    Label("Chat Easter Eggs", systemImage: "sparkles")
+                    WCLabToolRow(icon: "sparkles", title: "Chat Easter Eggs")
                 }
                 .disabled(store.containerPath == nil || store.isBusy)
                 .eyeCareRow()
@@ -263,7 +262,7 @@ struct WCLabContentView: View {
                     NavigationLink {
                         ExperimentCategoryView(category: category)
                     } label: {
-                        Label(category.localizedTitle, systemImage: category.symbol)
+                        WCLabToolRow(icon: category.symbol, title: LocalizedStringKey(category.localizedTitle))
                     }
                     .disabled(store.isBusy)
                     .eyeCareRow()
@@ -274,7 +273,7 @@ struct WCLabContentView: View {
                 NavigationLink {
                     ConfigManagerView(onShare: { shareItem = ShareURLItem(url: $0) })
                 } label: {
-                    Label("Remote & Local Config", systemImage: "arrow.down.doc")
+                    WCLabToolRow(icon: "arrow.down.doc", title: "Remote & Local Config")
                 }
                 .disabled(store.isBusy)
                 .eyeCareRow()
@@ -283,7 +282,7 @@ struct WCLabContentView: View {
                     BatchDescFilterView()
                 } label: {
                     HStack {
-                        Label("Feature Filter", systemImage: "checklist")
+                        WCLabToolRow(icon: "checklist", title: "Feature Filter")
                         Spacer()
                         if !store.disabledFeatureIDs.isEmpty {
                             Text("\(store.disabledFeatureIDs.count) Excluded")
@@ -301,7 +300,7 @@ struct WCLabContentView: View {
                     HotUpdateView(onShare: { shareItem = ShareURLItem(url: $0) })
                 } label: {
                     HStack {
-                        Label("Manage Hot Updates", systemImage: "arrow.triangle.2.circlepath")
+                        WCLabToolRow(icon: "arrow.triangle.2.circlepath", title: "Manage Hot Updates")
                         Spacer()
                         if let ver = store.hotUpdate?.versionHex {
                             Text(ver)
@@ -318,7 +317,7 @@ struct WCLabContentView: View {
                 NavigationLink {
                     SessionLogView()
                 } label: {
-                    Label("Log", systemImage: "text.alignleft")
+                    WCLabToolRow(icon: "text.alignleft", title: "Log")
                 }
                 .eyeCareRow()
             }
@@ -674,7 +673,7 @@ struct ConfigManagerView: View {
                     Button {
                         asksApply = true
                     } label: {
-                        Label("Write to WeChat Cache", systemImage: "checkmark")
+                        WCLabToolRow(icon: "checkmark", title: "Write to WeChat Cache")
                     }
                     .disabled(!store.sandboxReady)
                     .eyeCareRow()
@@ -694,7 +693,7 @@ struct ConfigManagerView: View {
                 Button {
                     store.syncCatalog(stageForWrite: true)
                 } label: {
-                    Label("Sync Remote Config", systemImage: "icloud.and.arrow.down")
+                    WCLabToolRow(icon: "icloud.and.arrow.down", title: "Sync Remote Config")
                 }
                 .disabled(store.isBusy)
                 .eyeCareRow()
@@ -703,7 +702,7 @@ struct ConfigManagerView: View {
                     urlDraft = store.remoteURL
                     showURLSheet = true
                 } label: {
-                    Label("Set Remote URL", systemImage: "link")
+                    WCLabToolRow(icon: "link", title: "Set Remote URL")
                 }
                 .eyeCareRow()
             } header: {
@@ -716,7 +715,7 @@ struct ConfigManagerView: View {
                 Button {
                     showFileImporter = true
                 } label: {
-                    Label("Import Experiment Config", systemImage: "square.and.arrow.down")
+                    WCLabToolRow(icon: "square.and.arrow.down", title: "Import Experiment Config")
                 }
                 .disabled(store.isBusy)
                 .eyeCareRow()
@@ -724,7 +723,7 @@ struct ConfigManagerView: View {
                 Button {
                     showExportDialog = true
                 } label: {
-                    Label("Export Experiment Config", systemImage: "square.and.arrow.up")
+                    WCLabToolRow(icon: "square.and.arrow.up", title: "Export Experiment Config")
                 }
                 .disabled(store.allEntries.isEmpty || store.isBusy)
                 // 选择框挂在按钮上，iOS 26 的气泡才会指向它。
@@ -878,7 +877,7 @@ struct HotUpdateView: View {
                 Button {
                     store.refreshHotUpdateStatus()
                 } label: {
-                    Label("Check Again", systemImage: "arrow.clockwise")
+                    WCLabToolRow(icon: "arrow.clockwise", title: "Check Again")
                 }
                 .disabled(store.containerPath == nil || store.isBusy)
                 .eyeCareRow()
@@ -886,7 +885,7 @@ struct HotUpdateView: View {
                 Button {
                     if let url = store.backupHotUpdate() { onShare(url) }
                 } label: {
-                    Label("Back Up Hot Update", systemImage: "square.and.arrow.up")
+                    WCLabToolRow(icon: "square.and.arrow.up", title: "Back Up Hot Update")
                 }
                 .disabled(store.hotUpdate?.zipFileName == nil || store.isBusy)
                 .eyeCareRow()
@@ -894,7 +893,7 @@ struct HotUpdateView: View {
                 Button {
                     showPicker = true
                 } label: {
-                    Label("Restore Hot Update", systemImage: "arrow.down.doc")
+                    WCLabToolRow(icon: "arrow.down.doc", title: "Restore Hot Update")
                 }
                 .disabled(store.containerPath == nil || store.isBusy)
                 .eyeCareRow()
@@ -902,7 +901,7 @@ struct HotUpdateView: View {
                 Button(role: .destructive) {
                     asksClear = true
                 } label: {
-                    Label("Clear Hot Update", systemImage: "trash")
+                    WCLabToolRow(icon: "trash", title: "Clear Hot Update")
                 }
                 .disabled(store.hotUpdate?.hasUpdate != true || store.isBusy)
                 .eyeCareRow()

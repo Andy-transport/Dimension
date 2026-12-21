@@ -22,9 +22,6 @@ struct WCLabAboutView: View {
                 }
                 .padding(.vertical, 2)
                 .eyeCareRow()
-
-                GitHubRow(title: "WCLab", url: "https://github.com/huami1314/WCLab")
-                .eyeCareRow()
             }
 
             Section {
@@ -37,7 +34,7 @@ struct WCLabAboutView: View {
                 Button {
                     showsGuide = true
                 } label: {
-                    Label("Install Guide", systemImage: "questionmark.circle")
+                    WCLabToolRow(icon: "questionmark.circle", title: "Install Guide")
                         .foregroundStyle(Color(uiColor: .label))
                 }
                 .eyeCareRow()
@@ -61,7 +58,7 @@ struct WCLabAboutView: View {
                 NavigationLink {
                     WCLabSandboxTokenView()
                 } label: {
-                    Label("Sandbox Token", systemImage: "key.horizontal")
+                    WCLabToolRow(icon: "key.horizontal", title: "Sandbox Token")
                 }
                 .eyeCareRow()
                 Button {
@@ -90,7 +87,7 @@ struct WCLabAboutView: View {
                 NavigationLink {
                     WCLabCreditsView()
                 } label: {
-                    Label("Credits & Licenses", systemImage: "text.book.closed")
+                    WCLabToolRow(icon: "text.book.closed", title: "Credits & Licenses")
                 }
                 .eyeCareRow()
             } footer: {
@@ -147,41 +144,43 @@ struct WCLabBrandMark: View {
     var size: CGFloat = 44
 
     var body: some View {
-        Image("WCLabIconMark")
-            .resizable()
+        // 与 Dimension 主界面一致：系统色图标 + 单层原生 Liquid Glass 圆角方框
+        // （facetGlassSurface，iOS 26+ glassEffect，低版本材质回退）。
+        Image(systemName: "testtube.2")
+            .font(.system(size: size * 0.44, weight: .medium))
+            .foregroundStyle(.primary)
             .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+            .facetGlassSurface(cornerRadius: size * 0.24)
             .accessibilityHidden(true)
     }
 }
 
-// MARK: - GitHub 链接行
-
-struct GitHubRow: View {
-    let title: String
-    let url: String
-    @Environment(\.openURL) private var openURL
+/// 微信实验室行样式，与 Dimension 工具页 ToolRow 一致：
+/// 左侧玻璃圆角方框系统图标 + 标题 + 灰色副标题。
+struct WCLabToolRow: View {
+    let icon: String
+    let title: LocalizedStringKey
+    var detail: LocalizedStringKey? = nil
 
     var body: some View {
-        Button {
-            if let link = URL(string: url) { openURL(link) }
-        } label: {
-            HStack(spacing: 12) {
-                Image("GitHubMark")
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 20, height: 20)
-                    .foregroundStyle(Color(uiColor: .label))
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: 34, height: 34)
+                .facetGlassSurface(cornerRadius: 10)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .foregroundStyle(.tint)
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
-        .buttonStyle(.plain)
+        .padding(.vertical, 3)
     }
 }
 

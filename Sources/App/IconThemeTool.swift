@@ -17,6 +17,60 @@ struct IconThemeTool: View {
     @State private var restoreLayout = false
 
     var body: some View {
+        listView
+            .navigationTitle(L("Custom App Icons"))
+            .eyeCareList()
+            .navigationBarTitleDisplayMode(.inline)
+            .task { await model.refreshApps() }
+            .sheet(isPresented: $showEditor) {
+                IconThemeEditorSheet(homeApps: model.homeApps) { bundleID, title, png, hideOriginal in
+                    Task { await model.apply(bundleID: bundleID, title: title, iconPNG: png, hideOriginal: hideOriginal) }
+                }
+            }
+            .background(
+                Color.clear.sheet(isPresented: $showBatch) {
+                    IconBatchView()
+                }
+            )
+            .overlay { if model.busy { BusyOverlay(title: model.busyTitle, log: model.log) } }
+            .animation(.easeInOut(duration: 0.18), value: model.busy)
+            .alert(Brand.name, isPresented: Binding(
+                get: { model.alertMessage != nil },
+                set: { if !$0 { model.alertMessage = nil; model.offerRespring = false } }
+            )) {
+                if model.offerRespring {
+                    Button(L("Refresh SpringBoard")) {
+                        model.alertMessage = nil
+                        model.offerRespring = false
+                        app.respring()
+                    }
+                    Button(L("Later"), role: .cancel) {
+                        model.alertMessage = nil
+                        model.offerRespring = false
+                    }
+                } else {
+                    Button(L("OK")) { model.alertMessage = nil }
+                }
+            } message: {
+                Text(model.alertMessage ?? "")
+            }
+            .background(
+                Color.clear.alert(L("Restore all custom icons?"), isPresented: $confirmRestoreAll) {
+                    Button(L("Restore"), role: .destructive) {
+                        Task { await model.restoreAll(originalLayout: restoreLayout) }
+                    }
+                    Button(L("Cancel"), role: .cancel) {}
+                } message: {
+                    if restoreLayout {
+                        Text(L("Restore the first layout backup? Later Home Screen changes will be lost."))
+                    } else {
+                        Text(L("Remove only custom icons and keep your current Home Screen layout?"))
+                    }
+                }
+            )
+    }
+
+    private var listView: some View {
         List {
             Section {
                 Button {
@@ -37,27 +91,14 @@ struct IconThemeTool: View {
 
             if !model.records.isEmpty {
                 Section(L("Themed Icons")) {
-                    ForEach(model.records) { rec in
-                        HStack(spacing: 12) {
-                            IconThumb(data: IconThemeStore.shared.thumbnailData(for: rec))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(rec.title)
-                                    .font(.body.weight(.medium))
-                                    .lineLimit(1)
-                                Text(rec.bundleID)
-                                    .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 8)
-                            Button(L("Restore"), role: .destructive) {
-                                Task { await model.restore(rec) }
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .disabled(model.busy)
+                    ForEach(model.records) { (rec: ThemedIconRecord) in
+                        ThemedIconRowView(
+                            record: rec,
+                            thumbnail: IconThemeStore.shared.thumbnailData(for: rec),
+                            busy: model.busy
+                        ) {
+                            Task { await model.restore(rec) }
                         }
-                        .padding(.vertical, 3)
                         .eyeCareRow()
                     }
                 }
@@ -85,56 +126,36 @@ struct IconThemeTool: View {
                 }
             }
         }
-        .navigationTitle(L("Custom App Icons"))
-        .eyeCareList()
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await model.refreshApps() }
-        .sheet(isPresented: $showEditor) {
-            IconThemeEditorSheet(homeApps: model.homeApps) { bundleID, title, png, hideOriginal in
-                Task { await model.apply(bundleID: bundleID, title: title, iconPNG: png, hideOriginal: hideOriginal) }
+    }
+}
+
+private struct ThemedIconRowView: View {
+    let record: ThemedIconRecord
+    let thumbnail: Data?
+    let busy: Bool
+    let onRestore: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            IconThumb(data: thumbnail)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(record.title)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                Text(record.bundleID)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
+            Spacer(minLength: 8)
+            Button(L("Restore"), role: .destructive) {
+                onRestore()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(busy)
         }
-        .background(
-            Color.clear.sheet(isPresented: $showBatch) {
-                IconBatchView()
-            }
-        )
-        .overlay { if model.busy { BusyOverlay(title: model.busyTitle, log: model.log) } }
-        .animation(.easeInOut(duration: 0.18), value: model.busy)
-        .alert(Brand.name, isPresented: Binding(
-            get: { model.alertMessage != nil },
-            set: { if !$0 { model.alertMessage = nil; model.offerRespring = false } }
-        )) {
-            if model.offerRespring {
-                Button(L("Refresh SpringBoard")) {
-                    model.alertMessage = nil
-                    model.offerRespring = false
-                    app.respring()
-                }
-                Button(L("Later"), role: .cancel) {
-                    model.alertMessage = nil
-                    model.offerRespring = false
-                }
-            } else {
-                Button(L("OK")) { model.alertMessage = nil }
-            }
-        } message: {
-            Text(model.alertMessage ?? "")
-        }
-        .background(
-            Color.clear.alert(L("Restore all custom icons?"), isPresented: $confirmRestoreAll) {
-                Button(L("Restore"), role: .destructive) {
-                    Task { await model.restoreAll(originalLayout: restoreLayout) }
-                }
-                Button(L("Cancel"), role: .cancel) {}
-            } message: {
-                if restoreLayout {
-                    Text(L("Restore the first layout backup? Later Home Screen changes will be lost."))
-                } else {
-                    Text(L("Remove only custom icons and keep your current Home Screen layout?"))
-                }
-            }
-        )
+        .padding(.vertical, 3)
     }
 }
 

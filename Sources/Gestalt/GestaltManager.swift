@@ -26,6 +26,13 @@ final class GestaltManager: ObservableObject {
     @Published private(set) var lastError: String?
     /// App Group diagnostic from the last connect attempt.
     @Published private(set) var appGroupDiagnostic: String?
+    /// When the current/last connect attempt started, shown on the page so
+    /// a tap always produces visible feedback with a timestamp.
+    @Published private(set) var connectStartedAt: Date?
+    /// Human-readable outcome of the last connect attempt (success/failure),
+    /// kept on the page permanently until the next attempt.
+    @Published private(set) var connectOutcome: String?
+    private var connectGeneration = 0
     @Published var isRespringing = false
     @Published var needsRespring = false
     @Published var choices: [String: PresetChoice] = [:]
@@ -338,25 +345,60 @@ final class GestaltManager: ObservableObject {
         }
     }
 
+    /// Synchronous UI feedback: call from the button action itself so the
+    /// page shows 连接中 + start time in the same frame as the tap, before
+    /// any async work is scheduled.
+    func markConnecting() {
+        connectStartedAt = Date()
+        connectOutcome = nil
+        lastError = nil
+        status = "Checking device access…"
+    }
+
     func connect(showErrorAlert: Bool = true) async {
         guard !isBusy else { return }
-        isBusy = true; status = "Checking device access…"; lastError = nil
+        isBusy = true
+        if connectStartedAt == nil || connectOutcome != nil { markConnecting() }
+        connectGeneration += 1
+        let generation = connectGeneration
         let groups = GXEntitlementsReader.usableAppGroups()
         appGroupDiagnostic = groups.isEmpty
             ? "签名里没有可用的 App Group，worse_query 无法读取。请用带 App Group 的证书重签（全能签里开启 App Group）。"
             : "签名 App Group：\(groups.count) 个"
         log("[read] Starting MobileGestalt access; app groups: \(groups.count)")
-        defer { isBusy = false }
+        defer { if generation == connectGeneration { isBusy = false } }
         do {
-            let result = try await files.loadDevice()
+            // worse_query is a synchronous exploit call inside the file-store
+            // actor; if it hangs (patched OS), race it against a 15s timeout
+            // so the page reports a timeout instead of spinning forever.
+            let store = files
+            let result = try await withThrowingTaskGroup(of: DocumentSnapshot.self) { group in
+                group.addTask { try await store.loadDevice() }
+                group.addTask {
+                    try await Task.sleep(nanoseconds: 15_000_000_000)
+                    throw GestaltFailure("读取超时（15 秒）：worse_query 没有返回，当前系统可能已封堵该通道（官方支持 27.0–27.3 beta 1）。可重试；若反复超时请重启 App 后再试。")
+                }
+                guard let first = try await group.next() else {
+                    throw GestaltFailure("读取失败：没有返回结果。")
+                }
+                group.cancelAll()
+                return first
+            }
+            guard generation == connectGeneration else { return }
             accept(result); deviceAccessible = true; status = "Device connected"; lastError = nil
+            connectOutcome = "读取成功 · \(Date.now.formatted(date: .omitted, time: .standard))"
             log("[read] plist: \(result.data.count) bytes")
             for line in summarize(result.document) { log("[read] " + line) }
             log(L("Device connected"))
         } catch {
+            guard generation == connectGeneration else { return }
             deviceAccessible = false; status = "Device access unavailable"
             lastError = error.localizedDescription
+            connectOutcome = "读取失败 · \(Date.now.formatted(date: .omitted, time: .standard))"
             if showErrorAlert { failed(error) } else { log(error.localizedDescription) }
+            // On timeout the actor may still be blocked inside worse_query;
+            // reloadBackups would queue behind it and hang, so skip it.
+            if error.localizedDescription.contains("读取超时") { return }
         }
         await reloadBackups()
     }

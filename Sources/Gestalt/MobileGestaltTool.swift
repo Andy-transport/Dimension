@@ -10,25 +10,21 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct MobileGestaltTool: View {
-    @EnvironmentObject private var appModel: AppModel
     // Lazily created only after the user taps Connect/Import on the intro
     // screen: entering this page must never run worse_query by itself
     // (1.1.7 auto-connected in .task and crashed on tap for the user).
+    // NOTE: the manager must be observed by MobileGestaltMainView via
+    // @ObservedObject. Holding it only in @State here (1.1.8/1.1.9) meant
+    // isBusy/lastError/hasDocument changes never re-rendered the page:
+    // it stayed on 未读取 with greyed presets and no failure section.
     @State private var model: GestaltManager?
-    @State private var sharesFile: TemporaryExport?
-    @State private var showsChanges = false
-    @State private var asksRespring = false
-    @State private var asksImportedRestore = false
-    @State private var showsImporter = false
-    @State private var importOffer: PlistImportOffer?
-    @State private var showsImportConfirmation = false
-    @State private var didStartConnect = false
     @State private var pendingConnect = false
+    @State private var pendingImport = false
 
     var body: some View {
         Group {
             if let model {
-                mainList(model)
+                MobileGestaltMainView(model: model, autoConnect: pendingConnect, autoImport: pendingImport)
             } else {
                 introList
             }
@@ -56,14 +52,19 @@ struct MobileGestaltTool: View {
                     .eyeCareRow()
             }
             Section {
-                Button { pendingConnect = true; model = GestaltManager() } label: {
+                Button {
+                    let manager = GestaltManager()
+                    manager.markConnecting()
+                    pendingConnect = true
+                    model = manager
+                } label: {
                     Label("连接并读取 MobileGestalt", systemImage: "cpu")
                 }
                 .eyeCareRow()
                 Button {
                     pendingConnect = false
+                    pendingImport = true
                     model = GestaltManager()
-                    showsImporter = true
                 } label: {
                     Label(L("Import Plist"), systemImage: "square.and.arrow.down")
                 }
@@ -76,7 +77,23 @@ struct MobileGestaltTool: View {
         .eyeCareList()
     }
 
-    private func mainList(_ model: GestaltManager) -> some View {
+}
+
+private struct MobileGestaltMainView: View {
+    @ObservedObject var model: GestaltManager
+    @EnvironmentObject private var appModel: AppModel
+    let autoConnect: Bool
+    let autoImport: Bool
+    @State private var sharesFile: TemporaryExport?
+    @State private var showsChanges = false
+    @State private var asksRespring = false
+    @State private var asksImportedRestore = false
+    @State private var showsImporter = false
+    @State private var importOffer: PlistImportOffer?
+    @State private var showsImportConfirmation = false
+    @State private var didStartConnect = false
+
+    var body: some View {
         List {
             Section {
                 Label("修改 MobileGestalt 可能导致系统不稳定、功能异常，严重时需要恢复设备。写入前会自动备份，请先导出一份原始 plist 保存到电脑。", systemImage: "exclamationmark.triangle")
@@ -94,14 +111,26 @@ struct MobileGestaltTool: View {
                     .eyeCareRow()
                 LabeledContent("iOS", value: UIDevice.current.systemVersion)
                     .eyeCareRow()
-                LabeledContent(L("Status"), value: model.isBusy ? "连接中…" : model.hasDocument ? L(model.sourceIsDevice ? "Connected" : "Local File") : model.lastError != nil ? "读取失败" : L("Not Loaded"))
+                LabeledContent(L("Status"), value: (model.isBusy || (model.connectStartedAt != nil && model.connectOutcome == nil)) ? "连接中…" : model.hasDocument ? L(model.sourceIsDevice ? "Connected" : "Local File") : model.lastError != nil ? "读取失败" : L("Not Loaded"))
                     .eyeCareRow()
-                if model.isBusy {
+                if let started = model.connectStartedAt {
+                    LabeledContent("上次尝试", value: started.formatted(date: .omitted, time: .standard))
+                        .eyeCareRow()
+                }
+                if model.isBusy || (model.connectStartedAt != nil && model.connectOutcome == nil) {
                     HStack(spacing: 8) {
                         ProgressView()
-                        Text("正在读取 MobileGestalt…").font(.footnote).foregroundStyle(.secondary)
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text("正在读取 MobileGestalt…已用 \(max(0, Int(context.date.timeIntervalSince(model.connectStartedAt ?? context.date)))) 秒（15 秒超时）")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                     .eyeCareRow()
+                } else if let outcome = model.connectOutcome {
+                    Label(outcome, systemImage: model.lastError == nil ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(model.lastError == nil ? .green : .red)
+                        .eyeCareRow()
                 }
                 if let document = model.working {
                     LabeledContent("CacheExtra", value: String(document.extra.count))
@@ -109,7 +138,7 @@ struct MobileGestaltTool: View {
                 }
             }
 
-            if let lastError = model.lastError, !model.hasDocument {
+            if let lastError = model.lastError, !model.isBusy {
                 Section("读取失败") {
                     Label(lastError, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
@@ -135,7 +164,7 @@ struct MobileGestaltTool: View {
             }
 
             Section {
-                Button { Task { await model.connect() } } label: {
+                Button { model.markConnecting(); Task { await model.connect() } } label: {
                     Label(L(model.isBusy ? "Reading…" : model.hasDocument ? "Read Again" : "Read MobileGestalt"), systemImage: "arrow.clockwise")
                 }
                 .disabled(model.isBusy || model.changeCount > 0)
@@ -238,6 +267,7 @@ struct MobileGestaltTool: View {
         .navigationTitle("MobileGestalt")
         .eyeCareList()
         .environmentObject(model)
+        .onAppear { if autoImport { showsImporter = true } }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if model.isBusy { ProgressView() }
@@ -247,9 +277,8 @@ struct MobileGestaltTool: View {
             // Runs only after the user tapped Connect on the intro screen
             // (model is nil until then). Import-only entry skips the device
             // read so importing never triggers worse_query either.
-            guard !didStartConnect, pendingConnect else { return }
+            guard !didStartConnect, autoConnect else { return }
             didStartConnect = true
-            pendingConnect = false
             await model.reloadBackups()
             await model.connect()
         }

@@ -93,7 +93,7 @@ WATCH_DIR="$APP_DIR/Watch/TietongWatch.app"
 mkdir -p "$WATCH_DIR"
 xcrun -sdk watchos swiftc -target arm64-apple-watchos10.0 -O -parse-as-library \
   -module-name TietongWatch \
-  -framework SwiftUI -framework Foundation -framework Compression \
+  -framework SwiftUI -framework Foundation -lcompression \
   app/WatchApp.swift app/Models.swift app/OfflineData.swift \
   -o "$WATCH_DIR/TietongWatch"
 cp app/WatchInfo.plist "$WATCH_DIR/Info.plist"

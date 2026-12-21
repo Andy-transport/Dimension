@@ -54,7 +54,7 @@ targets:
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
         GENERATE_INFOPLIST_FILE: NO
-        OTHER_LDFLAGS: "-Wl,-no_compact_unwind -lz -lsqlite3"
+        OTHER_LDFLAGS: "-Wl,-no_compact_unwind -lz -lsqlite3 -framework AppleArchive"
 
   FacetWidgets:
     type: app-extension

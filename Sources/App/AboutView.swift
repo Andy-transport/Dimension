@@ -118,7 +118,7 @@ struct CreditsView: View {
               url: "https://github.com/Jond-ie/ResSet27"),
         .init(name: "应用数据管理 WQManager（备份恢复与缓存清理）", author: "hseons · 木木", license: "GPL-3.0",
               url: "https://github.com/hseons/WQManager"),
-        .init(name: "MobileGestalt（GestaltEdit，地区代码一键修改与字段编辑）", author: "frs0n", license: "GPL-3.0",
+        .init(name: "MobileGestalt（GestaltEdit，灵动岛/调整预设/PosterBoard/地区代码/字段编辑）", author: "frs0n", license: "GPL-3.0",
               url: "https://github.com/frs0n/GestaltEdit"),
         .init(name: "直板也要玻璃 GlassForSlabs（按应用开液态玻璃）", author: "VincentGan260", license: "GPL-3.0",
               url: "https://github.com/VincentGan260/GlassForSlabs"),

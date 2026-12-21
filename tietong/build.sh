@@ -88,6 +88,28 @@ test -f "$APP_DIR/Tietong" || { echo "ERROR binary missing" >&2; exit 1; }
 file "$APP_DIR/Tietong"
 plutil -extract CFBundleIdentifier raw "$APP_DIR/Info.plist"
 plutil -extract CFBundleDisplayName raw "$APP_DIR/Info.plist"
+# Watch app (watchOS 10+, offline train query, shares trains.json.gz)
+WATCH_DIR="$APP_DIR/Watch/TietongWatch.app"
+mkdir -p "$WATCH_DIR"
+xcrun -sdk watchos swiftc -target arm64-apple-watchos10.0 -O -parse-as-library \
+  -module-name TietongWatch \
+  -framework SwiftUI -framework Foundation -framework Compression \
+  app/WatchApp.swift app/Models.swift app/OfflineData.swift \
+  -o "$WATCH_DIR/TietongWatch"
+cp app/WatchInfo.plist "$WATCH_DIR/Info.plist"
+cp "$APP_DIR/trains.json.gz" "$WATCH_DIR/trains.json.gz"
+cp -R app/en.lproj app/zh-Hans.lproj "$WATCH_DIR/"
+rm -rf /tmp/WatchAssets.xcassets
+mkdir -p /tmp/WatchAssets.xcassets/AppIcon.appiconset
+cp "$APP_DIR/AppIcon1024.png" /tmp/WatchAssets.xcassets/AppIcon.appiconset/AppIcon1024.png
+cat > /tmp/WatchAssets.xcassets/AppIcon.appiconset/Contents.json <<'JSONW'
+{"images":[{"filename":"AppIcon1024.png","idiom":"universal","platform":"watchos","size":"1024x1024"}],"info":{"author":"xcode","version":1}}
+JSONW
+xcrun actool --compile "$WATCH_DIR" --platform watchos --minimum-deployment-target 10.0 --app-icon AppIcon --output-partial-info-plist /tmp/watch-partial-info.plist /tmp/WatchAssets.xcassets
+test -f "$WATCH_DIR/Assets.car" || { echo "ERROR Watch Assets.car missing" >&2; exit 1; }
+test -f "$WATCH_DIR/TietongWatch" || { echo "ERROR Watch binary missing" >&2; exit 1; }
+file "$WATCH_DIR/TietongWatch"
+plutil -extract CFBundleIdentifier raw "$WATCH_DIR/Info.plist"
 find "$APP_DIR" -type f | sort || true
 cd build
 zip -qr "../artifacts/Tuxing-1.0.0-unsigned.ipa" Payload

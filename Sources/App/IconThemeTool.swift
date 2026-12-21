@@ -112,6 +112,7 @@ struct IconThemeTool: View {
                             confirmRestoreAll = true
                         }
                         .disabled(model.busy)
+                        .eyeCareRow()
                     }
                     if model.hasLayoutBackup {
                         Button(role: .destructive) {
@@ -121,8 +122,8 @@ struct IconThemeTool: View {
                             Label(L("Restore All & Original Layout"), systemImage: "arrow.uturn.backward")
                         }
                         .disabled(model.busy)
+                        .eyeCareRow()
                     }
-                    .eyeCareRow()
                 }
             }
         }

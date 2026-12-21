@@ -118,6 +118,8 @@ struct CreditsView: View {
               url: "https://github.com/Jond-ie/ResSet27"),
         .init(name: "GestaltX（MobileGestalt）", author: "huamidev (huami1314)", license: "GPL-3.0",
               url: "https://github.com/huami1314/GestaltX"),
+        .init(name: "直板也要玻璃 GlassForSlabs（按应用开液态玻璃）", author: "VincentGan260", license: "GPL-3.0",
+              url: "https://github.com/VincentGan260/GlassForSlabs"),
         .init(name: "worse_query", author: "forcequitOS / Taj C", license: "GPL-3.0",
               url: "https://github.com/forcequitOS/worse_query"),
         .init(name: "NeoSpring", author: "rooootdev · neonmodder123 · skadz108", license: "GPL-3.0",

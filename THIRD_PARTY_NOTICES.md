@@ -14,6 +14,8 @@ Facet incorporates ideas, protocols, or code adapted from the following open-sou
   - https://github.com/Jond-ie/ResSet27
 - **GestaltX** — `huamidev` (`huami1314`), MobileGestalt editor adapted into Dimension (presets, CacheExtra field editor, backups, plist import/export), licensed under **GPL-3.0**. Public MobileGestalt key mappings cross-checked against MGKeys, Nugget and mond.
   - https://github.com/huami1314/GestaltX
+- **GlassForSlabs （直板也要玻璃）** — `VincentGan260`, per-app Liquid Glass toggles adapted into Dimension (ZB*Store data layer for WeChat/QQ/WeCom/X/JD/Weibo/Taobao/Bilibili/Dianping/Xiaohongshu/TikTok, v2.1.1), licensed under **GPL-3.0**. Sandbox access reuses Dimension's existing hotd0g / worse_query channels instead of the upstream IoSBosed routing layer. WeChat module integrates the WCLab experiment-cache engine; Weibo module reuses WBDuoGlass experiment keys.
+  - https://github.com/VincentGan260/GlassForSlabs
 - **worse_query** — Copyright (C) 2026 Taj C (`forcequitOS`), sandbox-escape access used by the MobileGestalt tool, licensed under **GPL-3.0**.
   - https://github.com/forcequitOS/worse_query
 

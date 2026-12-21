@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.1.9"
-    CURRENT_PROJECT_VERSION: "10"
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "11"
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
@@ -54,7 +54,7 @@ targets:
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
         GENERATE_INFOPLIST_FILE: NO
-        OTHER_LDFLAGS: "-Wl,-no_compact_unwind"
+        OTHER_LDFLAGS: "-Wl,-no_compact_unwind -lz -lsqlite3"
 
   FacetWidgets:
     type: app-extension

@@ -5,3 +5,5 @@
 #import "GXMobileGestaltImage.h"
 #import "GXDeviceIdentity.h"
 #import "CCBitmapWriter.h"
+#import "ZBStores.h"
+#import "ZBBackend.h"

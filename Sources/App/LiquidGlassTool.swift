@@ -213,6 +213,37 @@ final class LiquidGlassModel: ObservableObject {
         }
     }
 
+    /// 一键去黑边是否已全部生效（以当前页面状态为准）。
+    var isBlackEdgeRemoved: Bool {
+        toggles["SBDisableSpecularEverywhere"] == true
+            && toggles["SBExcludeAllClearGlassShadows"] == true
+            && customBorderOpacity && borderOpacity == 0
+            && customSpecularOpacity && specularOpacity == 0
+    }
+
+    /// 一键去黑边：全局去亮边 + 去透明玻璃黑影 + 边框/高光透明度归零，立即应用。
+    /// 单调边框透明度去不掉折射暗边，四项一起关才有效（用户真机反馈）。
+    func removeBlackEdges() async {
+        guard !busy else { return }
+        toggles["SBDisableSpecularEverywhere"] = true
+        toggles["SBExcludeAllClearGlassShadows"] = true
+        customBorderOpacity = true
+        borderOpacity = 0
+        customSpecularOpacity = true
+        specularOpacity = 0
+        await apply()
+    }
+
+    /// 只把一键去黑边涉及的四项还原为系统默认，不动其他液态玻璃开关。
+    func restoreBlackEdgeDefaults() async {
+        guard !busy else { return }
+        toggles["SBDisableSpecularEverywhere"] = false
+        toggles["SBExcludeAllClearGlassShadows"] = false
+        customBorderOpacity = false
+        customSpecularOpacity = false
+        await apply()
+    }
+
     func restoreOriginal() async {
         guard !busy else { return }
         busy = true
@@ -271,6 +302,29 @@ struct LiquidGlassTool: View {
 
     var body: some View {
         List {
+            Section {
+                Button {
+                    Task { await model.removeBlackEdges() }
+                } label: {
+                    Label(L("One-Tap Black Edge Removal"), systemImage: "wand.and.sparkles")
+                        .fontWeight(.semibold)
+                }
+                .disabled(model.busy)
+                .eyeCareRow()
+
+                Button {
+                    Task { await model.restoreBlackEdgeDefaults() }
+                } label: {
+                    Label(L("Restore Black Edge Defaults"), systemImage: "arrow.uturn.backward")
+                }
+                .disabled(model.busy)
+                .eyeCareRow()
+            } header: {
+                Text(L("One-Tap Black Edge Removal"))
+            } footer: {
+                Text(L("Turns on global rim-highlight removal and clear-glass shadow removal, and sets border and highlight opacity to 0. Applies immediately; refresh SpringBoard after. Restore only resets these four items."))
+            }
+
             Section {
                 LiquidGlassLivePreview(
                     disabled: model.toggles["com.apple.SwiftUI.DisableSolarium"] ?? false,

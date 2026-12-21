@@ -1265,6 +1265,9 @@
 "Reboot your device after tapping Apply so SpringBoard and UIKit apps reload .GlobalPreferences.plist." = "点击「应用」后请重启手机，以便 SpringBoard 与各 UIKit 应用重新加载 .GlobalPreferences.plist。";
 "Reset Liquid Glass switches" = "重置全部液态玻璃设置";
 "Reset all Liquid Glass switches to system defaults?" = "将全部液态玻璃设置恢复为系统默认？";
+"Turns on global rim-highlight removal and clear-glass shadow removal, and sets border and highlight opacity to 0. Applies immediately; refresh SpringBoard after. Restore only resets these four items." = "一次打开全局去亮边、去透明玻璃黑影，并把边框与高光透明度设为 0。点按即应用，完成后注销刷新主屏幕；还原只重置这四项。";
+"Restore Black Edge Defaults" = "还原黑边默认";
+"One-Tap Black Edge Removal" = "一键去黑边";
 "Notifications" = "通知与弹窗";
 "Home Screen" = "主屏幕与动画";
 "Single-tap status bar opens Control Center" = "单击状态栏直接打开控制中心";

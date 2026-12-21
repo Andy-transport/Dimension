@@ -770,6 +770,9 @@
 "Reboot your device after tapping Apply so SpringBoard and UIKit apps reload .GlobalPreferences.plist." = "Reboot your device after tapping Apply so SpringBoard and UIKit apps reload .GlobalPreferences.plist.";
 "Reset Liquid Glass switches" = "Reset Liquid Glass switches";
 "Reset all Liquid Glass switches to system defaults?" = "Reset all Liquid Glass switches to system defaults?";
+"Turns on global rim-highlight removal and clear-glass shadow removal, and sets border and highlight opacity to 0. Applies immediately; refresh SpringBoard after. Restore only resets these four items." = "Turns on global rim-highlight removal and clear-glass shadow removal, and sets border and highlight opacity to 0. Applies immediately; refresh SpringBoard after. Restore only resets these four items.";
+"Restore Black Edge Defaults" = "Restore Black Edge Defaults";
+"One-Tap Black Edge Removal" = "One-Tap Black Edge Removal";
 "Notifications" = "Notifications";
 "Home Screen" = "Home Screen";
 "Single-tap status bar opens Control Center" = "Single-tap status bar opens Control Center";

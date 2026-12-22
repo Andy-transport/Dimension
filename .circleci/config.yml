@@ -53,8 +53,8 @@ jobs:
             ls -R Payload/Vitrea.app/PlugIns
             ls Payload/Vitrea.app/AppIcon*.png
             /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundleAlternateIcons' Payload/Vitrea.app/Info.plist
-            zip -qr artifacts/Dimension_1.3.0.ipa Payload
-            ls -lh artifacts/Dimension_1.3.0.ipa
+            zip -qr artifacts/Dimension_1.3.1.ipa Payload
+            ls -lh artifacts/Dimension_1.3.1.ipa
       - store_artifacts:
           path: artifacts
           destination: vitrea-ipa

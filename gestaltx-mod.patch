@@ -2145,7 +2145,7 @@ index 56ab6d5..fbf2048 100644
  }
  #endif
 diff --git a/Native/DeviceConsole/src/device/mod.rs b/Native/DeviceConsole/src/device/mod.rs
-index 3404fe1..2ffd0b5 100644
+index 3404fe1..cc083a5 100644
 --- a/Native/DeviceConsole/src/device/mod.rs
 +++ b/Native/DeviceConsole/src/device/mod.rs
 @@ -19,6 +19,7 @@ use idevice::provider::{IdeviceProvider, TcpProvider};
@@ -2171,7 +2171,7 @@ index 3404fe1..2ffd0b5 100644
 +/// pairing file and tunnel/session path — no second pairing flow, no
 +/// exit/crash trick, no private reboot syscall. Errors are returned verbatim
 +/// so the UI can tell the user to pair first instead of pretending success.
-+pub fn run_restart(token: CancelToken, pairing_path: String) -> Result<(), String> {
++pub fn run_restart(token: Arc<CancelToken>, pairing_path: String) -> Result<(), String> {
 +    run_with_large_stack("gx_device_restart", move || {
 +        idevice_ffi::run_sync_local(async move {
 +            let pairing_bytes = std::fs::read(&pairing_path).map_err(|e| {

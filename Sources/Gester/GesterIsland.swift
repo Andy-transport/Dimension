@@ -4,7 +4,7 @@
 //  灵动岛专用 Gester 通道：逃逸引擎 BQCore（sasobhabha/Gester，MIT，
 //  署名见 LICENSE-Gester-MIT.txt 与 THIRD_PARTY_NOTICES.md）。
 //  仅保留灵动岛功能——开/关支持标记 + ArtworkDeviceSubType 布局，
-//  其余 MobileGestalt 开关/PosterBoard/字段仍走 worse_query 原通道。
+//  其余 MobileGestalt 预设/字段走 GestaltX 编辑器的 worse_query 通道。
 //  需要签名带 App Group（BQGroupID 从签名 entitlements 读取，
 //  与 worse_query 同一要求）；无 App Group 时 Gester 的 class-2
 //  父目录回退默认关闭（移动自身 Library 有被杀风险，不自动启用）。

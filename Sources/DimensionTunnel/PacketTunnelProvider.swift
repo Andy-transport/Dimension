@@ -1,7 +1,7 @@
 // 内置隧道：基于 DimensionTunnel（SideStore Team，StosVPN License）DimensionTunnel 代码，
 // 改名为 DimensionTunnel 扩展随 Dimension 安装。完整许可见 LICENSE-DimensionTunnel-StosVPN.txt。
 //
-//  PacketDimensionTunnelider.swift
+//  PacketTunnelProvider.swift
 //  DimensionTunnel
 //
 //  Created by Stossy11 on 28/03/2025.
@@ -20,7 +20,7 @@ private func tunnelLog(_ message: @autoclosure () -> String) {
 }
 
 
-class PacketDimensionTunnelider: NEPacketDimensionTunnelider {
+class PacketTunnelProvider: NEPacketTunnelProvider {
     var tunnelIfaceIP: String = TunnelConstants.defaultIfaceIP
     var tunnelPeerIP: String = TunnelConstants.defaultPeerIP
     
@@ -34,7 +34,7 @@ class PacketDimensionTunnelider: NEPacketDimensionTunnelider {
         }
         
         let providerConfiguration =
-            (protocolConfiguration as? NEDimensionTunneliderProtocol)?.providerConfiguration
+            (protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
 
         if let ifaceIp = options?[TunnelConstants.ifaceIPConfigurationKey] as? String
             ?? providerConfiguration?[TunnelConstants.ifaceIPConfigurationKey] as? String {

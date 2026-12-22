@@ -30,6 +30,7 @@ targets:
         excludes:
           - Widgets/**
           - DimensionTunnel/**
+          - VirtualLocation/Features/Map/RootView.swift
           - Resources/Manifests/**
       # Sticker manifest JSON embedded as a folder (images load online)
       - path: Sources/Resources/Manifests

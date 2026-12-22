@@ -286,6 +286,7 @@ final class PairCallbackBox: @unchecked Sendable {
     weak var owner: PairOnDeviceService?
 }
 
+@available(iOS 18.0, *)
 private func pinDisplayTrampoline(pin: UnsafePointer<CChar>?, context: UnsafeMutableRawPointer?) {
     guard let pin, let context else { return }
     let value = String(cString: pin)
@@ -293,6 +294,7 @@ private func pinDisplayTrampoline(pin: UnsafePointer<CChar>?, context: UnsafeMut
     DispatchQueue.main.async { box.owner?.handlePIN(value) }
 }
 
+@available(iOS 18.0, *)
 private func listeningTrampoline(
     port: UInt16,
     serviceIdentifier: UnsafePointer<CChar>?,
@@ -328,6 +330,7 @@ private func listeningTrampoline(
     }
 }
 
+@available(iOS 18.0, *)
 private func connectedTrampoline(context: UnsafeMutableRawPointer?) {
     guard let context else { return }
     let box = Unmanaged<PairCallbackBox>.fromOpaque(context).takeUnretainedValue()

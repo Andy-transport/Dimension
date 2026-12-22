@@ -52,7 +52,7 @@ enum GesterIsland {
             extra.removeValue(forKey: islandKey)
         }
         root["CacheExtra"] = extra
-        guard BQSaveGestalt(root as [AnyHashable: Any], &err) else {
+        guard BQSaveGestalt(NSDictionary(dictionary: root) as! [AnyHashable: Any], &err) else {
             throw GEError.message("Gester 写入 MobileGestalt 失败：\(err as String? ?? "未知错误")。")
         }
         // 写后重读校验目标字段。

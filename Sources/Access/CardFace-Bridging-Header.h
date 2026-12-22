@@ -14,3 +14,4 @@
 #import "WCLabHotUpdate.h"
 #import "WCLabDynaCfg.h"
 #import "WQMRootViewController.h"
+#import "BQCore.h"

@@ -13,7 +13,7 @@ index ddd6129..58c76c5 100644
                  }.padding(.vertical, 6)
                  Link(destination: GestaltBrand.projects) {
 diff --git a/GestaltX/ContentView.swift b/GestaltX/ContentView.swift
-index a9ced3a..6d6c2a4 100644
+index a9ced3a..5852dc6 100644
 --- a/GestaltX/ContentView.swift
 +++ b/GestaltX/ContentView.swift
 @@ -26,6 +26,8 @@ struct ContentView: View {
@@ -44,7 +44,27 @@ index a9ced3a..6d6c2a4 100644
          .alert(L("Import Plist"), isPresented: $showsImportConfirmation) {
              Button(L("Cancel"), role: .cancel) {
                  if let offer = importOffer { model.discardImport(offer) }
-@@ -415,6 +429,26 @@ struct ContentView: View {
+@@ -358,6 +372,19 @@ struct ContentView: View {
+                     Label(L(model.isBusy ? "Reading…" : model.hasDocument ? "Read Again" : "Read MobileGestalt"), systemImage: "arrow.clockwise")
+                 }.disabled(model.isBusy || model.changeCount > 0)
+             }
++            if let summary = model.readFailureSummary, !model.hasDocument {
++                // 改版追加：读取失败原因摘要 + 重新读取重试入口。
++                Section(L("Read Failure")) {
++                    Text(summary).font(.caption).foregroundStyle(.secondary)
++                        .textSelection(.enabled)
++                    Button { Task { await model.connect() } } label: {
++                        Label(L("Read Again"), systemImage: "arrow.clockwise")
++                    }.disabled(model.isBusy || model.changeCount > 0)
++                    NavigationLink { SessionLogView() } label: {
++                        Label(L("Log"), systemImage: "text.alignleft")
++                    }
++                }
++            }
+             Section(L("Device Pairing")) {
+                 NavigationLink { DeviceConnectionView() } label: {
+                     Label(L("Pairing & Device Connection"), systemImage: "link.badge.plus")
+@@ -415,6 +442,26 @@ struct ContentView: View {
                      .disabled(!model.hasDocument || model.isBusy)
                  Button { asksRespring = true } label: { Label(L("Respring"), systemImage: "arrow.trianglehead.2.clockwise.rotate.90") }
                      .disabled(model.isBusy)
@@ -71,7 +91,7 @@ index a9ced3a..6d6c2a4 100644
              }
              if model.needsRespring {
                  Section { Label(L("Some changes require a device restart."), systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary) }
-@@ -437,11 +471,16 @@ struct CategoryView: View {
+@@ -437,11 +484,16 @@ struct CategoryView: View {
                  Section {
                      Picker(L("Dynamic Island Layout"), selection: $model.subtype) {
                          Text(L("Keep Current")).tag(0)
@@ -88,7 +108,7 @@ index a9ced3a..6d6c2a4 100644
                      }
                      .onChange(of: model.subtype) { _, value in if value != 0 { model.choices["dynamicIsland"] = .keep } }
                      if let error = model.artworkEditingError {
-@@ -471,23 +510,20 @@ struct CategoryView: View {
+@@ -471,23 +523,20 @@ struct CategoryView: View {
                      }
                  }
                  Section {
@@ -118,7 +138,7 @@ index a9ced3a..6d6c2a4 100644
                  }
                  Section {
                      Picker(L("Model Number"), selection: $model.modelID) {
-@@ -682,6 +718,10 @@ struct FieldsView: View {
+@@ -682,6 +731,10 @@ struct FieldsView: View {
                              VStack(alignment: .leading, spacing: 6) {
                                  HStack(alignment: .firstTextBaseline) {
                                      Text(key).font(.system(.subheadline, design: .monospaced)).foregroundStyle(.primary).lineLimit(2)
@@ -129,7 +149,7 @@ index a9ced3a..6d6c2a4 100644
                                      Spacer(minLength: 4)
                                      if let value = model.preview?.extra[key] {
                                          Text(L(PlistValueKind.detect(value).rawValue)).font(.caption2).foregroundStyle(Color.gestaltAccent)
-@@ -690,7 +730,11 @@ struct FieldsView: View {
+@@ -690,7 +743,11 @@ struct FieldsView: View {
                                  Text(valueText(key)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                              }.padding(.vertical, 5)
                          }
@@ -275,22 +295,25 @@ index 9c79bdb..788bb05 100644
          guard originallyAbsentKeys.allSatisfy({ edited.extra[$0] == nil }) else {
              throw GestaltFailure("The selected added fields must be removed before applying.")
 diff --git a/GestaltX/GestaltManager.swift b/GestaltX/GestaltManager.swift
-index f712c8e..4bf3e59 100644
+index f712c8e..7bbadf7 100644
 --- a/GestaltX/GestaltManager.swift
 +++ b/GestaltX/GestaltManager.swift
-@@ -23,9 +23,10 @@ final class GestaltManager: ObservableObject {
+@@ -23,9 +23,13 @@ final class GestaltManager: ObservableObject {
      @Published private(set) var logs: [String] = []
      @Published var message: String?
      @Published var isRespringing = false
 +    /// 改版追加：强制重启（整机）进行中，与注销（SpringBoard）区分。
 +    @Published var isForceRestarting = false
++    /// 改版追加：最近一次读取 MobileGestalt 失败的摘要（route/App Group/
++    /// race 关键日志行，脱敏）。读取通道本身原样保留，只做失败呈现。
++    @Published private(set) var readFailureSummary: String?
      @Published var needsRespring = false
      @Published var choices: [String: PresetChoice] = [:]
 -    @Published var regionID = "keep"
      @Published var regionCodeID = "keep"
      @Published var modelID = "keep"
      @Published var changesName = false
-@@ -90,6 +91,13 @@ final class GestaltManager: ObservableObject {
+@@ -90,6 +94,13 @@ final class GestaltManager: ObservableObject {
          guard let working, !working.canEditArtwork else { return nil }
          return GestaltFailure("The artwork field is not a dictionary. Edit it in MG Control before using these presets.")
      }
@@ -304,7 +327,7 @@ index f712c8e..4bf3e59 100644
      var displayedName: String {
          working?.artwork["ArtworkDeviceProductDescription"] as? String ?? working?.extra["Z/dqyWS6OZTRy10UcmUAhw"] as? String ?? UIDevice.current.model
      }
-@@ -105,8 +113,8 @@ final class GestaltManager: ObservableObject {
+@@ -105,8 +116,8 @@ final class GestaltManager: ObservableObject {
              doc.set(modelName.trimmingCharacters(in: .whitespacesAndNewlines), for: "Z/dqyWS6OZTRy10UcmUAhw")
              doc.set(modelName.trimmingCharacters(in: .whitespacesAndNewlines), for: "bbtR9jQx50Fv5Af/affNtA")
          }
@@ -315,7 +338,7 @@ index f712c8e..4bf3e59 100644
          doc.applyModel(ModelPreset.all.first { $0.id == modelID })
          return doc
      }
-@@ -119,7 +127,7 @@ final class GestaltManager: ObservableObject {
+@@ -119,7 +130,7 @@ final class GestaltManager: ObservableObject {
      private func failed(_ error: Error) { message = error.localizedDescription; log(error.localizedDescription) }
      private func accept(_ loaded: DocumentSnapshot) {
          snapshot = loaded; working = loaded.document
@@ -324,7 +347,76 @@ index f712c8e..4bf3e59 100644
          cacheOptionChoice = .keep
          wapiChoice = .keep
          modelName = loaded.document.artwork["ArtworkDeviceProductDescription"] as? String ?? ""
-@@ -465,6 +473,11 @@ final class GestaltManager: ObservableObject {
+@@ -329,20 +340,67 @@ final class GestaltManager: ObservableObject {
+         }
+     }
+ 
++    /// 改版追加：把本次读取的 route/App Group/failure 关键日志行摘要出来
++    /// （脱敏：长 token 串打码，不显示 token 值）。不改动读取通道。
++    private func readFailureSummaryText(error: Error, logStart: Int) -> String {
++        let groups = GXEntitlementsReader.usableAppGroups()
++        var lines: [String] = []
++        lines.append(L("Reading MobileGestalt failed."))
++        lines.append(error.localizedDescription)
++        lines.append(L("Access route") + ": " + accessRouteName)
++        if groups.isEmpty {
++            lines.append(L("No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID."))
++        } else {
++            lines.append(L("Usable signed App Groups") + ": \(groups.count)")
++        }
++        let keywords = ["route", "app group", "race", "denied", "fail", "error",
++                        "acquire", "splork", "hotd0g", "worse_query", "grant", "unavailable"]
++        let recent = logs.dropFirst(min(logStart, logs.count))
++        var keyLines: [String] = []
++        for line in recent.reversed() {
++            let lower = line.lowercased()
++            guard keywords.contains(where: { lower.contains($0) }) else { continue }
++            let redacted = Self.redactLogLine(line)
++            if !keyLines.contains(redacted) { keyLines.append(redacted) }
++            if keyLines.count >= 8 { break }
++        }
++        if !keyLines.isEmpty {
++            lines.append(L("Key log lines (redacted)") + ":")
++            lines.append(contentsOf: keyLines.reversed().map { "· " + $0 })
++        }
++        lines.append(L("On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."))
++        return lines.joined(separator: "\n")
++    }
++
++    private static func redactLogLine(_ line: String) -> String {
++        // 打码长 token/密钥串（hex、base64 等），只保留可读的原因部分。
++        let pattern = "[A-Za-z0-9+/=_-]{24,}"
++        let redacted = line.replacingOccurrences(
++            of: pattern, with: "…", options: .regularExpression)
++        return redacted.count > 180 ? String(redacted.prefix(180)) + "…" : redacted
++    }
++
+     func connect(showErrorAlert: Bool = true) async {
+         guard !isBusy else { return }
+         isBusy = true; status = "Checking device access…"
++        let logStart = logs.count
+         log("[read] Starting MobileGestalt access")
+         defer { isBusy = false }
+         do {
+             let result = try await files.loadDevice()
++            readFailureSummary = nil
+             accept(result); deviceAccessible = true; status = "Device connected"
+             log("[read] plist: \(result.data.count) bytes")
+             for line in summarize(result.document) { log("[read] " + line) }
+             log(L("Device connected"))
+         } catch {
+             deviceAccessible = false; status = "Device access unavailable"
+-            if showErrorAlert { failed(error) } else { log(error.localizedDescription) }
++            // 改版追加：失败时给出具体原因摘要，而不是只有 denied 一句。
++            // 27.3+ 的父目录授权+单组 race 有概率性，摘要里保留重试提示。
++            let summary = readFailureSummaryText(error: error, logStart: logStart)
++            readFailureSummary = summary
++            log("[read] failed: " + error.localizedDescription)
++            if showErrorAlert { message = summary }
+         }
+         await reloadBackups()
+     }
+@@ -465,6 +523,11 @@ final class GestaltManager: ObservableObject {
      }
  
      func stage(_ draft: FieldDraft) throws {
@@ -336,7 +428,7 @@ index f712c8e..4bf3e59 100644
          // Imported plist keys may legitimately contain surrounding whitespace
          // or be empty. Editing their values must not rename those existing keys.
          let preservesKey = draft.originalKey == draft.key && working?.extra[draft.key] != nil
-@@ -478,15 +491,20 @@ final class GestaltManager: ObservableObject {
+@@ -478,15 +541,20 @@ final class GestaltManager: ObservableObject {
          // Explicit field edits take precedence: discard presets that would overwrite the key.
          let changedKeys = Set([key, draft.originalKey].compactMap { $0 })
          for capability in Capability.all where !changedKeys.isDisjoint(with: capability.keys) { choices[capability.id] = .keep }
@@ -359,7 +451,7 @@ index f712c8e..4bf3e59 100644
          resetLayoutPresets(overriddenBy: [key])
          if key == GestaltKeys.modelNumber { modelID = "keep" }
          if [GestaltKeys.artwork, "Z/dqyWS6OZTRy10UcmUAhw", "bbtR9jQx50Fv5Af/affNtA"].contains(key) { changesName = false }
-@@ -526,6 +544,34 @@ final class GestaltManager: ObservableObject {
+@@ -526,6 +594,34 @@ final class GestaltManager: ObservableObject {
          } catch { failed(error); await reloadBackups() }
      }
  
@@ -395,10 +487,10 @@ index f712c8e..4bf3e59 100644
          guard !isBusy, let snapshot else { return }
          isBusy = true; defer { isBusy = false }
 diff --git a/GestaltX/Localizable.xcstrings b/GestaltX/Localizable.xcstrings
-index 3816184..72de149 100644
+index 3816184..9755d94 100644
 --- a/GestaltX/Localizable.xcstrings
 +++ b/GestaltX/Localizable.xcstrings
-@@ -38220,6 +38220,1126 @@
+@@ -38220,6 +38220,1616 @@
            }
          }
        }
@@ -1522,6 +1614,496 @@ index 3816184..72de149 100644
 +          }
 +        }
 +      }
++    },
++    "Read Failure": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Read Failure"
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "读取失败"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Read Failure"
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Read Failure"
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Read Failure"
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Read Failure"
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Read Failure"
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Read Failure"
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Read Failure"
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "讀取失敗"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "讀取失敗"
++          }
++        }
++      }
++    },
++    "Reading MobileGestalt failed.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Reading MobileGestalt failed."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "读取 MobileGestalt 失败。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Reading MobileGestalt failed."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Reading MobileGestalt failed."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Reading MobileGestalt failed."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Reading MobileGestalt failed."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Reading MobileGestalt failed."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Reading MobileGestalt failed."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Reading MobileGestalt failed."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "讀取 MobileGestalt 失敗。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "讀取 MobileGestalt 失敗。"
++          }
++        }
++      }
++    },
++    "Access route": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Access route"
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "访问通道"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Access route"
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Access route"
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Access route"
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Access route"
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Access route"
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Access route"
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Access route"
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "存取通道"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "存取通道"
++          }
++        }
++      }
++    },
++    "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "没找到可用的签名 App Group。全能签重签时请保留分享扩展与 App Group entitlements，不要改 Bundle ID。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "沒找到可用的簽名 App Group。重簽時請保留分享擴展與 App Group entitlements，不要改 Bundle ID。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "沒找到可用的簽名 App Group。重簽時請保留分享擴展與 App Group entitlements，不要改 Bundle ID。"
++          }
++        }
++      }
++    },
++    "Usable signed App Groups": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Usable signed App Groups"
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "可用的签名 App Group 数量"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Usable signed App Groups"
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Usable signed App Groups"
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Usable signed App Groups"
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Usable signed App Groups"
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Usable signed App Groups"
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Usable signed App Groups"
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Usable signed App Groups"
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "可用的簽名 App Group 數量"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "可用的簽名 App Group 數量"
++          }
++        }
++      }
++    },
++    "Key log lines (redacted)": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Key log lines (redacted)"
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "关键日志（已脱敏）"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Key log lines (redacted)"
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Key log lines (redacted)"
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Key log lines (redacted)"
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Key log lines (redacted)"
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Key log lines (redacted)"
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Key log lines (redacted)"
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Key log lines (redacted)"
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "關鍵日誌（已去敏）"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "關鍵日誌（已去敏）"
++          }
++        }
++      }
++    },
++    "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "iOS 27.3 及以后访问 race 有概率失败，点「重新读取」重试。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "iOS 27.3 及以後存取 race 有機率失敗，點「重新讀取」重試。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "iOS 27.3 及以後存取 race 有機率失敗，點「重新讀取」重試。"
++          }
++        }
++      }
      }
    },
    "version": "1.0"
@@ -1682,10 +2264,10 @@ index 624b0ef..1f1bb66 100644
  #[cfg(not(feature = "device"))]
  mod device_stub {
 diff --git a/localization/es.json b/localization/es.json
-index 6635499..87c6f79 100644
+index 6635499..a6efd43 100644
 --- a/localization/es.json
 +++ b/localization/es.json
-@@ -544,5 +544,21 @@
+@@ -544,5 +544,28 @@
    "Token copied to clipboard, but some paths failed:": "Token copiado al portapapeles, pero fallaron algunas rutas:",
    "Token copied to clipboard.": "Token copiado al portapapeles.",
    "Token imported and activated.": "Token importado y activado.",
@@ -1706,13 +2288,20 @@ index 6635499..87c6f79 100644
 +  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
 +  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
 +  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
-+  "Force restart failed.": "Force restart failed."
++  "Force restart failed.": "Force restart failed.",
++  "Read Failure": "Read Failure",
++  "Reading MobileGestalt failed.": "Reading MobileGestalt failed.",
++  "Access route": "Access route",
++  "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.",
++  "Usable signed App Groups": "Usable signed App Groups",
++  "Key log lines (redacted)": "Key log lines (redacted)",
++  "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry.": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
  }
 diff --git a/localization/fa.json b/localization/fa.json
-index d7862fa..5035ed4 100644
+index d7862fa..e9bfcc4 100644
 --- a/localization/fa.json
 +++ b/localization/fa.json
-@@ -544,5 +544,21 @@
+@@ -544,5 +544,28 @@
    "Token copied to clipboard, but some paths failed:": "توکن در کلیپ‌بورد کپی شد، اما برخی مسیرها ناموفق بودند:",
    "Token copied to clipboard.": "توکن در کلیپ‌بورد کپی شد.",
    "Token imported and activated.": "توکن وارد و فعال شد.",
@@ -1733,13 +2322,20 @@ index d7862fa..5035ed4 100644
 +  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
 +  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
 +  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
-+  "Force restart failed.": "Force restart failed."
++  "Force restart failed.": "Force restart failed.",
++  "Read Failure": "Read Failure",
++  "Reading MobileGestalt failed.": "Reading MobileGestalt failed.",
++  "Access route": "Access route",
++  "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.",
++  "Usable signed App Groups": "Usable signed App Groups",
++  "Key log lines (redacted)": "Key log lines (redacted)",
++  "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry.": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
  }
 diff --git a/localization/ja.json b/localization/ja.json
-index 03a937e..94fcf43 100644
+index 03a937e..6f46cb2 100644
 --- a/localization/ja.json
 +++ b/localization/ja.json
-@@ -544,5 +544,21 @@
+@@ -544,5 +544,28 @@
    "Token copied to clipboard, but some paths failed:": "トークンをクリップボードにコピーしましたが、一部のパスは失敗しました：",
    "Token copied to clipboard.": "トークンをクリップボードにコピーしました。",
    "Token imported and activated.": "トークンをインポートして有効化しました。",
@@ -1760,13 +2356,20 @@ index 03a937e..94fcf43 100644
 +  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
 +  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
 +  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
-+  "Force restart failed.": "Force restart failed."
++  "Force restart failed.": "Force restart failed.",
++  "Read Failure": "Read Failure",
++  "Reading MobileGestalt failed.": "Reading MobileGestalt failed.",
++  "Access route": "Access route",
++  "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.",
++  "Usable signed App Groups": "Usable signed App Groups",
++  "Key log lines (redacted)": "Key log lines (redacted)",
++  "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry.": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
  }
 diff --git a/localization/ko.json b/localization/ko.json
-index 18fbc7d..d0885a5 100644
+index 18fbc7d..aeff3b9 100644
 --- a/localization/ko.json
 +++ b/localization/ko.json
-@@ -544,5 +544,21 @@
+@@ -544,5 +544,28 @@
    "Token copied to clipboard, but some paths failed:": "토큰이 클립보드에 복사되었지만 일부 경로가 실패했습니다:",
    "Token copied to clipboard.": "토큰이 클립보드에 복사되었습니다.",
    "Token imported and activated.": "토큰을 가져와 활성화했습니다.",
@@ -1787,13 +2390,20 @@ index 18fbc7d..d0885a5 100644
 +  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
 +  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
 +  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
-+  "Force restart failed.": "Force restart failed."
++  "Force restart failed.": "Force restart failed.",
++  "Read Failure": "Read Failure",
++  "Reading MobileGestalt failed.": "Reading MobileGestalt failed.",
++  "Access route": "Access route",
++  "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.",
++  "Usable signed App Groups": "Usable signed App Groups",
++  "Key log lines (redacted)": "Key log lines (redacted)",
++  "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry.": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
  }
 diff --git a/localization/ru.json b/localization/ru.json
-index 8472da9..0bb37b4 100644
+index 8472da9..ca82e06 100644
 --- a/localization/ru.json
 +++ b/localization/ru.json
-@@ -544,5 +544,21 @@
+@@ -544,5 +544,28 @@
    "Token copied to clipboard, but some paths failed:": "Токен скопирован в буфер обмена, но некоторые пути не удалось обработать:",
    "Token copied to clipboard.": "Токен скопирован в буфер обмена.",
    "Token imported and activated.": "Токен импортирован и активирован.",
@@ -1814,13 +2424,20 @@ index 8472da9..0bb37b4 100644
 +  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
 +  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
 +  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
-+  "Force restart failed.": "Force restart failed."
++  "Force restart failed.": "Force restart failed.",
++  "Read Failure": "Read Failure",
++  "Reading MobileGestalt failed.": "Reading MobileGestalt failed.",
++  "Access route": "Access route",
++  "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.",
++  "Usable signed App Groups": "Usable signed App Groups",
++  "Key log lines (redacted)": "Key log lines (redacted)",
++  "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry.": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
  }
 diff --git a/localization/tr.json b/localization/tr.json
-index 2e50b93..d647eeb 100644
+index 2e50b93..bd626a2 100644
 --- a/localization/tr.json
 +++ b/localization/tr.json
-@@ -544,5 +544,21 @@
+@@ -544,5 +544,28 @@
    "Token copied to clipboard, but some paths failed:": "Token panoya kopyalandı, ancak bazı yollar başarısız oldu:",
    "Token copied to clipboard.": "Token panoya kopyalandı.",
    "Token imported and activated.": "Token içe aktarıldı ve etkinleştirildi.",
@@ -1841,13 +2458,20 @@ index 2e50b93..d647eeb 100644
 +  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
 +  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
 +  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
-+  "Force restart failed.": "Force restart failed."
++  "Force restart failed.": "Force restart failed.",
++  "Read Failure": "Read Failure",
++  "Reading MobileGestalt failed.": "Reading MobileGestalt failed.",
++  "Access route": "Access route",
++  "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.",
++  "Usable signed App Groups": "Usable signed App Groups",
++  "Key log lines (redacted)": "Key log lines (redacted)",
++  "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry.": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
  }
 diff --git a/localization/vi.json b/localization/vi.json
-index 8133455..25d97e4 100644
+index 8133455..4b7050b 100644
 --- a/localization/vi.json
 +++ b/localization/vi.json
-@@ -544,5 +544,21 @@
+@@ -544,5 +544,28 @@
    "Token copied to clipboard, but some paths failed:": "Đã sao chép token nhưng một số đường dẫn thất bại:",
    "Token copied to clipboard.": "Đã sao chép token vào bảng nhớ tạm.",
    "Token imported and activated.": "Đã nhập và kích hoạt token.",
@@ -1868,13 +2492,20 @@ index 8133455..25d97e4 100644
 +  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
 +  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
 +  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
-+  "Force restart failed.": "Force restart failed."
++  "Force restart failed.": "Force restart failed.",
++  "Read Failure": "Read Failure",
++  "Reading MobileGestalt failed.": "Reading MobileGestalt failed.",
++  "Access route": "Access route",
++  "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.": "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.",
++  "Usable signed App Groups": "Usable signed App Groups",
++  "Key log lines (redacted)": "Key log lines (redacted)",
++  "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry.": "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry."
  }
 diff --git a/localization/zh-Hant-HK.json b/localization/zh-Hant-HK.json
-index 0ff4a8e..ac2036c 100644
+index 0ff4a8e..b3866c9 100644
 --- a/localization/zh-Hant-HK.json
 +++ b/localization/zh-Hant-HK.json
-@@ -544,5 +544,21 @@
+@@ -544,5 +544,28 @@
    "Token copied to clipboard, but some paths failed:": "Token 已複製到剪貼簿，但部分路徑失敗：",
    "Token copied to clipboard.": "Token 已複製到剪貼簿。",
    "Token imported and activated.": "Token 已匯入並啟用。",
@@ -1895,13 +2526,20 @@ index 0ff4a8e..ac2036c 100644
 +  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "這台裝置還沒配對。請先完成裝置配對（工具 → 裝置配對），再試強制重新啟動。",
 +  "Restart request accepted. The device will restart now.": "重新啟動請求已被裝置接受，裝置即將重新啟動。",
 +  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "強制重新啟動失敗。請確認裝置配對已完成、回路 VPN 已連接，再重試。",
-+  "Force restart failed.": "強制重新啟動失敗。"
++  "Force restart failed.": "強制重新啟動失敗。",
++  "Read Failure": "讀取失敗",
++  "Reading MobileGestalt failed.": "讀取 MobileGestalt 失敗。",
++  "Access route": "存取通道",
++  "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.": "沒找到可用的簽名 App Group。重簽時請保留分享擴展與 App Group entitlements，不要改 Bundle ID。",
++  "Usable signed App Groups": "可用的簽名 App Group 數量",
++  "Key log lines (redacted)": "關鍵日誌（已去敏）",
++  "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry.": "iOS 27.3 及以後存取 race 有機率失敗，點「重新讀取」重試。"
  }
 diff --git a/localization/zh-Hant-TW.json b/localization/zh-Hant-TW.json
-index 92c95d4..fcc679c 100644
+index 92c95d4..b884131 100644
 --- a/localization/zh-Hant-TW.json
 +++ b/localization/zh-Hant-TW.json
-@@ -544,5 +544,21 @@
+@@ -544,5 +544,28 @@
    "Token copied to clipboard, but some paths failed:": "Token 已複製到剪貼簿，但部分路徑失敗：",
    "Token copied to clipboard.": "Token 已複製到剪貼簿。",
    "Token imported and activated.": "Token 已匯入並啟用。",
@@ -1922,13 +2560,20 @@ index 92c95d4..fcc679c 100644
 +  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "這台裝置還沒配對。請先完成裝置配對（工具 → 裝置配對），再試強制重新啟動。",
 +  "Restart request accepted. The device will restart now.": "重新啟動請求已被裝置接受，裝置即將重新啟動。",
 +  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "強制重新啟動失敗。請確認裝置配對已完成、回路 VPN 已連接，再重試。",
-+  "Force restart failed.": "強制重新啟動失敗。"
++  "Force restart failed.": "強制重新啟動失敗。",
++  "Read Failure": "讀取失敗",
++  "Reading MobileGestalt failed.": "讀取 MobileGestalt 失敗。",
++  "Access route": "存取通道",
++  "No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.": "沒找到可用的簽名 App Group。重簽時請保留分享擴展與 App Group entitlements，不要改 Bundle ID。",
++  "Usable signed App Groups": "可用的簽名 App Group 數量",
++  "Key log lines (redacted)": "關鍵日誌（已去敏）",
++  "On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry.": "iOS 27.3 及以後存取 race 有機率失敗，點「重新讀取」重試。"
  }
 diff --git a/scripts/generate_localization.py b/scripts/generate_localization.py
-index 0fa15f9..92e9f2d 100644
+index 0fa15f9..dcec07e 100644
 --- a/scripts/generate_localization.py
 +++ b/scripts/generate_localization.py
-@@ -548,6 +548,22 @@ Token copied to clipboard, but some paths failed:	Token 已复制到剪贴板，
+@@ -548,6 +548,29 @@ Token copied to clipboard, but some paths failed:	Token 已复制到剪贴板，
  Token copied to clipboard.	Token 已复制到剪贴板。
  Token imported and activated.	Token 已导入并激活。
  Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.	激活并复制由 splork 生成的沙盒扩展 Token。其他 Bundle ID（另一份 GestaltX 或其他 hotd0g 工具）可粘贴到这里，无需匹配描述文件的精确 App ID 即可运行。需要包含 com.apple.developer.siri entitlement 的签名描述文件。
@@ -1948,6 +2593,13 @@ index 0fa15f9..92e9f2d 100644
 +Restart request accepted. The device will restart now.	重启请求已被设备接受，设备即将重启。
 +Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.	强制重启失败。请确认设备配对已完成、回路 VPN 已连接，再重试。
 +Force restart failed.	强制重启失败。
++Read Failure	读取失败
++Reading MobileGestalt failed.	读取 MobileGestalt 失败。
++Access route	访问通道
++No usable signed App Group was found. When re-signing, keep the share extension and its App Group entitlements, and do not change the Bundle ID.	没找到可用的签名 App Group。全能签重签时请保留分享扩展与 App Group entitlements，不要改 Bundle ID。
++Usable signed App Groups	可用的签名 App Group 数量
++Key log lines (redacted)	关键日志（已脱敏）
++On iOS 27.3 and later the access race can fail by chance. Tap Read Again to retry.	iOS 27.3 及以后访问 race 有概率失败，点「重新读取」重试。
  '''
  entries = {}
  for line in TRANSLATIONS.strip().splitlines():

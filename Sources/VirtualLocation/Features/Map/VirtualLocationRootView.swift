@@ -95,7 +95,7 @@ struct StatusBarView: View {
     var body: some View {
         Group {
             if case .connectVPN = display {
-                Button { DimensionTunnelManager.shared.start() } {
+                Button(action: { DimensionTunnelManager.shared.start() }) {
                     statusContent
                 }
                 .buttonStyle(.plain)

@@ -48,6 +48,12 @@ struct RootView: View {
                 UserDefaults.standard.set(url.absoluteString, forKey: "wqmanager.pendingMigrationCode")
                 return
             }
+            // 虚拟定位：RPPairing / GPX 文件分享导入，存路径待进入工具时消费。
+            if url.isFileURL,
+               ["mobiledevicepairing", "mobiledevicepair", "gpx"].contains(url.pathExtension.lowercased()) {
+                UserDefaults.standard.set(url.path, forKey: "dimension.virtualLocation.pendingImportPath")
+                return
+            }
             if url.isFileURL, url.pathExtension.lowercased() == "wqbackup" {
                 UserDefaults.standard.set(url.path, forKey: "wqmanager.pendingImportPath")
                 return

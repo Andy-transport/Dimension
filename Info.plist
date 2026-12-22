@@ -20,36 +20,6 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>CFBundleIcons</key>
-	<dict>
-		<key>CFBundleAlternateIcons</key>
-		<dict>
-			<key>AppIcon-EyeCare</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array>
-					<string>AppIcon-EyeCare</string>
-				</array>
-				<key>UIPrerenderedIcon</key>
-				<false/>
-			</dict>
-		</dict>
-	</dict>
-	<key>CFBundleIcons~ipad</key>
-	<dict>
-		<key>CFBundleAlternateIcons</key>
-		<dict>
-			<key>AppIcon-EyeCare</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array>
-					<string>AppIcon-EyeCare</string>
-				</array>
-				<key>UIPrerenderedIcon</key>
-				<false/>
-			</dict>
-		</dict>
-	</dict>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
@@ -112,6 +82,24 @@
 				</array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Remote Pairing 文件</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.example.vitrea.virtualLocation.rppairing</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>mobiledevicepairing</string>
+					<string>mobiledevicepair</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
@@ -148,6 +136,28 @@
 				<string>com.mumu.wqmanager.backup</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>RPPairing 配对文件</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.apple.property-list</string>
+				<string>public.data</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>GPX 轨迹</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.topografixix.gpx</string>
+				<string>public.xml</string>
+			</array>
+		</dict>
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose an image to use as a custom icon or Wallet card artwork.</string>
@@ -163,7 +173,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>扫描另一台设备上的备份迁移码（应用数据管理）。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>在同一 Wi-Fi 下分享所选文件、接收另一台设备的备份（应用数据管理）。</string>
+	<string>在同一 Wi-Fi 下分享文件、接收备份（应用数据管理）；虚拟定位广播可配对主机（iOS 27 本机配对）并经内置隧道与系统定位服务通信。</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -199,6 +209,22 @@
 				</array>
 			</dict>
 		</dict>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>虚拟定位用真实位置对准地图、传送后返回原位。</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>虚拟定位保持轻量定位会话，让模拟定位在后台持续。</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_remotepairing._tcp</string>
+		<string>_remotepairing-pairable-host._tcp</string>
+		<string>_remoted._tcp</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>location</string>
+		<string>processing</string>
 	</array>
 </dict>
 </plist>

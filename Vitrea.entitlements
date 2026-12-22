@@ -8,5 +8,9 @@
 	                resolveBookmarkData path, which is what WCLab relies on.
 	     Add <key>com.apple.developer.siri</key><true/> here only if the signing
 	     certificate and profile actually carry the entitlement. -->
+	<key>com.apple.developer.networking.networkextension</key>
+	<array>
+		<string>packet-tunnel-provider</string>
+	</array>
 </dict>
 </plist>

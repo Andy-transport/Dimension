@@ -1,0 +1,22 @@
+version: 2.1
+jobs:
+  build-ipa:
+    macos:
+      xcode: 27.3.0
+    resource_class: m4pro.medium
+    steps:
+      - checkout
+      - run:
+          name: Build unsigned IPA
+          command: |
+            brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+            cd gester-build && xcodegen generate
+            xcodebuild -project Gester.xcodeproj -scheme Gester -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+            mkdir -p Payload && cp -r build/Build/Products/Release-iphoneos/BQTool.app Payload/
+            zip -qr Gester_2.4.1.ipa Payload
+      - store_artifacts:
+          path: gester-build/Gester_2.4.1.ipa
+          destination: gester-ipa
+workflows:
+  build:
+    jobs: [build-ipa]

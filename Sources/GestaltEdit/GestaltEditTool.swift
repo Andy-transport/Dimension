@@ -6,8 +6,10 @@
 //
 //  说明：GestaltEdit（frs0n/GestaltEdit，GPL-3.0）上游源码未复制，
 //  本页为 Dimension 自写实现，预设字段为公开的 MobileGestalt
-//  CacheExtra 能力键（PoomSmart/MGKeys 映射），沙盒访问复用
-//  Dimension 现有 worse_query 通道，不引入第二套逃逸。
+//  CacheExtra 能力键（PoomSmart/MGKeys 映射）。沙盒访问：调整开关/
+//  PosterBoard/字段/地区代码走 worse_query 原通道；顶部灵动岛卡
+//  单独走 Gester 逃逸引擎（sasobhabha/Gester，MIT，Sources/Gester，
+//  仅保留灵动岛功能），写入后注销生效。
 //  署名只在 Dimension 关于页 Credits 与 THIRD_PARTY_NOTICES.md，
 //  本页不带开发者区（无社交链接/打赏/Placard）。
 //
@@ -132,9 +134,11 @@ struct GEIslandLayout: Identifiable, Hashable {
     let title: String
     var id: Int { subtype }
     static let all: [GEIslandLayout] = [
+        .init(subtype: 2972, title: "iPhone 17 / 18 (2972)"),
         .init(subtype: 0, title: "不改布局（只开能力）"),
         .init(subtype: 2556, title: "iPhone 14 Pro"),
         .init(subtype: 2796, title: "iPhone 14 Pro Max"),
+        .init(subtype: 2976, title: "iPhone 15 Pro Max / 17"),
         .init(subtype: 2622, title: "iPhone 16 Pro"),
         .init(subtype: 2868, title: "iPhone 16 Pro Max"),
         .init(subtype: 2736, title: "iPhone Air"),
@@ -186,7 +190,7 @@ final class GestaltEditModel: ObservableObject {
     /// 暂存开关（点「应用调整」才写入）。
     @Published var staged: [String: Bool] = [:]
     @Published var islandStaged = false
-    @Published var islandLayout = 0
+    @Published var islandLayout = 2972
     @Published private(set) var hasOriginals = false
 
     var sortedKeys: [String] { extra.keys.sorted() }
@@ -200,11 +204,13 @@ final class GestaltEditModel: ObservableObject {
     func presetOnDevice(_ preset: GEPreset) -> Bool {
         preset.values.allSatisfy { $0.value.matches(extra[$0.key]) }
     }
+    /// 待写入的调整开关数（灵动岛走 Gester 通道单独应用，不计入）。
     var dirtyCount: Int {
-        var count = GEPresets.all.filter { (staged[$0.id] ?? presetOnDevice($0)) != presetOnDevice($0) }.count
-        if islandStaged != islandOnDevice { count += 1 }
-        if islandStaged && islandLayout != 0 && islandLayout != currentSubtype { count += 1 }
-        return count
+        GEPresets.all.filter { (staged[$0.id] ?? presetOnDevice($0)) != presetOnDevice($0) }.count
+    }
+    var islandDirty: Bool {
+        islandStaged != islandOnDevice
+            || (islandStaged && islandLayout != 0 && islandLayout != currentSubtype)
     }
 
     func load() async {
@@ -229,7 +235,7 @@ final class GestaltEditModel: ObservableObject {
     private func syncStaged() {
         staged = Dictionary(uniqueKeysWithValues: GEPresets.all.map { ($0.id, presetOnDevice($0)) })
         islandStaged = islandOnDevice
-        islandLayout = 0
+        islandLayout = 2972
     }
 
     /// 应用调整：暂存开关一次写入。开启写预设值（先记录原值），
@@ -237,9 +243,7 @@ final class GestaltEditModel: ObservableObject {
     func applyAdjustments() async {
         let enabling = GEPresets.all.filter { (staged[$0.id] ?? false) && !presetOnDevice($0) }
         let disabling = GEPresets.all.filter { !(staged[$0.id] ?? false) && presetOnDevice($0) }
-        let islandChange = islandStaged != islandOnDevice
-            || (islandStaged && islandLayout != 0 && islandLayout != currentSubtype)
-        guard !enabling.isEmpty || !disabling.isEmpty || islandChange else {
+        guard !enabling.isEmpty || !disabling.isEmpty else {
             status = "没有待应用的调整。"
             return
         }
@@ -251,14 +255,10 @@ final class GestaltEditModel: ObservableObject {
             else { originals.absent.append(key) }
         }
         for preset in enabling { preset.values.keys.forEach(record) }
-        if islandStaged { record(GEKeys.dynamicIsland); if islandLayout != 0 { record(GEKeys.artwork) } }
         let restore = originals
-        let layout = islandLayout
-        let island = islandStaged
         var touched = Set<String>()
         for preset in enabling + disabling { touched.formUnion(preset.values.keys) }
-        if islandChange { touched.insert(GEKeys.dynamicIsland); if layout != 0 { touched.insert(GEKeys.artwork) } }
-        await write(reason: "应用调整（\(enabling.count + disabling.count + (islandChange ? 1 : 0)) 项）",
+        await write(reason: "应用调整（\(enabling.count + disabling.count) 项）",
                     touched: touched) { extra in
             for preset in enabling {
                 for (key, value) in preset.values { extra[key] = value.plistValue }
@@ -269,25 +269,48 @@ final class GestaltEditModel: ObservableObject {
                     else { extra.removeValue(forKey: key) }
                 }
             }
-            if islandChange {
-                if island {
-                    extra[GEKeys.dynamicIsland] = NSNumber(value: 1)
-                    if layout != 0 {
-                        var artwork = extra[GEKeys.artwork] as? [String: Any] ?? [:]
-                        artwork["ArtworkDeviceSubType"] = NSNumber(value: layout)
-                        extra[GEKeys.artwork] = artwork
-                    }
-                } else {
-                    if let value = restore.values[GEKeys.dynamicIsland] { extra[GEKeys.dynamicIsland] = value }
-                    else { extra.removeValue(forKey: GEKeys.dynamicIsland) }
-                    if let value = restore.values[GEKeys.artwork] { extra[GEKeys.artwork] = value }
-                }
-            }
         }
         if errorMessage == nil {
             Self.saveOriginals(originals)
             hasOriginals = true
         }
+    }
+
+    /// 灵动岛经 Gester 通道单独写入（开/关 + 布局），写后注销生效。
+    /// 写入前记录原值进 originals（供「还原调整」经原通道恢复），
+    /// Gester 首次读取还会自动留 OriginalGestalt.plist 原始备份。
+    func applyIslandViaGester() async {
+        guard !isBusy else { return }
+        var originals = Self.loadOriginals() ?? GEOriginals(values: [:], absent: [])
+        for key in [GEKeys.dynamicIsland, GEKeys.artwork] {
+            guard originals.values[key] == nil, !originals.absent.contains(key) else { continue }
+            if let value = extra[key] { originals.values[key] = value }
+            else { originals.absent.append(key) }
+        }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let on = islandStaged
+            let layout = islandLayout
+            let result = try await Task.detached(priority: .userInitiated) {
+                try GesterIsland.apply(on: on, layout: layout)
+            }.value
+            Self.saveOriginals(originals)
+            hasOriginals = true
+            needsRespring = true
+            status = "灵动岛已通过 Gester 通道\(result.islandOn ? "开启" : "关闭")\(result.subtype.map { "，布局 \($0)" } ?? "")。注销（respring）或重启后生效。"
+            errorMessage = nil
+            // 经原通道重读刷新卡面状态（失败不覆盖上面的成功状态）。
+            if let snapshot = try? await Task.detached(priority: .userInitiated) {
+                try Self.readDevice()
+            }.value {
+                apply(snapshot)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+            status = "灵动岛写入未完成（Gester 通道）。"
+        }
+        reloadBackups()
     }
 
     /// 还原调整：把记录过的字段全部恢复到第一次修改前。
@@ -881,6 +904,7 @@ private struct GEAdjustView: View {
     @State private var customCode = ""
     @State private var confirmCode: String?
     @State private var confirmRevert = false
+    @State private var confirmIsland = false
 
     private var targetCode: String {
         let custom = customCode.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -914,9 +938,19 @@ private struct GEAdjustView: View {
                         }
                     }
                     .disabled(!store.islandStaged)
-                    Text("写入支持标记 YlEtTtHlNesRBMal1CqRaA，选布局时同时写 ArtworkDeviceSubType\(store.currentSubtype.map { "（当前 \($0)）" } ?? "")。点下方「应用调整」才写入，注销或重启生效。刘海机型在 iOS 27.2 上可能只移位指示器、不渲染黑色胶囊，属系统硬件校验限制。")
+                    Text("经 Gester 通道写入支持标记 YlEtTtHlNesRBMal1CqRaA，选布局时同时写 ArtworkDeviceSubType\(store.currentSubtype.map { "（当前 \($0)）" } ?? "")。点「应用灵动岛」写入，注销或重启生效。刘海机型在 iOS 27.2 上可能只移位指示器、不渲染黑色胶囊，属系统硬件校验限制。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    Button {
+                        confirmIsland = true
+                    } label: {
+                        Label(store.islandDirty ? "应用灵动岛（Gester 通道）" : "应用灵动岛（Gester 通道，无变化）",
+                              systemImage: "capsule.portrait")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .facetGlassButton(prominent: true)
+                    .disabled(store.isBusy || !store.islandDirty)
                 }
                 .padding(.vertical, 6)
                 .eyeCareRow()
@@ -1022,6 +1056,20 @@ private struct GEAdjustView: View {
             }
         }
         .eyeCareList()
+        .confirmationDialog("应用灵动岛？", isPresented: $confirmIsland, titleVisibility: .visible) {
+            Button("写入并注销") {
+                Task {
+                    await store.applyIslandViaGester()
+                    if store.errorMessage == nil { model.respring() }
+                }
+            }
+            Button("只写入，稍后注销") {
+                Task { await store.applyIslandViaGester() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("经 Gester 通道\(store.islandStaged ? "开启" : "关闭")灵动岛\(store.islandStaged && store.islandLayout != 0 ? "，布局 \(store.islandLayout)" : "")，写入前自动备份，注销后生效。")
+        }
         .confirmationDialog("还原全部调整？", isPresented: $confirmRevert, titleVisibility: .visible) {
             Button("还原（先备份）", role: .destructive) {
                 Task { await store.revertAdjustments() }

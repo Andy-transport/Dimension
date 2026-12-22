@@ -29,6 +29,13 @@ jobs:
             mkdir -p Sources/Assets.xcassets/Star.imageset && base64 -D -i Assets/asset-images/Star.imageset__star.svg.b64 -o Sources/Assets.xcassets/Star.imageset/star.svg
             ls -l Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png Sources/Resources/SilentTones/
       - run:
+          name: Fetch idevice FFI static library (not in repo, hash-pinned)
+          command: |
+            curl -fL --retry 3 -o Vendor/idevice/libidevice_ffi.a \
+              https://raw.githubusercontent.com/ChrisMack32/Locus/v1.0.3/Vendor/idevice/libidevice_ffi.a
+            echo "05e6f58f082ee9f866a60763debe9b016e003005d424ac227b8d459686a2b575  Vendor/idevice/libidevice_ffi.a" | shasum -a 256 -c -
+            ls -lh Vendor/idevice/
+      - run:
           name: Install XcodeGen and generate project
           command: |
             brew install xcodegen
@@ -44,8 +51,10 @@ jobs:
             mkdir -p Payload artifacts
             cp -R build/Vitrea.app Payload/
             ls -R Payload/Vitrea.app/PlugIns
-            zip -qr artifacts/Dimension_1.2.9.ipa Payload
-            ls -lh artifacts/Dimension_1.2.9.ipa
+            ls Payload/Vitrea.app/AppIcon*.png
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundleAlternateIcons' Payload/Vitrea.app/Info.plist
+            zip -qr artifacts/Dimension_1.3.0.ipa Payload
+            ls -lh artifacts/Dimension_1.3.0.ipa
       - store_artifacts:
           path: artifacts
           destination: vitrea-ipa

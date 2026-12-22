@@ -298,7 +298,9 @@ final class GestaltEditModel: ObservableObject {
             Self.saveOriginals(originals)
             hasOriginals = true
             needsRespring = true
-            status = "灵动岛已通过 Gester 通道\(result.islandOn ? "开启" : "关闭")\(result.subtype.map { "，布局 \($0)" } ?? "")。注销（respring）或重启后生效。"
+            let onText = result.islandOn ? "开启" : "关闭"
+            let layoutText = result.subtype.map { "，布局 \($0)" } ?? ""
+            status = "灵动岛已通过 Gester 通道\(onText)\(layoutText)。注销（respring）或重启后生效。"
             errorMessage = nil
             // 经原通道重读刷新卡面状态（失败不覆盖上面的成功状态）。
             if let snapshot = try? await Task.detached(priority: .userInitiated) {

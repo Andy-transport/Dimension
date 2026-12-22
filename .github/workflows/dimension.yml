@@ -1,0 +1,51 @@
+name: Dimension
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore app icon (stored as base64 text)
+        run: |
+          mkdir -p Vitrea/Assets.xcassets/AppIcon.appiconset
+          mkdir -p Sources/VitreaKit/Resources/Icons
+          mkdir -p Sources/VitreaKit/Resources/Icons/png
+          mkdir -p Sources/VitreaKit/Resources/Icons/svg
+          base64 -D -i Vitrea/Assets.xcassets/AppIcon.appiconset/icon-1024.png.b64 -o Vitrea/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          base64 -D -i Sources/VitreaKit/Resources/Icons/AppIcon.svg.b64 -o Sources/VitreaKit/Resources/Icons/AppIcon.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Apps.b64 -o Sources/VitreaKit/Resources/Icons/svg/Apps.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Camera.b64 -o Sources/VitreaKit/Resources/Icons/svg/Camera.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Folder.b64 -o Sources/VitreaKit/Resources/Icons/svg/Folder.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Keyboard.b64 -o Sources/VitreaKit/Resources/Icons/svg/Keyboard.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Lock.b64 -o Sources/VitreaKit/Resources/Icons/svg/Lock.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Monitor.b64 -o Sources/VitreaKit/Resources/Icons/svg/Monitor.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Mouse.b64 -o Sources/VitreaKit/Resources/Icons/svg/Mouse.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Pause.b64 -o Sources/VitreaKit/Resources/Icons/svg/Pause.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Play.b64 -o Sources/VitreaKit/Resources/Icons/svg/Play.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Settings.b64 -o Sources/VitreaKit/Resources/Icons/svg/Settings.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Sliders.b64 -o Sources/VitreaKit/Resources/Icons/svg/Sliders.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Touch.b64 -o Sources/VitreaKit/Resources/Icons/svg/Touch.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Unlock.b64 -o Sources/VitreaKit/Resources/Icons/svg/Unlock.svg
+          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Wifi.b64 -o Sources/VitreaKit/Resources/Icons/svg/Wifi.svg
+          ls -R Vitrea/Assets.xcassets/AppIcon.appiconset Sources/VitreaKit/Resources/Icons
+      - name: Fetch idevice FFI static library (not in repo, hash-pinned)
+        run: |
+          mkdir -p Vendor/idevice
+          curl -fsSL -o Vendor/idevice/libidevice_ffi.a https://github.com/Andy-transport/idevice/releases/download/v0.1.62-ios/libidevice_ffi.a
+          echo "05e6f58f082ee9f866a60763debe9b016e003005d424ac227b8d459686a2b575  Vendor/idevice/libidevice_ffi.a" | shasum -a 256 -c -
+          ls -lh Vendor/idevice/
+      - name: Install XcodeGen and generate project
+        run: brew install xcodegen && xcodegen generate
+      - name: Build and package unsigned IPA
+        run: |
+          xcodebuild -project Vitrea.xcodeproj -scheme Vitrea -configuration Release -sdk iphoneos ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/build" build
+          mkdir -p Payload artifacts
+          cp -R build/Vitrea.app Payload/
+          zip -qr artifacts/Dimension_1.3.1.ipa Payload
+          ls -lh artifacts/Dimension_1.3.1.ipa
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dimension_1.3.1
+          path: artifacts/Dimension_1.3.1.ipa

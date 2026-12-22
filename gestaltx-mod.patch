@@ -1,0 +1,2016 @@
+diff --git a/GestaltX/AboutView.swift b/GestaltX/AboutView.swift
+index ddd6129..58c76c5 100644
+--- a/GestaltX/AboutView.swift
++++ b/GestaltX/AboutView.swift
+@@ -11,6 +11,9 @@ struct AboutView: View {
+                     BrandMark(size: 44)
+                     VStack(alignment: .leading, spacing: 3) {
+                         Text("GestaltX").font(.headline)
++                        // 改版标识：非官方包（地区代码定案 / Apple 智能 / 灵动岛规格补齐）。
++                        Text(L("Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release."))
++                            .font(.caption).foregroundStyle(.secondary)
+                     }
+                 }.padding(.vertical, 6)
+                 Link(destination: GestaltBrand.projects) {
+diff --git a/GestaltX/ContentView.swift b/GestaltX/ContentView.swift
+index a9ced3a..6d6c2a4 100644
+--- a/GestaltX/ContentView.swift
++++ b/GestaltX/ContentView.swift
+@@ -26,6 +26,8 @@ struct ContentView: View {
+     @State private var activeExport: TemporaryExport?
+     @State private var showsChanges = false
+     @State private var asksRespring = false
++    @State private var forceRestartOn = false
++    @State private var asksForceRestart = false
+     @State private var asksImportedRestore = false
+     @State private var showsShareNotice = false
+     @AppStorage("GestaltX.sharedImportNotice.v1") private var sharedImportNoticeShown = false
+@@ -80,6 +82,18 @@ struct ContentView: View {
+             Button(L("Cancel"), role: .cancel) {}
+             Button(L("Respring")) { model.isRespringing = true }
+         } message: { Text(L("This will attempt to restart SpringBoard using NeoSpring.")) }
++        .alert(L("Force restart the device?"), isPresented: $asksForceRestart) {
++            // 取消则开关回弹关闭；确认才执行整机重启。
++            Button(L("Cancel"), role: .cancel) { forceRestartOn = false }
++            Button(L("Force Restart"), role: .destructive) {
++                Task {
++                    await model.forceRestart()
++                    forceRestartOn = false
++                }
++            }
++        } message: {
++            Text(L("The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing."))
++        }
+         .alert(L("Import Plist"), isPresented: $showsImportConfirmation) {
+             Button(L("Cancel"), role: .cancel) {
+                 if let offer = importOffer { model.discardImport(offer) }
+@@ -415,6 +429,26 @@ struct ContentView: View {
+                     .disabled(!model.hasDocument || model.isBusy)
+                 Button { asksRespring = true } label: { Label(L("Respring"), systemImage: "arrow.trianglehead.2.clockwise.rotate.90") }
+                     .disabled(model.isBusy)
++                // 改版追加：强制重启开关（整机重启，与上方注销区分）。
++                // 打开先弹确认，取消回弹关闭，确认才执行。
++                Toggle(isOn: Binding(
++                    get: { forceRestartOn || model.isForceRestarting },
++                    set: { on in
++                        if on {
++                            forceRestartOn = true
++                            asksForceRestart = true
++                        } else if !model.isForceRestarting {
++                            forceRestartOn = false
++                        }
++                    }
++                )) {
++                    Label(L("Force Restart"), systemImage: "power")
++                        .foregroundStyle(.red)
++                }
++                .tint(.red)
++                .disabled(model.isBusy || model.isForceRestarting)
++                Text(L("Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing."))
++                    .font(.caption).foregroundStyle(.secondary)
+             }
+             if model.needsRespring {
+                 Section { Label(L("Some changes require a device restart."), systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary) }
+@@ -437,11 +471,16 @@ struct CategoryView: View {
+                 Section {
+                     Picker(L("Dynamic Island Layout"), selection: $model.subtype) {
+                         Text(L("Keep Current")).tag(0)
++                        // 改版：补齐 Dimension 规格（2972/2976/2436），原有规格全留，
++                        // 仍走上游自己的灵动岛预设通道，不引入第二引擎。
++                        Text("iPhone 17 / 18 · 2972").tag(2972)
+                         Text("iPhone 14 Pro · 2556").tag(2556)
+                         Text("iPhone 14 Pro Max · 2796").tag(2796)
++                        Text("iPhone 15 Pro Max / 17 · 2976").tag(2976)
+                         Text("iPhone Air · 2736").tag(2736)
+                         Text("iPhone 16 Pro · 2622").tag(2622)
+                         Text("iPhone 16 Pro Max · 2868").tag(2868)
++                        Text("iPhone X · 2436").tag(2436)
+                     }
+                     .onChange(of: model.subtype) { _, value in if value != 0 { model.choices["dynamicIsland"] = .keep } }
+                     if let error = model.artworkEditingError {
+@@ -471,23 +510,20 @@ struct CategoryView: View {
+                     }
+                 }
+                 Section {
++                    // 改版定案：当前地区代码只读显示，只写地区代码字段。
++                    LabeledContent(L("Current Region Code"), value: model.currentRegionCode ?? "—")
+                     Picker(L("Region Code"), selection: $model.regionCodeID) {
+                         ForEach(RegionPreset.all) { Text(L($0.title)).tag($0.id) }
+                     }
+                     if model.regionCodeID != "keep" { Text(L("A device restart may be required.")).font(.caption).foregroundStyle(.secondary) }
+                 } footer: {
+-                    VStack(alignment: .leading, spacing: 6) {
+-                        Text(L("Usually, changing the region code is enough. There is no need to change Sales Region."))
+-                        Text(L("* If you previously changed Sales Region, restore your device's original sales region and apply it first."))
+-                    }
++                    Text(L("Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region."))
+                 }
+                 Section {
+-                    Picker(L("Sales Region"), selection: $model.regionID) {
+-                        ForEach(RegionPreset.all) { Text(L($0.title)).tag($0.id) }
+-                    }
+-                    if model.regionID != "keep" { Text(L("Restart the device after changing the region.")).font(.caption).foregroundStyle(.secondary) }
++                    // 改版定案：销售地区只读显示，不写不联动（上游选择器已删除）。
++                    LabeledContent(L("Sales Region (Read-Only)"), value: model.salesInfo ?? "—")
+                 } footer: {
+-                    Text(L("Changing the sales-region suffix may cause verification tools to report a mismatch with factory information."))
++                    Text(L("Sales region is locked in this build: read-only, never modified or linked to the region code."))
+                 }
+                 Section {
+                     Picker(L("Model Number"), selection: $model.modelID) {
+@@ -682,6 +718,10 @@ struct FieldsView: View {
+                             VStack(alignment: .leading, spacing: 6) {
+                                 HStack(alignment: .firstTextBaseline) {
+                                     Text(key).font(.system(.subheadline, design: .monospaced)).foregroundStyle(.primary).lineLimit(2)
++                                    if key == GestaltKeys.regionInfo || key == GestaltKeys.legacyRegionInfo {
++                                        Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.orange)
++                                        Text(L("Sales Region (Read-Only)")).font(.caption2).foregroundStyle(.orange)
++                                    }
+                                     Spacer(minLength: 4)
+                                     if let value = model.preview?.extra[key] {
+                                         Text(L(PlistValueKind.detect(value).rawValue)).font(.caption2).foregroundStyle(Color.gestaltAccent)
+@@ -690,7 +730,11 @@ struct FieldsView: View {
+                                 Text(valueText(key)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                             }.padding(.vertical, 5)
+                         }
+-                        .swipeActions(allowsFullSwipe: false) { Button(L("Delete")) { deletesKey = key }.tint(.red) }
++                        .swipeActions(allowsFullSwipe: false) {
++                            if key != GestaltKeys.regionInfo && key != GestaltKeys.legacyRegionInfo {
++                                Button(L("Delete")) { deletesKey = key }.tint(.red)
++                            }
++                        }
+                     }
+                 } header: { Text("CacheExtra") }
+                 if keys.isEmpty { ContentUnavailableView.search(text: search) }
+diff --git a/GestaltX/DeviceConsole.swift b/GestaltX/DeviceConsole.swift
+index 087cbe0..8b97663 100644
+--- a/GestaltX/DeviceConsole.swift
++++ b/GestaltX/DeviceConsole.swift
+@@ -151,6 +151,40 @@ final class DeviceConsole: @unchecked Sendable {
+         #endif
+     }
+ 
++    // MARK: - Force restart (diagnostics relay)
++
++    /// Restart the whole device through the diagnostics relay, reusing the
++    /// existing pairing file/session. Throws with the native error verbatim
++    /// when unpaired or unreachable — never reports a fake success. This is
++    /// a full device restart, not a SpringBoard respring.
++    func restartDevice(pairingPath: String) async throws {
++        #if GXDEVICECONSOLE
++        let g = gx_session_begin()
++        guard g != 0 else { throw DeviceConsoleError.busy }
++        lock.lock(); generation = g; lock.unlock()
++        defer { lock.lock(); if generation == g { generation = 0 }; lock.unlock() }
++
++        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
++            DispatchQueue.global(qos: .userInitiated).async {
++                var error: UnsafeMutablePointer<CChar>?
++                let code = pairingPath.withCString { pp in
++                    gx_device_restart(g, pp, &error)
++                }
++                if code == 0 {
++                    continuation.resume()
++                } else {
++                    let message = error.map { String(cString: $0) } ?? L("Force restart failed.")
++                    if let error { gx_string_free(error) }
++                    continuation.resume(throwing: DeviceConsoleError.failed(message))
++                }
++            }
++        }
++        #else
++        _ = pairingPath
++        throw DeviceConsoleError.unavailable
++        #endif
++    }
++
+     #if GXDEVICECONSOLE
+     private static func string(_ p: UnsafeMutablePointer<CChar>?, _ fallback: String = "") -> String {
+         guard let p else { return fallback }
+diff --git a/GestaltX/GXDeviceConsole.h b/GestaltX/GXDeviceConsole.h
+index 40f16cc..71513f4 100644
+--- a/GestaltX/GXDeviceConsole.h
++++ b/GestaltX/GXDeviceConsole.h
+@@ -111,6 +111,20 @@ char *gx_unix_diag(void);
+ char *gx_unix_pair(const char *name, const char *pairing_path);
+ char *gx_unix_coredevice(const char *pairing_path);
+ 
++
++// ---- Force restart (diagnostics relay) --------------------------------------
++
++// Restart the WHOLE device for `generation` through
++// com.apple.mobile.diagnostics_relay, reusing the existing pairing file at
++// `pairing_path` (same session/pairing as syslog capture). BLOCKS until the
++// device answers, cancelled, or errored — call off the main thread. Returns
++// 0 only when the device answered the Restart request with Success, 1 on
++// error (out_error set), 3 if the generation is not the active session.
++// This is a full device restart, NOT a SpringBoard respring.
++int32_t gx_device_restart(uint64_t generation,
++                          const char *pairing_path,
++                          char **out_error);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/GestaltX/GestaltDocument.swift b/GestaltX/GestaltDocument.swift
+index 9c79bdb..788bb05 100644
+--- a/GestaltX/GestaltDocument.swift
++++ b/GestaltX/GestaltDocument.swift
+@@ -150,12 +150,23 @@ struct GestaltDocument: @unchecked Sendable {
+         }
+     }
+ 
+-    mutating func applyRegion(code: String, salesSuffix: String? = nil) {
++    // 改版定案（参照 Dimension）：只写地区代码字段，销售地区
++    // （regionInfo / legacyRegionInfo）只读显示、不写不联动。
++    // 上游 salesSuffix 写入路径已删除，任何调用都无法改动销售地区。
++    mutating func applyRegion(code: String) {
+         set(code, for: GestaltKeys.regionCode)
+-        // A code-only edit must leave both sales-region suffix fields untouched.
+-        guard let salesSuffix else { return }
+-        let present = [GestaltKeys.regionInfo, GestaltKeys.legacyRegionInfo].filter { extra[$0] != nil }
+-        for key in present.isEmpty ? [GestaltKeys.regionInfo] : present { set(salesSuffix, for: key) }
++    }
++
++    /// 销售地区两字段与原文档逐字一致（含存在性与类型）。
++    func preservesSalesRegion(of original: Self) -> Bool {
++        for key in [GestaltKeys.regionInfo, GestaltKeys.legacyRegionInfo] {
++            switch (original.extra[key], extra[key]) {
++            case (nil, nil): continue
++            case (let before?, let after?) where Self.valuesEqual(before, after): continue
++            default: return false
++            }
++        }
++        return true
+     }
+ 
+     mutating func applyModel(_ model: ModelPreset?) {
+@@ -163,11 +174,10 @@ struct GestaltDocument: @unchecked Sendable {
+         set(model.value, for: GestaltKeys.modelNumber)
+     }
+ 
+-    mutating func applyRegion(salesRegion: RegionPreset?, regionCode: RegionPreset?) {
+-        let sales = salesRegion.flatMap { $0.id == "keep" ? nil : $0 }
+-        let standaloneCode = regionCode.flatMap { $0.id == "keep" ? nil : $0 }
+-        guard let code = standaloneCode?.code ?? sales?.code else { return }
+-        applyRegion(code: code, salesSuffix: sales?.info)
++    // 改版定案：只传 regionCode，销售地区不参与。
++    mutating func applyRegion(regionCode: RegionPreset?) {
++        guard let preset = regionCode, preset.id != "keep" else { return }
++        applyRegion(code: preset.code)
+     }
+ 
+     @discardableResult
+@@ -752,6 +762,12 @@ actor GestaltFileStore {
+         guard expected.source != .device || edited.preservesDeviceIdentity(of: expected.document) else {
+             throw GestaltFailure("Device identity fields cannot be changed in the system plist. Open a local file to edit these fields.")
+         }
++        // 改版定案校验：写设备前比对销售地区字段，任何会改动销售地区
++        // 的写入（含整表恢复备份/导入恢复）一律拒绝；写后 readback 与
++        // edited 全量比对，等于写入后再次校验。
++        guard expected.source != .device || edited.preservesSalesRegion(of: expected.document) else {
++            throw GestaltFailure(L("Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified."))
++        }
+         if record == nil { try DeviceCacheOptions.validateEdit(from: expected.document, to: edited) }
+         guard originallyAbsentKeys.allSatisfy({ edited.extra[$0] == nil }) else {
+             throw GestaltFailure("The selected added fields must be removed before applying.")
+diff --git a/GestaltX/GestaltManager.swift b/GestaltX/GestaltManager.swift
+index f712c8e..4bf3e59 100644
+--- a/GestaltX/GestaltManager.swift
++++ b/GestaltX/GestaltManager.swift
+@@ -23,9 +23,10 @@ final class GestaltManager: ObservableObject {
+     @Published private(set) var logs: [String] = []
+     @Published var message: String?
+     @Published var isRespringing = false
++    /// 改版追加：强制重启（整机）进行中，与注销（SpringBoard）区分。
++    @Published var isForceRestarting = false
+     @Published var needsRespring = false
+     @Published var choices: [String: PresetChoice] = [:]
+-    @Published var regionID = "keep"
+     @Published var regionCodeID = "keep"
+     @Published var modelID = "keep"
+     @Published var changesName = false
+@@ -90,6 +91,13 @@ final class GestaltManager: ObservableObject {
+         guard let working, !working.canEditArtwork else { return nil }
+         return GestaltFailure("The artwork field is not a dictionary. Edit it in MG Control before using these presets.")
+     }
++    /// 当前地区代码（只读显示用）。
++    var currentRegionCode: String? { snapshot?.document.extra[GestaltKeys.regionCode] as? String }
++    /// 当前销售地区（改版定案只读显示，不写不联动）。
++    var salesInfo: String? {
++        (snapshot?.document.extra[GestaltKeys.regionInfo] as? String)
++            ?? (snapshot?.document.extra[GestaltKeys.legacyRegionInfo] as? String)
++    }
+     var displayedName: String {
+         working?.artwork["ArtworkDeviceProductDescription"] as? String ?? working?.extra["Z/dqyWS6OZTRy10UcmUAhw"] as? String ?? UIDevice.current.model
+     }
+@@ -105,8 +113,8 @@ final class GestaltManager: ObservableObject {
+             doc.set(modelName.trimmingCharacters(in: .whitespacesAndNewlines), for: "Z/dqyWS6OZTRy10UcmUAhw")
+             doc.set(modelName.trimmingCharacters(in: .whitespacesAndNewlines), for: "bbtR9jQx50Fv5Af/affNtA")
+         }
+-        doc.applyRegion(salesRegion: RegionPreset.all.first { $0.id == regionID },
+-                        regionCode: RegionPreset.all.first { $0.id == regionCodeID })
++        // 改版定案：只传地区代码。
++        doc.applyRegion(regionCode: RegionPreset.all.first { $0.id == regionCodeID })
+         doc.applyModel(ModelPreset.all.first { $0.id == modelID })
+         return doc
+     }
+@@ -119,7 +127,7 @@ final class GestaltManager: ObservableObject {
+     private func failed(_ error: Error) { message = error.localizedDescription; log(error.localizedDescription) }
+     private func accept(_ loaded: DocumentSnapshot) {
+         snapshot = loaded; working = loaded.document
+-        choices = [:]; regionID = "keep"; regionCodeID = "keep"; modelID = "keep"; changesName = false; subtype = 0
++        choices = [:]; regionCodeID = "keep"; modelID = "keep"; changesName = false; subtype = 0
+         cacheOptionChoice = .keep
+         wapiChoice = .keep
+         modelName = loaded.document.artwork["ArtworkDeviceProductDescription"] as? String ?? ""
+@@ -465,6 +473,11 @@ final class GestaltManager: ObservableObject {
+     }
+ 
+     func stage(_ draft: FieldDraft) throws {
++        // 改版定案：销售地区字段锁定，字段编辑也不许改。
++        let salesKeys = [GestaltKeys.regionInfo, GestaltKeys.legacyRegionInfo]
++        guard !salesKeys.contains(draft.key), !(draft.originalKey.map(salesKeys.contains) ?? false) else {
++            throw GestaltFailure(L("Sales region is locked read-only in this build. Use the Region Code preset to change region."))
++        }
+         // Imported plist keys may legitimately contain surrounding whitespace
+         // or be empty. Editing their values must not rename those existing keys.
+         let preservesKey = draft.originalKey == draft.key && working?.extra[draft.key] != nil
+@@ -478,15 +491,20 @@ final class GestaltManager: ObservableObject {
+         // Explicit field edits take precedence: discard presets that would overwrite the key.
+         let changedKeys = Set([key, draft.originalKey].compactMap { $0 })
+         for capability in Capability.all where !changedKeys.isDisjoint(with: capability.keys) { choices[capability.id] = .keep }
+-        if !changedKeys.isDisjoint(with: [GestaltKeys.regionCode, GestaltKeys.regionInfo, GestaltKeys.legacyRegionInfo]) { regionID = "keep"; regionCodeID = "keep" }
++        if changedKeys.contains(GestaltKeys.regionCode) { regionCodeID = "keep" }
+         resetLayoutPresets(overriddenBy: changedKeys)
+         if changedKeys.contains(GestaltKeys.modelNumber) { modelID = "keep" }
+         if !changedKeys.isDisjoint(with: [GestaltKeys.artwork, "Z/dqyWS6OZTRy10UcmUAhw", "bbtR9jQx50Fv5Af/affNtA"]) { changesName = false }
+     }
+     func removeField(_ key: String) {
++        // 改版定案：销售地区字段锁定，不许删除。
++        guard key != GestaltKeys.regionInfo, key != GestaltKeys.legacyRegionInfo else {
++            message = L("Sales region is locked read-only in this build.")
++            return
++        }
+         working?.set(nil, for: key)
+         for capability in Capability.all where capability.keys.contains(key) { choices[capability.id] = .keep }
+-        if [GestaltKeys.regionCode, GestaltKeys.regionInfo, GestaltKeys.legacyRegionInfo].contains(key) { regionID = "keep"; regionCodeID = "keep" }
++        if key == GestaltKeys.regionCode { regionCodeID = "keep" }
+         resetLayoutPresets(overriddenBy: [key])
+         if key == GestaltKeys.modelNumber { modelID = "keep" }
+         if [GestaltKeys.artwork, "Z/dqyWS6OZTRy10UcmUAhw", "bbtR9jQx50Fv5Af/affNtA"].contains(key) { changesName = false }
+@@ -526,6 +544,34 @@ final class GestaltManager: ObservableObject {
+         } catch { failed(error); await reloadBackups() }
+     }
+ 
++    /// 改版追加：强制重启整机。走 diagnostics relay 正规通道，复用现有
++    /// 设备配对文件/会话；未配对或连接失败明确报错并提示先配对，
++    /// 不假装成功。与注销区分：注销只重启 SpringBoard，这是整机重启。
++    func forceRestart() async {
++        guard !isBusy, !isForceRestarting else { return }
++        let store = DevicePairingStore(directory: DeviceConsolePaths.pairing,
++                                       device: DeviceConsolePaths.deviceIdentifier)
++        guard let pairingPath = await store.currentPairingPath() else {
++            message = L("This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.")
++            log("[restart] no pairing file; refused")
++            return
++        }
++        isForceRestarting = true
++        defer { isForceRestarting = false }
++        DeviceConsole.shared.setTargetHosts(
++            LoopbackRoute.candidateHosts(userConfigured: []))
++        log("[restart] sending diagnostics relay Restart request")
++        do {
++            try await DeviceConsole.shared.restartDevice(pairingPath: pairingPath)
++            log("[restart] device accepted the Restart request")
++            message = L("Restart request accepted. The device will restart now.")
++        } catch {
++            log("[restart] failed: " + error.localizedDescription)
++            message = L("Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.")
++                + "\n" + error.localizedDescription
++        }
++    }
++
+     func backup() async {
+         guard !isBusy, let snapshot else { return }
+         isBusy = true; defer { isBusy = false }
+diff --git a/GestaltX/Localizable.xcstrings b/GestaltX/Localizable.xcstrings
+index 3816184..72de149 100644
+--- a/GestaltX/Localizable.xcstrings
++++ b/GestaltX/Localizable.xcstrings
+@@ -38220,6 +38220,1126 @@
+           }
+         }
+       }
++    },
++    "Current Region Code": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Current Region Code"
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "当前地区代码"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Current Region Code"
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Current Region Code"
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Current Region Code"
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Current Region Code"
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Current Region Code"
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Current Region Code"
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Current Region Code"
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "目前地區代碼"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "目前地區代碼"
++          }
++        }
++      }
++    },
++    "Sales Region (Read-Only)": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales Region (Read-Only)"
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "销售地区（只读）"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales Region (Read-Only)"
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales Region (Read-Only)"
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales Region (Read-Only)"
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales Region (Read-Only)"
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales Region (Read-Only)"
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales Region (Read-Only)"
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales Region (Read-Only)"
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "銷售地區（唯讀）"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "銷售地區（唯讀）"
++          }
++        }
++      }
++    },
++    "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "只写地区代码字段。通常改地区代码就够了，不需要改销售地区。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "只寫地區代碼欄位。通常改地區代碼就夠了，不需要改銷售地區。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "只寫地區代碼欄位。通常改地區代碼就夠了，不需要改銷售地區。"
++          }
++        }
++      }
++    },
++    "Sales region is locked in this build: read-only, never modified or linked to the region code.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked in this build: read-only, never modified or linked to the region code."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "销售地区按定案锁定：只读显示，不修改、不随地区代码联动。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked in this build: read-only, never modified or linked to the region code."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked in this build: read-only, never modified or linked to the region code."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked in this build: read-only, never modified or linked to the region code."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked in this build: read-only, never modified or linked to the region code."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked in this build: read-only, never modified or linked to the region code."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked in this build: read-only, never modified or linked to the region code."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked in this build: read-only, never modified or linked to the region code."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "銷售地區已鎖定：唯讀顯示，不修改、不隨地區代碼聯動。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "銷售地區已鎖定：唯讀顯示，不修改、不隨地區代碼聯動。"
++          }
++        }
++      }
++    },
++    "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "销售地区字段按定案锁定：本次写入会改动销售地区，已拒绝，未做任何修改。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "銷售地區欄位已鎖定：本次寫入會改動銷售地區，已拒絕，未做任何修改。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "銷售地區欄位已鎖定：本次寫入會改動銷售地區，已拒絕，未做任何修改。"
++          }
++        }
++      }
++    },
++    "Sales region is locked read-only in this build. Use the Region Code preset to change region.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. Use the Region Code preset to change region."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "销售地区字段按定案锁定，只读不写。改地区请用地区代码预设。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. Use the Region Code preset to change region."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. Use the Region Code preset to change region."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. Use the Region Code preset to change region."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. Use the Region Code preset to change region."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. Use the Region Code preset to change region."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. Use the Region Code preset to change region."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build. Use the Region Code preset to change region."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "銷售地區欄位已鎖定，唯讀不寫。改地區請用地區代碼預設。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "銷售地區欄位已鎖定，唯讀不寫。改地區請用地區代碼預設。"
++          }
++        }
++      }
++    },
++    "Sales region is locked read-only in this build.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "销售地区字段按定案锁定，只读不写。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Sales region is locked read-only in this build."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "銷售地區欄位已鎖定，唯讀不寫。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "銷售地區欄位已鎖定，唯讀不寫。"
++          }
++        }
++      }
++    },
++    "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "改版：地区代码锁定、Apple 智能、灵动岛规格补齐。非官方包。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "改版：地區代碼鎖定、Apple 智能、靈動島規格補齊。非官方包。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "改版：地區代碼鎖定、Apple 智能、靈動島規格補齊。非官方包。"
++          }
++        }
++      }
++    },
++    "Force Restart": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force Restart"
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "强制重启"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force Restart"
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force Restart"
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force Restart"
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force Restart"
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force Restart"
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force Restart"
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force Restart"
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "強制重新啟動"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "強制重新啟動"
++          }
++        }
++      }
++    },
++    "Force restart the device?": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart the device?"
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "强制重启设备？"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart the device?"
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart the device?"
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart the device?"
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart the device?"
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart the device?"
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart the device?"
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart the device?"
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "強制重新啟動裝置？"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "強制重新啟動裝置？"
++          }
++        }
++      }
++    },
++    "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "设备将完整重启（不只是注销 SpringBoard），未保存内容可能丢失。走 diagnostics relay 通道，需要先完成设备配对。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "裝置將完整重新啟動（不只是註銷 SpringBoard），未儲存內容可能遺失。走 diagnostics relay 通道，需要先完成裝置配對。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "裝置將完整重新啟動（不只是註銷 SpringBoard），未儲存內容可能遺失。走 diagnostics relay 通道，需要先完成裝置配對。"
++          }
++        }
++      }
++    },
++    "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "注销只重启 SpringBoard；强制重启经 diagnostics relay 整机重启，需要先完成设备配对。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "註銷只重新啟動 SpringBoard；強制重新啟動經 diagnostics relay 整機重新啟動，需要先完成裝置配對。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "註銷只重新啟動 SpringBoard；強制重新啟動經 diagnostics relay 整機重新啟動，需要先完成裝置配對。"
++          }
++        }
++      }
++    },
++    "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "这台设备还没配对。请先完成设备配对（工具 → 设备配对），再试强制重启。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "這台裝置還沒配對。請先完成裝置配對（工具 → 裝置配對），再試強制重新啟動。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "這台裝置還沒配對。請先完成裝置配對（工具 → 裝置配對），再試強制重新啟動。"
++          }
++        }
++      }
++    },
++    "Restart request accepted. The device will restart now.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Restart request accepted. The device will restart now."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "重启请求已被设备接受，设备即将重启。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Restart request accepted. The device will restart now."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Restart request accepted. The device will restart now."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Restart request accepted. The device will restart now."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Restart request accepted. The device will restart now."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Restart request accepted. The device will restart now."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Restart request accepted. The device will restart now."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Restart request accepted. The device will restart now."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "重新啟動請求已被裝置接受，裝置即將重新啟動。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "重新啟動請求已被裝置接受，裝置即將重新啟動。"
++          }
++        }
++      }
++    },
++    "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "强制重启失败。请确认设备配对已完成、回路 VPN 已连接，再重试。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "強制重新啟動失敗。請確認裝置配對已完成、回路 VPN 已連接，再重試。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "強制重新啟動失敗。請確認裝置配對已完成、回路 VPN 已連接，再重試。"
++          }
++        }
++      }
++    },
++    "Force restart failed.": {
++      "localizations": {
++        "en": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed."
++          }
++        },
++        "zh-Hans": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "强制重启失败。"
++          }
++        },
++        "es": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed."
++          }
++        },
++        "fa": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed."
++          }
++        },
++        "ja": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed."
++          }
++        },
++        "ko": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed."
++          }
++        },
++        "ru": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed."
++          }
++        },
++        "tr": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed."
++          }
++        },
++        "vi": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "Force restart failed."
++          }
++        },
++        "zh-Hant-HK": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "強制重新啟動失敗。"
++          }
++        },
++        "zh-Hant-TW": {
++          "stringUnit": {
++            "state": "translated",
++            "value": "強制重新啟動失敗。"
++          }
++        }
++      }
+     }
+   },
+   "version": "1.0"
+diff --git a/Native/DeviceConsole/Cargo.toml b/Native/DeviceConsole/Cargo.toml
+index 7e91e30..3ced82d 100644
+--- a/Native/DeviceConsole/Cargo.toml
++++ b/Native/DeviceConsole/Cargo.toml
+@@ -32,6 +32,7 @@ idevice = { git = "https://github.com/jkcoxson/idevice.git", rev = "7bd551c16c6d
+   "pair",
+   "usbmuxd",
+   "syslog_relay",
++  "diagnostics_relay",
+ ] }
+ idevice-ffi = { path = "vendor/idevice-ffi", optional = true, features = ["full", "aws-lc"] }
+ tokio = { version = "1", optional = true, features = ["rt-multi-thread", "net", "macros", "time", "io-util"] }
+diff --git a/Native/DeviceConsole/include/GXDeviceConsole.h b/Native/DeviceConsole/include/GXDeviceConsole.h
+index 56ab6d5..fbf2048 100644
+--- a/Native/DeviceConsole/include/GXDeviceConsole.h
++++ b/Native/DeviceConsole/include/GXDeviceConsole.h
+@@ -105,6 +105,20 @@ int32_t gx_syslog_run(uint64_t generation,
+                       void *ctx,
+                       char **out_error);
+ 
++
++// ---- Force restart (diagnostics relay) --------------------------------------
++
++// Restart the WHOLE device for `generation` through
++// com.apple.mobile.diagnostics_relay, reusing the existing pairing file at
++// `pairing_path` (same session/pairing as syslog capture). BLOCKS until the
++// device answers, cancelled, or errored — call off the main thread. Returns
++// 0 only when the device answered the Restart request with Success, 1 on
++// error (out_error set), 3 if the generation is not the active session.
++// This is a full device restart, NOT a SpringBoard respring.
++int32_t gx_device_restart(uint64_t generation,
++                          const char *pairing_path,
++                          char **out_error);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/Native/DeviceConsole/src/device/mod.rs b/Native/DeviceConsole/src/device/mod.rs
+index 3404fe1..2ffd0b5 100644
+--- a/Native/DeviceConsole/src/device/mod.rs
++++ b/Native/DeviceConsole/src/device/mod.rs
+@@ -19,6 +19,7 @@ use idevice::provider::{IdeviceProvider, TcpProvider};
+ use idevice::remote_pairing::{
+     PairableHost, PairableHostInfo, RpPairingFile, RpPairingSocket,
+ };
++use idevice::services::diagnostics_relay::DiagnosticsRelayClient;
+ use idevice::services::lockdown::LockdownClient;
+ use idevice::{Idevice, IdeviceService, ReadWrite};
+ use tokio::io::AsyncReadExt;
+@@ -661,3 +662,45 @@ pub fn run_syslog(
+     })
+     .and_then(|r| r)
+ }
++
++// ---------------------------------------------------------------------------
++// Force restart — diagnostics relay (改版追加)
++// ---------------------------------------------------------------------------
++
++/// Restart the whole device through `com.apple.mobile.diagnostics_relay`
++/// (the vendored idevice `DiagnosticsRelayClient::restart`, i.e. the same
++/// request `diagnostics_relay_client_restart` sends). Reuses the existing
++/// pairing file and tunnel/session path — no second pairing flow, no
++/// exit/crash trick, no private reboot syscall. Errors are returned verbatim
++/// so the UI can tell the user to pair first instead of pretending success.
++pub fn run_restart(token: CancelToken, pairing_path: String) -> Result<(), String> {
++    run_with_large_stack("gx_device_restart", move || {
++        idevice_ffi::run_sync_local(async move {
++            let pairing_bytes = std::fs::read(&pairing_path).map_err(|e| {
++                format!("no readable pairing file at {pairing_path}: {e}. Pair this device first (Tools -> Device Pairing).")
++            })?;
++            let logger = Logger::silent();
++            let work = async {
++                let mut tunnel = connect_tunnel(&pairing_bytes, &logger).await?;
++                let stream = tunnel
++                    .connect_service("com.apple.mobile.diagnostics_relay", &logger)
++                    .await?;
++                let mut client =
++                    DiagnosticsRelayClient::new(Idevice::new(stream, "GestaltX"));
++                client
++                    .restart()
++                    .await
++                    .map_err(|e| format!("diagnostics relay restart failed: {e:?}"))?;
++                Ok::<(), String>(())
++            };
++            tokio::select! {
++                r = tokio::time::timeout(std::time::Duration::from_secs(30), work) => match r {
++                    Ok(r) => r,
++                    Err(_) => Err("diagnostics relay restart timed out. Check pairing and the loopback VPN, then try again.".to_string()),
++                },
++                _ = token.cancelled() => Err("restart cancelled".to_string()),
++            }
++        })
++    })
++    .and_then(|r| r)
++}
+diff --git a/Native/DeviceConsole/src/lib.rs b/Native/DeviceConsole/src/lib.rs
+index 624b0ef..1f1bb66 100644
+--- a/Native/DeviceConsole/src/lib.rs
++++ b/Native/DeviceConsole/src/lib.rs
+@@ -306,6 +306,56 @@ pub unsafe extern "C" fn gx_syslog_run(
+     }
+ }
+ 
++
++// ---------------------------------------------------------------------------
++// Force restart — diagnostics relay (改版追加)
++// ---------------------------------------------------------------------------
++
++/// Restart the whole device for `generation` through the diagnostics relay,
++/// reusing the pairing file at `pairing_path` (same session/pairing as
++/// syslog capture). BLOCKS until the restart request is answered, cancelled,
++/// or errored — call on a background thread. Returns 0 only when the device
++/// answered the Restart request with Success; 1 on error (out_error set),
++/// 3 if the generation is not the active session. This is a full device
++/// restart, not a SpringBoard respring.
++///
++/// # Safety
++/// `pairing_path` must be null or a valid C string; `out_error` must be null
++/// or a writable `*mut c_char`.
++#[no_mangle]
++pub unsafe extern "C" fn gx_device_restart(
++    generation: u64,
++    pairing_path: *const c_char,
++    out_error: *mut *mut c_char,
++) -> i32 {
++    let Some(token) = session::token_for(generation) else {
++        if !out_error.is_null() {
++            *out_error = cstr("restart session is not active");
++        }
++        return 3;
++    };
++
++    #[cfg(feature = "device")]
++    let result = device::run_restart(token, opt_str(pairing_path, "gestaltx_pairing.plist"));
++    #[cfg(not(feature = "device"))]
++    let result: Result<(), String> = {
++        let _ = (pairing_path, &token);
++        Err("device backend not built in this binary".to_owned())
++    };
++
++    session::end(generation);
++
++    match result {
++        Ok(()) => 0,
++        Err(e) => {
++            if !out_error.is_null() {
++                *out_error = cstr(e);
++            }
++            1
++        }
++    }
++}
++
+ // Host-only placeholder type so the non-device branch has a concrete Ok type.
+ #[cfg(not(feature = "device"))]
+ mod device_stub {
+diff --git a/localization/es.json b/localization/es.json
+index 6635499..87c6f79 100644
+--- a/localization/es.json
++++ b/localization/es.json
+@@ -544,5 +544,21 @@
+   "Token copied to clipboard, but some paths failed:": "Token copiado al portapapeles, pero fallaron algunas rutas:",
+   "Token copied to clipboard.": "Token copiado al portapapeles.",
+   "Token imported and activated.": "Token importado y activado.",
+-  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "Activa y copia un token de extensión de sandbox generado por splork. Otros Bundle IDs (otra compilación de GestaltX u otras herramientas de hotd0g) pueden pegarlo aquí para ejecutarse sin el App ID exacto del perfil. Requiere un perfil de firma con el entitlement com.apple.developer.siri."
++  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "Activa y copia un token de extensión de sandbox generado por splork. Otros Bundle IDs (otra compilación de GestaltX u otras herramientas de hotd0g) pueden pegarlo aquí para ejecutarse sin el App ID exacto del perfil. Requiere un perfil de firma con el entitlement com.apple.developer.siri.",
++  "Current Region Code": "Current Region Code",
++  "Sales Region (Read-Only)": "Sales Region (Read-Only)",
++  "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.",
++  "Sales region is locked in this build: read-only, never modified or linked to the region code.": "Sales region is locked in this build: read-only, never modified or linked to the region code.",
++  "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.",
++  "Sales region is locked read-only in this build. Use the Region Code preset to change region.": "Sales region is locked read-only in this build. Use the Region Code preset to change region.",
++  "Sales region is locked read-only in this build.": "Sales region is locked read-only in this build.",
++  "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.",
++  "Force Restart": "Force Restart",
++  "Force restart the device?": "Force restart the device?",
++  "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.",
++  "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.",
++  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
++  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
++  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
++  "Force restart failed.": "Force restart failed."
+ }
+diff --git a/localization/fa.json b/localization/fa.json
+index d7862fa..5035ed4 100644
+--- a/localization/fa.json
++++ b/localization/fa.json
+@@ -544,5 +544,21 @@
+   "Token copied to clipboard, but some paths failed:": "توکن در کلیپ‌بورد کپی شد، اما برخی مسیرها ناموفق بودند:",
+   "Token copied to clipboard.": "توکن در کلیپ‌بورد کپی شد.",
+   "Token imported and activated.": "توکن وارد و فعال شد.",
+-  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "توکن افزونه سندباکس تولیدشده توسط splork را فعال و کپی کنید. سایر Bundle IDها (ساخت دیگری از GestaltX یا ابزارهای دیگر hotd0g) می‌توانند آن را اینجا بچسبانند تا بدون App ID دقیق پروفایل اجرا شوند. پروفایل امضایی با entitlement com.apple.developer.siri لازم است."
++  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "توکن افزونه سندباکس تولیدشده توسط splork را فعال و کپی کنید. سایر Bundle IDها (ساخت دیگری از GestaltX یا ابزارهای دیگر hotd0g) می‌توانند آن را اینجا بچسبانند تا بدون App ID دقیق پروفایل اجرا شوند. پروفایل امضایی با entitlement com.apple.developer.siri لازم است.",
++  "Current Region Code": "Current Region Code",
++  "Sales Region (Read-Only)": "Sales Region (Read-Only)",
++  "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.",
++  "Sales region is locked in this build: read-only, never modified or linked to the region code.": "Sales region is locked in this build: read-only, never modified or linked to the region code.",
++  "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.",
++  "Sales region is locked read-only in this build. Use the Region Code preset to change region.": "Sales region is locked read-only in this build. Use the Region Code preset to change region.",
++  "Sales region is locked read-only in this build.": "Sales region is locked read-only in this build.",
++  "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.",
++  "Force Restart": "Force Restart",
++  "Force restart the device?": "Force restart the device?",
++  "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.",
++  "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.",
++  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
++  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
++  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
++  "Force restart failed.": "Force restart failed."
+ }
+diff --git a/localization/ja.json b/localization/ja.json
+index 03a937e..94fcf43 100644
+--- a/localization/ja.json
++++ b/localization/ja.json
+@@ -544,5 +544,21 @@
+   "Token copied to clipboard, but some paths failed:": "トークンをクリップボードにコピーしましたが、一部のパスは失敗しました：",
+   "Token copied to clipboard.": "トークンをクリップボードにコピーしました。",
+   "Token imported and activated.": "トークンをインポートして有効化しました。",
+-  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "splork が生成した sandbox 拡張トークンを有効化してコピーします。他の Bundle ID（別の GestaltX ビルドや他の hotd0g ツール）はここに貼り付けることで、プロファイルの正確な App ID なしで実行できます。com.apple.developer.siri entitlement を持つ署名プロファイルが必要です。"
++  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "splork が生成した sandbox 拡張トークンを有効化してコピーします。他の Bundle ID（別の GestaltX ビルドや他の hotd0g ツール）はここに貼り付けることで、プロファイルの正確な App ID なしで実行できます。com.apple.developer.siri entitlement を持つ署名プロファイルが必要です。",
++  "Current Region Code": "Current Region Code",
++  "Sales Region (Read-Only)": "Sales Region (Read-Only)",
++  "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.",
++  "Sales region is locked in this build: read-only, never modified or linked to the region code.": "Sales region is locked in this build: read-only, never modified or linked to the region code.",
++  "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.",
++  "Sales region is locked read-only in this build. Use the Region Code preset to change region.": "Sales region is locked read-only in this build. Use the Region Code preset to change region.",
++  "Sales region is locked read-only in this build.": "Sales region is locked read-only in this build.",
++  "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.",
++  "Force Restart": "Force Restart",
++  "Force restart the device?": "Force restart the device?",
++  "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.",
++  "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.",
++  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
++  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
++  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
++  "Force restart failed.": "Force restart failed."
+ }
+diff --git a/localization/ko.json b/localization/ko.json
+index 18fbc7d..d0885a5 100644
+--- a/localization/ko.json
++++ b/localization/ko.json
+@@ -544,5 +544,21 @@
+   "Token copied to clipboard, but some paths failed:": "토큰이 클립보드에 복사되었지만 일부 경로가 실패했습니다:",
+   "Token copied to clipboard.": "토큰이 클립보드에 복사되었습니다.",
+   "Token imported and activated.": "토큰을 가져와 활성화했습니다.",
+-  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "splork가 생성한 sandbox 확장 토큰을 활성화하고 복사합니다. 다른 Bundle ID(다른 GestaltX 빌드 또는 다른 hotd0g 도구)는 여기에 붙여넣어 프로파일의 정확한 App ID 없이 실행할 수 있습니다. com.apple.developer.siri entitlement가 포함된 서명 프로파일이 필요합니다."
++  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "splork가 생성한 sandbox 확장 토큰을 활성화하고 복사합니다. 다른 Bundle ID(다른 GestaltX 빌드 또는 다른 hotd0g 도구)는 여기에 붙여넣어 프로파일의 정확한 App ID 없이 실행할 수 있습니다. com.apple.developer.siri entitlement가 포함된 서명 프로파일이 필요합니다.",
++  "Current Region Code": "Current Region Code",
++  "Sales Region (Read-Only)": "Sales Region (Read-Only)",
++  "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.",
++  "Sales region is locked in this build: read-only, never modified or linked to the region code.": "Sales region is locked in this build: read-only, never modified or linked to the region code.",
++  "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.",
++  "Sales region is locked read-only in this build. Use the Region Code preset to change region.": "Sales region is locked read-only in this build. Use the Region Code preset to change region.",
++  "Sales region is locked read-only in this build.": "Sales region is locked read-only in this build.",
++  "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.",
++  "Force Restart": "Force Restart",
++  "Force restart the device?": "Force restart the device?",
++  "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.",
++  "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.",
++  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
++  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
++  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
++  "Force restart failed.": "Force restart failed."
+ }
+diff --git a/localization/ru.json b/localization/ru.json
+index 8472da9..0bb37b4 100644
+--- a/localization/ru.json
++++ b/localization/ru.json
+@@ -544,5 +544,21 @@
+   "Token copied to clipboard, but some paths failed:": "Токен скопирован в буфер обмена, но некоторые пути не удалось обработать:",
+   "Token copied to clipboard.": "Токен скопирован в буфер обмена.",
+   "Token imported and activated.": "Токен импортирован и активирован.",
+-  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "Активируйте и скопируйте токен расширения песочницы, созданный splork. Другие Bundle IDs (другая сборка GestaltX или другие инструменты hotd0g) могут вставить его здесь, чтобы работать без точного App ID профиля. Требуется профиль подписи с entitlement com.apple.developer.siri."
++  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "Активируйте и скопируйте токен расширения песочницы, созданный splork. Другие Bundle IDs (другая сборка GestaltX или другие инструменты hotd0g) могут вставить его здесь, чтобы работать без точного App ID профиля. Требуется профиль подписи с entitlement com.apple.developer.siri.",
++  "Current Region Code": "Current Region Code",
++  "Sales Region (Read-Only)": "Sales Region (Read-Only)",
++  "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.",
++  "Sales region is locked in this build: read-only, never modified or linked to the region code.": "Sales region is locked in this build: read-only, never modified or linked to the region code.",
++  "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.",
++  "Sales region is locked read-only in this build. Use the Region Code preset to change region.": "Sales region is locked read-only in this build. Use the Region Code preset to change region.",
++  "Sales region is locked read-only in this build.": "Sales region is locked read-only in this build.",
++  "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.",
++  "Force Restart": "Force Restart",
++  "Force restart the device?": "Force restart the device?",
++  "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.",
++  "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.",
++  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
++  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
++  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
++  "Force restart failed.": "Force restart failed."
+ }
+diff --git a/localization/tr.json b/localization/tr.json
+index 2e50b93..d647eeb 100644
+--- a/localization/tr.json
++++ b/localization/tr.json
+@@ -544,5 +544,21 @@
+   "Token copied to clipboard, but some paths failed:": "Token panoya kopyalandı, ancak bazı yollar başarısız oldu:",
+   "Token copied to clipboard.": "Token panoya kopyalandı.",
+   "Token imported and activated.": "Token içe aktarıldı ve etkinleştirildi.",
+-  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "splork tarafından oluşturulan sandbox uzantı tokenını etkinleştirip kopyalayın. Diğer Bundle ID'ler (başka bir GestaltX derlemesi veya başka hotd0g araçları) profil App ID'sine tam uymadan çalışmak için buraya yapıştırabilir. com.apple.developer.siri entitlement'ına sahip bir imzalama profili gerekir."
++  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "splork tarafından oluşturulan sandbox uzantı tokenını etkinleştirip kopyalayın. Diğer Bundle ID'ler (başka bir GestaltX derlemesi veya başka hotd0g araçları) profil App ID'sine tam uymadan çalışmak için buraya yapıştırabilir. com.apple.developer.siri entitlement'ına sahip bir imzalama profili gerekir.",
++  "Current Region Code": "Current Region Code",
++  "Sales Region (Read-Only)": "Sales Region (Read-Only)",
++  "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.",
++  "Sales region is locked in this build: read-only, never modified or linked to the region code.": "Sales region is locked in this build: read-only, never modified or linked to the region code.",
++  "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.",
++  "Sales region is locked read-only in this build. Use the Region Code preset to change region.": "Sales region is locked read-only in this build. Use the Region Code preset to change region.",
++  "Sales region is locked read-only in this build.": "Sales region is locked read-only in this build.",
++  "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.",
++  "Force Restart": "Force Restart",
++  "Force restart the device?": "Force restart the device?",
++  "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.",
++  "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.",
++  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
++  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
++  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
++  "Force restart failed.": "Force restart failed."
+ }
+diff --git a/localization/vi.json b/localization/vi.json
+index 8133455..25d97e4 100644
+--- a/localization/vi.json
++++ b/localization/vi.json
+@@ -544,5 +544,21 @@
+   "Token copied to clipboard, but some paths failed:": "Đã sao chép token nhưng một số đường dẫn thất bại:",
+   "Token copied to clipboard.": "Đã sao chép token vào bảng nhớ tạm.",
+   "Token imported and activated.": "Đã nhập và kích hoạt token.",
+-  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "Kích hoạt và sao chép token mở rộng hộp cát do splork tạo. Các Bundle ID khác (bản dựng GestaltX khác hoặc công cụ hotd0g khác) có thể dán vào đây để chạy mà không cần đúng App ID của cấu hình. Yêu cầu cấu hình chữ ký có entitlement com.apple.developer.siri."
++  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "Kích hoạt và sao chép token mở rộng hộp cát do splork tạo. Các Bundle ID khác (bản dựng GestaltX khác hoặc công cụ hotd0g khác) có thể dán vào đây để chạy mà không cần đúng App ID của cấu hình. Yêu cầu cấu hình chữ ký có entitlement com.apple.developer.siri.",
++  "Current Region Code": "Current Region Code",
++  "Sales Region (Read-Only)": "Sales Region (Read-Only)",
++  "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.": "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.",
++  "Sales region is locked in this build: read-only, never modified or linked to the region code.": "Sales region is locked in this build: read-only, never modified or linked to the region code.",
++  "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.": "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.",
++  "Sales region is locked read-only in this build. Use the Region Code preset to change region.": "Sales region is locked read-only in this build. Use the Region Code preset to change region.",
++  "Sales region is locked read-only in this build.": "Sales region is locked read-only in this build.",
++  "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.": "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.",
++  "Force Restart": "Force Restart",
++  "Force restart the device?": "Force restart the device?",
++  "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.": "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.",
++  "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.": "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.",
++  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.",
++  "Restart request accepted. The device will restart now.": "Restart request accepted. The device will restart now.",
++  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.",
++  "Force restart failed.": "Force restart failed."
+ }
+diff --git a/localization/zh-Hant-HK.json b/localization/zh-Hant-HK.json
+index 0ff4a8e..ac2036c 100644
+--- a/localization/zh-Hant-HK.json
++++ b/localization/zh-Hant-HK.json
+@@ -544,5 +544,21 @@
+   "Token copied to clipboard, but some paths failed:": "Token 已複製到剪貼簿，但部分路徑失敗：",
+   "Token copied to clipboard.": "Token 已複製到剪貼簿。",
+   "Token imported and activated.": "Token 已匯入並啟用。",
+-  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "啟用並複製由 splork 產生的沙盒擴充 Token。其他 Bundle ID（另一份 GestaltX 或其他 hotd0g 工具）可貼上到這裡，無需符合描述檔的精確 App ID 即可執行。需要包含 com.apple.developer.siri entitlement 的簽名描述檔。"
++  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "啟用並複製由 splork 產生的沙盒擴充 Token。其他 Bundle ID（另一份 GestaltX 或其他 hotd0g 工具）可貼上到這裡，無需符合描述檔的精確 App ID 即可執行。需要包含 com.apple.developer.siri entitlement 的簽名描述檔。",
++  "Current Region Code": "目前地區代碼",
++  "Sales Region (Read-Only)": "銷售地區（唯讀）",
++  "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.": "只寫地區代碼欄位。通常改地區代碼就夠了，不需要改銷售地區。",
++  "Sales region is locked in this build: read-only, never modified or linked to the region code.": "銷售地區已鎖定：唯讀顯示，不修改、不隨地區代碼聯動。",
++  "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.": "銷售地區欄位已鎖定：本次寫入會改動銷售地區，已拒絕，未做任何修改。",
++  "Sales region is locked read-only in this build. Use the Region Code preset to change region.": "銷售地區欄位已鎖定，唯讀不寫。改地區請用地區代碼預設。",
++  "Sales region is locked read-only in this build.": "銷售地區欄位已鎖定，唯讀不寫。",
++  "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.": "改版：地區代碼鎖定、Apple 智能、靈動島規格補齊。非官方包。",
++  "Force Restart": "強制重新啟動",
++  "Force restart the device?": "強制重新啟動裝置？",
++  "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.": "裝置將完整重新啟動（不只是註銷 SpringBoard），未儲存內容可能遺失。走 diagnostics relay 通道，需要先完成裝置配對。",
++  "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.": "註銷只重新啟動 SpringBoard；強制重新啟動經 diagnostics relay 整機重新啟動，需要先完成裝置配對。",
++  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "這台裝置還沒配對。請先完成裝置配對（工具 → 裝置配對），再試強制重新啟動。",
++  "Restart request accepted. The device will restart now.": "重新啟動請求已被裝置接受，裝置即將重新啟動。",
++  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "強制重新啟動失敗。請確認裝置配對已完成、回路 VPN 已連接，再重試。",
++  "Force restart failed.": "強制重新啟動失敗。"
+ }
+diff --git a/localization/zh-Hant-TW.json b/localization/zh-Hant-TW.json
+index 92c95d4..fcc679c 100644
+--- a/localization/zh-Hant-TW.json
++++ b/localization/zh-Hant-TW.json
+@@ -544,5 +544,21 @@
+   "Token copied to clipboard, but some paths failed:": "Token 已複製到剪貼簿，但部分路徑失敗：",
+   "Token copied to clipboard.": "Token 已複製到剪貼簿。",
+   "Token imported and activated.": "Token 已匯入並啟用。",
+-  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "啟用並複製由 splork 產生的沙盒擴充 Token。其他 Bundle ID（另一份 GestaltX 或其他 hotd0g 工具）可貼上到這裡，無需符合描述檔的精確 App ID 即可執行。需要包含 com.apple.developer.siri entitlement 的簽名描述檔。"
++  "Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.": "啟用並複製由 splork 產生的沙盒擴充 Token。其他 Bundle ID（另一份 GestaltX 或其他 hotd0g 工具）可貼上到這裡，無需符合描述檔的精確 App ID 即可執行。需要包含 com.apple.developer.siri entitlement 的簽名描述檔。",
++  "Current Region Code": "目前地區代碼",
++  "Sales Region (Read-Only)": "銷售地區（唯讀）",
++  "Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.": "只寫地區代碼欄位。通常改地區代碼就夠了，不需要改銷售地區。",
++  "Sales region is locked in this build: read-only, never modified or linked to the region code.": "銷售地區已鎖定：唯讀顯示，不修改、不隨地區代碼聯動。",
++  "Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.": "銷售地區欄位已鎖定：本次寫入會改動銷售地區，已拒絕，未做任何修改。",
++  "Sales region is locked read-only in this build. Use the Region Code preset to change region.": "銷售地區欄位已鎖定，唯讀不寫。改地區請用地區代碼預設。",
++  "Sales region is locked read-only in this build.": "銷售地區欄位已鎖定，唯讀不寫。",
++  "Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.": "改版：地區代碼鎖定、Apple 智能、靈動島規格補齊。非官方包。",
++  "Force Restart": "強制重新啟動",
++  "Force restart the device?": "強制重新啟動裝置？",
++  "The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.": "裝置將完整重新啟動（不只是註銷 SpringBoard），未儲存內容可能遺失。走 diagnostics relay 通道，需要先完成裝置配對。",
++  "Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.": "註銷只重新啟動 SpringBoard；強制重新啟動經 diagnostics relay 整機重新啟動，需要先完成裝置配對。",
++  "This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.": "這台裝置還沒配對。請先完成裝置配對（工具 → 裝置配對），再試強制重新啟動。",
++  "Restart request accepted. The device will restart now.": "重新啟動請求已被裝置接受，裝置即將重新啟動。",
++  "Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.": "強制重新啟動失敗。請確認裝置配對已完成、回路 VPN 已連接，再重試。",
++  "Force restart failed.": "強制重新啟動失敗。"
+ }
+diff --git a/scripts/generate_localization.py b/scripts/generate_localization.py
+index 0fa15f9..92e9f2d 100644
+--- a/scripts/generate_localization.py
++++ b/scripts/generate_localization.py
+@@ -548,6 +548,22 @@ Token copied to clipboard, but some paths failed:	Token 已复制到剪贴板，
+ Token copied to clipboard.	Token 已复制到剪贴板。
+ Token imported and activated.	Token 已导入并激活。
+ Activate and copy a sandbox-extension token generated by splork. Other Bundle IDs (another GestaltX build or other hotd0g tools) can paste it here to run without the exact profile App ID. Requires a signing profile with the com.apple.developer.siri entitlement.	激活并复制由 splork 生成的沙盒扩展 Token。其他 Bundle ID（另一份 GestaltX 或其他 hotd0g 工具）可粘贴到这里，无需匹配描述文件的精确 App ID 即可运行。需要包含 com.apple.developer.siri entitlement 的签名描述文件。
++Current Region Code	当前地区代码
++Sales Region (Read-Only)	销售地区（只读）
++Only the region code field is written. Usually, changing the region code is enough. There is no need to change Sales Region.	只写地区代码字段。通常改地区代码就够了，不需要改销售地区。
++Sales region is locked in this build: read-only, never modified or linked to the region code.	销售地区按定案锁定：只读显示，不修改、不随地区代码联动。
++Sales region is locked read-only in this build. This write would change it and was refused; nothing was modified.	销售地区字段按定案锁定：本次写入会改动销售地区，已拒绝，未做任何修改。
++Sales region is locked read-only in this build. Use the Region Code preset to change region.	销售地区字段按定案锁定，只读不写。改地区请用地区代码预设。
++Sales region is locked read-only in this build.	销售地区字段按定案锁定，只读不写。
++Modified build: region-code lock, Apple Intelligence, full Dynamic Island layouts. Not an official release.	改版：地区代码锁定、Apple 智能、灵动岛规格补齐。非官方包。
++Force Restart	强制重启
++Force restart the device?	强制重启设备？
++The whole device will restart (not just SpringBoard). Unsaved content may be lost. This uses the diagnostics relay channel and requires completed device pairing.	设备将完整重启（不只是注销 SpringBoard），未保存内容可能丢失。走 diagnostics relay 通道，需要先完成设备配对。
++Respring restarts SpringBoard only. Force Restart restarts the whole device via diagnostics relay and requires device pairing.	注销只重启 SpringBoard；强制重启经 diagnostics relay 整机重启，需要先完成设备配对。
++This device is not paired yet. Complete device pairing first (Tools, Device Pairing), then try force restart again.	这台设备还没配对。请先完成设备配对（工具 → 设备配对），再试强制重启。
++Restart request accepted. The device will restart now.	重启请求已被设备接受，设备即将重启。
++Force restart failed. Make sure device pairing is complete and the loopback VPN is connected, then try again.	强制重启失败。请确认设备配对已完成、回路 VPN 已连接，再重试。
++Force restart failed.	强制重启失败。
+ '''
+ entries = {}
+ for line in TRANSLATIONS.strip().splitlines():
+diff --git a/tests/DocumentTests.swift b/tests/DocumentTests.swift
+index e5ca6cd..fcb7a1c 100644
+--- a/tests/DocumentTests.swift
++++ b/tests/DocumentTests.swift
+@@ -481,12 +481,12 @@ final class AccessTrace: @unchecked Sendable {
+             try expect(GestaltDocument.valuesEqual(regionDocument.root, expected), "Code-only edit preserves all other fields for each suffix layout")
+             let encoded = try regionDocument.encoded()
+             try expect(try GestaltDocument(data: encoded).matches(regionDocument), "Code-only edit survives plist roundtrip")
+-            regionDocument.applyRegion(code: "CH", salesSuffix: "CH/A")
+-            try expect(regionDocument.extra[GestaltKeys.regionCode] as? String == "CH", "Sales-region restore resets the region code")
+-            let restoredSuffixKeys = suffixKeys.isEmpty ? [GestaltKeys.regionInfo] : suffixKeys
++            // 改版定案：销售地区只读锁定，没有任何写入路径。
++            let restoredSuffixKeys = suffixKeys
+             for key in restoredSuffixKeys {
+-                try expect(regionDocument.extra[key] as? String == "CH/A", "Sales-region restore retains the original suffix")
++                try expect(regionDocument.extra[key] as? String == "CH/A", "Sales suffix stays untouched by region-code edits")
+             }
++            try expect(regionDocument.preservesSalesRegion(of: try GestaltDocument(data: data)), "Region-code edit preserves sales region")
+ 
+             let keep = RegionPreset.all.first { $0.id == "keep" }!
+             let china = RegionPreset.all.first { $0.id == "CN" }!
+@@ -494,7 +494,7 @@ final class AccessTrace: @unchecked Sendable {
+             try expect(us.code == "LL", "US uses Apple's LL region code")
+             for option in RegionPreset.all where option.id != "keep" {
+                 var codeOnly = try GestaltDocument(data: data)
+-                codeOnly.applyRegion(salesRegion: keep, regionCode: option)
++                codeOnly.applyRegion(regionCode: option)
+                 var expectedExtra = fixture["CacheExtra"] as! [String: Any]
+                 expectedExtra[GestaltKeys.regionCode] = option.code
+                 var expectedRoot = fixture
+@@ -502,14 +502,14 @@ final class AccessTrace: @unchecked Sendable {
+                 try expect(GestaltDocument.valuesEqual(codeOnly.root, expectedRoot), "Each region-code option preserves the sales suffix and unrelated fields")
+             }
+             var combined = try GestaltDocument(data: data)
+-            for key in suffixKeys { combined.set("ZA/A", for: key) }
+-            combined.applyRegion(salesRegion: china, regionCode: us)
+-            try expect(combined.extra[GestaltKeys.regionCode] as? String == "LL", "Combined choices retain the independently selected region code")
++            combined.applyRegion(regionCode: us)
++            _ = china
++            try expect(combined.extra[GestaltKeys.regionCode] as? String == "LL", "Region-code preset writes only the region code")
+             for key in restoredSuffixKeys {
+-                try expect(combined.extra[key] as? String == "CH/A", "Combined choices restore the sales suffix instead of retaining ZA/A")
++                try expect(combined.extra[key] as? String == "CH/A", "Sales suffix is never rewritten")
+             }
+             var unchanged = try GestaltDocument(data: data)
+-            unchanged.applyRegion(salesRegion: keep, regionCode: keep)
++            unchanged.applyRegion(regionCode: keep)
+             try expect(GestaltDocument.valuesEqual(unchanged.root, fixture), "Keeping both selections leaves all fields untouched")
+         }
+         try originalData.write(to: device)
+diff --git a/tests/FaceIDRecoveryTests.swift b/tests/FaceIDRecoveryTests.swift
+index 13ed264..198f844 100644
+--- a/tests/FaceIDRecoveryTests.swift
++++ b/tests/FaceIDRecoveryTests.swift
+@@ -39,7 +39,7 @@ import Foundation
+         spoofed.set("D83AP", for: GestaltKeys.hardwareModel)
+         spoofed.set("t8130", for: GestaltKeys.cpu)
+         spoofed.set("A2848", for: GestaltKeys.modelNumber)
+-        spoofed.applyRegion(code: "LL", salesSuffix: "LL/A")
++        spoofed.applyRegion(code: "LL") // 改版定案：销售地区只读，不随地区代码联动
+         spoofed.set("keep me", for: "unrelated")
+         let ai = Capability.all.first { $0.id == "ai" }!
+         let siri = Capability.all.first { $0.id == "siriAIMode" }!

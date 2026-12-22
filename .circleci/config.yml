@@ -1,65 +1,62 @@
 version: 2.1
 
+# GestaltX 1.2.0 改版单独编译（独立分支 gestaltx-120-mod，不碰 Dimension main）。
+# CI 克隆上游 huami1314/GestaltX v1.2.0（db65cab），apply 本分支的
+# gestaltx-mod.patch，再走上游自己的 build-xcframework + build-ipa.sh
+# （ad-hoc 签名、保留 App Group entitlements、Bundle ID 不改）。
+
 jobs:
-  build-ipa:
+  build-gestaltx-mod:
     macos:
       xcode: 27.3.0
     steps:
       - checkout
       - run:
-          name: Restore app icon (stored as base64 text)
+          name: Clone upstream GestaltX v1.2.0 and apply mod patch
           command: |
-            base64 -D -i Assets/icon-1024.png.b64 -o Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png
-            base64 -D -i Assets/icon-1024-dark.png.b64 -o Sources/Assets.xcassets/AppIcon.appiconset/icon-1024-dark.png
-            mkdir -p Sources/Assets.xcassets/AppIcon-EyeCare.appiconset Sources/Assets.xcassets/EyeCareIconPreview.imageset
-            base64 -D -i Assets/icon-1024-eyecare.png.b64 -o Sources/Assets.xcassets/AppIcon-EyeCare.appiconset/icon-1024-eyecare.png
-            base64 -D -i Assets/icon-1024-eyecare.png.b64 -o Sources/Assets.xcassets/EyeCareIconPreview.imageset/icon-1024-eyecare.png
-            mkdir -p Sources/Assets.xcassets/AppMark.imageset Sources/Resources/SilentTones
-            base64 -D -i Assets/icon-1024.png.b64 -o Sources/Assets.xcassets/AppMark.imageset/AppMark.png
-            for f in Assets/tones/*.b64; do base64 -D -i "$f" -o "Sources/Resources/SilentTones/$(basename "$f" .b64)"; done
-            mkdir -p Sources/Assets.xcassets/WCLabIconMark.imageset && base64 -D -i Assets/asset-images/WCLabIconMark.imageset__WCLabIconMark.png.b64 -o Sources/Assets.xcassets/WCLabIconMark.imageset/WCLabIconMark.png
-            mkdir -p Sources/Assets.xcassets/AvatarForcequitOS.imageset && base64 -D -i Assets/asset-images/AvatarForcequitOS.imageset__AvatarForcequitOS.png.b64 -o Sources/Assets.xcassets/AvatarForcequitOS.imageset/AvatarForcequitOS.png
-            mkdir -p Sources/Assets.xcassets/AvatarHuamidev.imageset && base64 -D -i Assets/asset-images/AvatarHuamidev.imageset__AvatarHuamidev.png.b64 -o Sources/Assets.xcassets/AvatarHuamidev.imageset/AvatarHuamidev.png
-            mkdir -p Sources/Assets.xcassets/AvatarJoiHouse.imageset && base64 -D -i Assets/asset-images/AvatarJoiHouse.imageset__AvatarJoiHouse.png.b64 -o Sources/Assets.xcassets/AvatarJoiHouse.imageset/AvatarJoiHouse.png
-            mkdir -p Sources/Assets.xcassets/AvatarKolbicz.imageset && base64 -D -i Assets/asset-images/AvatarKolbicz.imageset__AvatarKolbicz.png.b64 -o Sources/Assets.xcassets/AvatarKolbicz.imageset/AvatarKolbicz.png
-            mkdir -p Sources/Assets.xcassets/AvatarMurkSus.imageset && base64 -D -i Assets/asset-images/AvatarMurkSus.imageset__AvatarMurkSus.png.b64 -o Sources/Assets.xcassets/AvatarMurkSus.imageset/AvatarMurkSus.png
-            mkdir -p Sources/Assets.xcassets/AppsTab.imageset && base64 -D -i Assets/asset-images/AppsTab.imageset__apps-tab.svg.b64 -o Sources/Assets.xcassets/AppsTab.imageset/apps-tab.svg
-            mkdir -p Sources/Assets.xcassets/Broom.imageset && base64 -D -i Assets/asset-images/Broom.imageset__broom.svg.b64 -o Sources/Assets.xcassets/Broom.imageset/broom.svg
-            mkdir -p Sources/Assets.xcassets/Scan.imageset && base64 -D -i Assets/asset-images/Scan.imageset__scan.svg.b64 -o Sources/Assets.xcassets/Scan.imageset/scan.svg
-            mkdir -p Sources/Assets.xcassets/Star.imageset && base64 -D -i Assets/asset-images/Star.imageset__star.svg.b64 -o Sources/Assets.xcassets/Star.imageset/star.svg
-            ls -l Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png Sources/Resources/SilentTones/
+            git clone --depth 1 --branch v1.2.0 https://github.com/huami1314/GestaltX.git gx
+            cd gx
+            test "$(git rev-parse HEAD)" = "db65cab1c45b8921f76a0f1983da8ee66b0b1a0c"
+            git apply --check ../gestaltx-mod.patch
+            git apply ../gestaltx-mod.patch
+            git diff --stat | tail -5
+            grep -n "2972\|2976\|2436" GestaltX/ContentView.swift
+            grep -n "gx_device_restart" GestaltX/GXDeviceConsole.h Native/DeviceConsole/src/lib.rs
+            ! grep -rn "regionID" GestaltX/*.swift
       - run:
-          name: Fetch idevice FFI static library (not in repo, hash-pinned)
+          name: Install Rust toolchain and native build tools
           command: |
-            curl -fL --retry 3 -o Vendor/idevice/libidevice_ffi.a \
-              https://raw.githubusercontent.com/ChrisMack32/Locus/v1.0.3/Vendor/idevice/libidevice_ffi.a
-            echo "05e6f58f082ee9f866a60763debe9b016e003005d424ac227b8d459686a2b575  Vendor/idevice/libidevice_ffi.a" | shasum -a 256 -c -
-            ls -lh Vendor/idevice/
+            if ! command -v cargo >/dev/null 2>&1; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+            fi
+            export PATH="$HOME/.cargo/bin:$PATH"
+            rustc --version
+            cargo --version
+            rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+            command -v cmake >/dev/null 2>&1 || brew install cmake
+            command -v nasm >/dev/null 2>&1 || brew install nasm
+            cmake --version | head -1
       - run:
-          name: Install XcodeGen and generate project
+          name: Build GXDeviceConsole xcframework (Rust, diagnostics relay restart)
           command: |
-            brew install xcodegen
-            xcodegen generate
+            export PATH="$HOME/.cargo/bin:$PATH"
+            cd gx/Native/DeviceConsole
+            ./build-xcframework.sh
+            ls -lh build/GXDeviceConsole.xcframework
       - run:
-          name: Build unsigned IPA
+          name: Build modified GestaltX 1.2.0 IPA (upstream build-ipa.sh)
           command: |
-            xcodebuild -version
-            xcodebuild -project Vitrea.xcodeproj -scheme Vitrea \
-              -configuration Release -sdk iphoneos ARCHS=arm64 \
-              CODE_SIGNING_ALLOWED=NO \
-              CONFIGURATION_BUILD_DIR="$PWD/build" build
-            mkdir -p Payload artifacts
-            cp -R build/Vitrea.app Payload/
-            ls -R Payload/Vitrea.app/PlugIns
-            ls Payload/Vitrea.app/AppIcon*.png
-            /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundleAlternateIcons' Payload/Vitrea.app/Info.plist
-            zip -qr artifacts/Dimension_1.3.1.ipa Payload
-            ls -lh artifacts/Dimension_1.3.1.ipa
+            export BUILD_DATE="$(date -u +%F)"
+            mkdir -p artifacts
+            gx/.github/scripts/build-ipa.sh "$PWD/artifacts"
+            mv artifacts/GestaltX_1.2.0.ipa artifacts/GestaltX_1.2.0-mod.ipa
+            ls -lh artifacts/
+            shasum -a 256 artifacts/GestaltX_1.2.0-mod.ipa
       - store_artifacts:
           path: artifacts
-          destination: vitrea-ipa
+          destination: gestaltx-mod-ipa
 
 workflows:
   build:
     jobs:
-      - build-ipa
+      - build-gestaltx-mod

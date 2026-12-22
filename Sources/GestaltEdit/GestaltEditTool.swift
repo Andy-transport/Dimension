@@ -303,11 +303,8 @@ final class GestaltEditModel: ObservableObject {
             status = "灵动岛已通过 Gester 通道\(onText)\(layoutText)。注销（respring）或重启后生效。"
             errorMessage = nil
             // 经原通道重读刷新卡面状态（失败不覆盖上面的成功状态）。
-            if let snapshot = try? await Task.detached(priority: .userInitiated) {
-                try Self.readDevice()
-            }.value {
-                apply(snapshot)
-            }
+            let snapshot = try? await Task.detached(priority: .userInitiated) { try Self.readDevice() }.value
+            if let snapshot { apply(snapshot) }
         } catch {
             errorMessage = error.localizedDescription
             status = "灵动岛写入未完成（Gester 通道）。"

@@ -8,27 +8,25 @@ jobs:
       - uses: actions/checkout@v4
       - name: Restore app icon (stored as base64 text)
         run: |
-          mkdir -p Vitrea/Assets.xcassets/AppIcon.appiconset
-          mkdir -p Sources/VitreaKit/Resources/Icons
-          mkdir -p Sources/VitreaKit/Resources/Icons/png
-          mkdir -p Sources/VitreaKit/Resources/Icons/svg
-          base64 -D -i Vitrea/Assets.xcassets/AppIcon.appiconset/icon-1024.png.b64 -o Vitrea/Assets.xcassets/AppIcon.appiconset/icon-1024.png
-          base64 -D -i Sources/VitreaKit/Resources/Icons/AppIcon.svg.b64 -o Sources/VitreaKit/Resources/Icons/AppIcon.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Apps.b64 -o Sources/VitreaKit/Resources/Icons/svg/Apps.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Camera.b64 -o Sources/VitreaKit/Resources/Icons/svg/Camera.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Folder.b64 -o Sources/VitreaKit/Resources/Icons/svg/Folder.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Keyboard.b64 -o Sources/VitreaKit/Resources/Icons/svg/Keyboard.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Lock.b64 -o Sources/VitreaKit/Resources/Icons/svg/Lock.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Monitor.b64 -o Sources/VitreaKit/Resources/Icons/svg/Monitor.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Mouse.b64 -o Sources/VitreaKit/Resources/Icons/svg/Mouse.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Pause.b64 -o Sources/VitreaKit/Resources/Icons/svg/Pause.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Play.b64 -o Sources/VitreaKit/Resources/Icons/svg/Play.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Settings.b64 -o Sources/VitreaKit/Resources/Icons/svg/Settings.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Sliders.b64 -o Sources/VitreaKit/Resources/Icons/svg/Sliders.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Touch.b64 -o Sources/VitreaKit/Resources/Icons/svg/Touch.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Unlock.b64 -o Sources/VitreaKit/Resources/Icons/svg/Unlock.svg
-          base64 -D -i Sources/VitreaKit/Resources/Icons/svg/Wifi.b64 -o Sources/VitreaKit/Resources/Icons/svg/Wifi.svg
-          ls -R Vitrea/Assets.xcassets/AppIcon.appiconset Sources/VitreaKit/Resources/Icons
+          base64 -D -i Assets/icon-1024.png.b64 -o Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          base64 -D -i Assets/icon-1024-dark.png.b64 -o Sources/Assets.xcassets/AppIcon.appiconset/icon-1024-dark.png
+          mkdir -p Sources/Assets.xcassets/AppIcon-EyeCare.appiconset Sources/Assets.xcassets/EyeCareIconPreview.imageset
+          base64 -D -i Assets/icon-1024-eyecare.png.b64 -o Sources/Assets.xcassets/AppIcon-EyeCare.appiconset/icon-1024-eyecare.png
+          base64 -D -i Assets/icon-1024-eyecare.png.b64 -o Sources/Assets.xcassets/EyeCareIconPreview.imageset/icon-1024-eyecare.png
+          mkdir -p Sources/Assets.xcassets/AppMark.imageset Sources/Resources/SilentTones
+          base64 -D -i Assets/icon-1024.png.b64 -o Sources/Assets.xcassets/AppMark.imageset/AppMark.png
+          for f in Assets/tones/*.b64; do base64 -D -i "$f" -o "Sources/Resources/SilentTones/$(basename "$f" .b64)"; done
+          mkdir -p Sources/Assets.xcassets/WCLabIconMark.imageset && base64 -D -i Assets/asset-images/WCLabIconMark.imageset_WCLabIconMark.png.b64 -o Sources/Assets.xcassets/WCLabIconMark.imageset/WCLabIconMark.png
+          mkdir -p Sources/Assets.xcassets/AvatarForcequitOS.imageset && base64 -D -i Assets/asset-images/AvatarForcequitOS.imageset_AvatarForcequitOS.png.b64 -o Sources/Assets.xcassets/AvatarForcequitOS.imageset/AvatarForcequitOS.png
+          mkdir -p Sources/Assets.xcassets/AvatarHuamidev.imageset && base64 -D -i Assets/asset-images/AvatarHuamidev.imageset_AvatarHuamidev.png.b64 -o Sources/Assets.xcassets/AvatarHuamidev.imageset/AvatarHuamidev.png
+          mkdir -p Sources/Assets.xcassets/AvatarJoiHouse.imageset && base64 -D -i Assets/asset-images/AvatarJoiHouse.imageset_AvatarJoiHouse.png.b64 -o Sources/Assets.xcassets/AvatarJoiHouse.imageset/AvatarJoiHouse.png
+          mkdir -p Sources/Assets.xcassets/AvatarKolbicz.imageset && base64 -D -i Assets/asset-images/AvatarKolbicz.imageset_AvatarKolbicz.png.b64 -o Sources/Assets.xcassets/AvatarKolbicz.imageset/AvatarKolbicz.png
+          mkdir -p Sources/Assets.xcassets/AvatarMurkSus.imageset && base64 -D -i Assets/asset-images/AvatarMurkSus.imageset_AvatarMurkSus.png.b64 -o Sources/Assets.xcassets/AvatarMurkSus.imageset/AvatarMurkSus.png
+          mkdir -p Sources/Assets.xcassets/AppsTabIcon.imageset && base64 -D -i Assets/asset-images/AppsTabIcon.imageset_apps-tab.svg.b64 -o Sources/Assets.xcassets/AppsTabIcon.imageset/apps-tab.svg
+          mkdir -p Sources/Assets.xcassets/BroomIcon.imageset && base64 -D -i Assets/asset-images/BroomIcon.imageset_broom.svg.b64 -o Sources/Assets.xcassets/BroomIcon.imageset/broom.svg
+          mkdir -p Sources/Assets.xcassets/ScanIcon.imageset && base64 -D -i Assets/asset-images/ScanIcon.imageset_scan.svg.b64 -o Sources/Assets.xcassets/ScanIcon.imageset/scan.svg
+          mkdir -p Sources/Assets.xcassets/StarIcon.imageset && base64 -D -i Assets/asset-images/StarIcon.imageset_star.svg.b64 -o Sources/Assets.xcassets/StarIcon.imageset/star.svg
+          ls -l Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png Sources/Resources/SilentTones/
       - name: Fetch idevice FFI static library (not in repo, hash-pinned)
         run: |
           mkdir -p Vendor/idevice

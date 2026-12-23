@@ -22,7 +22,7 @@ jobs:
           mkdir -p Sources/Assets.xcassets/AvatarJoiHouse.imageset && base64 -D -i Assets/asset-images/AvatarJoiHouse.imageset__AvatarJoiHouse.png.b64 -o Sources/Assets.xcassets/AvatarJoiHouse.imageset/AvatarJoiHouse.png
           mkdir -p Sources/Assets.xcassets/AvatarKolbicz.imageset && base64 -D -i Assets/asset-images/AvatarKolbicz.imageset__AvatarKolbicz.png.b64 -o Sources/Assets.xcassets/AvatarKolbicz.imageset/AvatarKolbicz.png
           mkdir -p Sources/Assets.xcassets/AvatarMurkSus.imageset && base64 -D -i Assets/asset-images/AvatarMurkSus.imageset__AvatarMurkSus.png.b64 -o Sources/Assets.xcassets/AvatarMurkSus.imageset/AvatarMurkSus.png
-          mkdir -p Sources/Assets.xcassets/AppsTabIcon.imageset && base64 -D -i Assets/asset-images/AppsTabIcon.imageset__apps-tab.svg.b64 -o Sources/Assets.xcassets/AppsTabIcon.imageset/apps-tab.svg
+          mkdir -p Sources/Assets.xcassets/AppsTabIcon.imageset && base64 -D -i Assets/asset-images/AppsTab.imageset__apps-tab.svg.b64 -o Sources/Assets.xcassets/AppsTabIcon.imageset/apps-tab.svg
           mkdir -p Sources/Assets.xcassets/BroomIcon.imageset && base64 -D -i Assets/asset-images/BroomIcon.imageset__broom.svg.b64 -o Sources/Assets.xcassets/BroomIcon.imageset/broom.svg
           mkdir -p Sources/Assets.xcassets/ScanIcon.imageset && base64 -D -i Assets/asset-images/ScanIcon.imageset__scan.svg.b64 -o Sources/Assets.xcassets/ScanIcon.imageset/scan.svg
           mkdir -p Sources/Assets.xcassets/StarIcon.imageset && base64 -D -i Assets/asset-images/StarIcon.imageset__star.svg.b64 -o Sources/Assets.xcassets/StarIcon.imageset/star.svg

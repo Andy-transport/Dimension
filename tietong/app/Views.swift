@@ -271,7 +271,7 @@ struct TrainQueryView: View {
                         }
                         Divider().padding(.leading, 44)
                         entryRow(icon: "list.bullet.rectangle.portrait", title: "车站大屏",
-                                 subtitle: "出发 / 到达大屏 · 已出发车次灰显") {
+                                 subtitle: "出发 / 到达 / 通过大屏 · 已过车次灰显") {
                             path.append(.stationBoard(station: from))
                         }
                         Divider().padding(.leading, 44)
@@ -2281,11 +2281,13 @@ struct CompareResultsView: View {
     }
 }
 
-// MARK: - 车站大屏（出发/到达，离线图定；已出发/已到达灰显）
+// MARK: - 车站大屏（出发/到达/通过不停车，离线图定+推导；已过灰显）
 struct StationBoardView: View {
     var initialStation: Station
     @State private var station: Station
-    @State private var departures = true
+    enum BoardMode: String, CaseIterable { case departures, arrivals, passing }
+    @State private var mode: BoardMode = .departures
+    private var departures: Bool { mode == .departures }
     @State private var date = Date()
     @State private var picking = false
     @State private var keyword = ""
@@ -2308,14 +2310,21 @@ struct StationBoardView: View {
         let q = keyword.trimmingCharacters(in: .whitespaces).uppercased()
         return q.isEmpty ? all : all.filter { $0.train.code.contains(q) }
     }
-    private func isPast(_ e: OfflineData.StationBoardEntry) -> Bool {
+    private var passingEntries: [OfflineData.PassingBoardEntry] {
+        let all = OfflineData.shared.stationPassingBoard(station: station, date: date)
+        let q = keyword.trimmingCharacters(in: .whitespaces).uppercased()
+        return q.isEmpty ? all : all.filter { $0.train.code.contains(q) }
+    }
+    private func isPast(mins: Int) -> Bool {
         let cal = Calendar.current
-        let mins = departures ? e.stop.departMin : e.stop.arriveMin
         if cal.isDate(date, inSameDayAs: nowTick) {
             let now = cal.component(.hour, from: nowTick) * 60 + cal.component(.minute, from: nowTick)
             return mins < 1440 && mins % 1440 < now
         }
         return cal.startOfDay(for: date) < cal.startOfDay(for: nowTick)
+    }
+    private func isPast(_ e: OfflineData.StationBoardEntry) -> Bool {
+        isPast(mins: departures ? e.stop.departMin : e.stop.arriveMin)
     }
 
     var body: some View {
@@ -2340,12 +2349,31 @@ struct StationBoardView: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .ttInnerCard(cornerRadius: 14)
-                Picker("", selection: $departures) {
-                    Text("出发大屏").tag(true)
-                    Text("到达大屏").tag(false)
+                Picker("", selection: $mode) {
+                    Text("出发大屏").tag(BoardMode.departures)
+                    Text("到达大屏").tag(BoardMode.arrivals)
+                    Text("通过大屏").tag(BoardMode.passing)
                 }
                 .pickerStyle(.segmented)
 
+                if mode == .passing {
+                    Text("通过不停车为离线推导：本站夹在该车相邻两停站之间，且同区间多趟同类车次停靠本站。通过时刻按同区间停站车次的相对位置推算，标「预估」，不是图定通过时刻，可能漏列或有偏差，请以车站公告为准。")
+                        .font(.caption).foregroundColor(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    let plist = passingEntries
+                    let pupcoming = plist.filter { !isPast(mins: $0.estimatedMin) }
+                    let ppast = plist.filter { isPast(mins: $0.estimatedMin) }
+                    passingCard(title: "即将通过（不停车）· \(pupcoming.count) 趟", rows: pupcoming, past: false)
+                    if !ppast.isEmpty {
+                        passingCard(title: "以下为已通过车次 · \(ppast.count) 趟", rows: ppast, past: true)
+                    }
+                    if plist.isEmpty {
+                        Text("该站所选日期没有推导出的通过不停车车次（可能该日无车经本站通过，或证据不足未列出，不等于没有）。")
+                            .font(.caption).foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding().ttSolidCard()
+                    }
+                } else {
                 if OfflineData.shared.postAdjustmentIncomplete && OfflineData.shared.isPostAdjustment(date) {
                     boardSupplementCard
                 }
@@ -2365,6 +2393,7 @@ struct StationBoardView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding().ttSolidCard()
                 }
+                }
             }
             .padding()
             .ttReadableWidth(980)
@@ -2380,7 +2409,7 @@ struct StationBoardView: View {
         }
         .onChange(of: station) { _ in clearBoardLive() }
         .onChange(of: date) { _ in clearBoardLive() }
-        .onChange(of: departures) { _ in clearBoardLive() }
+        .onChange(of: mode) { _ in clearBoardLive() }
         .onChange(of: supplementOther) { _ in clearBoardLive() }
         .onAppear { nowTick = Date() }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { nowTick = $0 }
@@ -2502,6 +2531,41 @@ struct StationBoardView: View {
                         .frame(width: 64, alignment: .trailing)
                     Text("--/--").foregroundColor(.secondary)
                         .frame(width: 96, alignment: .trailing)
+                }
+                .padding(.vertical, 10)
+                .opacity(past ? 0.45 : 1)
+            }
+        }
+        .padding()
+        .ttSolidCard()
+    }
+
+    private func passingCard(title: String, rows: [OfflineData.PassingBoardEntry], past: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
+                .padding(.bottom, 8)
+            HStack {
+                Text("车次").frame(width: 76, alignment: .leading)
+                Text("始发 → 终到").frame(maxWidth: .infinity, alignment: .leading)
+                Text("通过预估").frame(width: 76, alignment: .trailing)
+                Text("前后停站").frame(width: 128, alignment: .trailing)
+            }
+            .font(.caption.weight(.semibold)).foregroundColor(.secondary)
+            .padding(.vertical, 6)
+            ForEach(rows) { e in
+                Divider()
+                HStack {
+                    Text(e.train.code).font(.body.weight(.bold)).monospacedDigit()
+                        .foregroundColor(past ? .secondary : .orange)
+                        .frame(width: 76, alignment: .leading)
+                    Text("\(e.train.fromName) → \(e.train.toName)")
+                        .frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
+                    Text(fmtMin(e.estimatedMin) + dayLabel(e.estimatedMin))
+                        .monospacedDigit()
+                        .frame(width: 76, alignment: .trailing)
+                    Text("\(OfflineData.shared.stationName(e.fromStop.stationIdx)) → \(OfflineData.shared.stationName(e.toStop.stationIdx))")
+                        .font(.caption).foregroundColor(.secondary)
+                        .frame(width: 128, alignment: .trailing).lineLimit(1)
                 }
                 .padding(.vertical, 10)
                 .opacity(past ? 0.45 : 1)

@@ -58,6 +58,7 @@ final class OfflineData {
     private(set) var trains: [OfflineTrain] = []
     private var trainByCode: [String: [OfflineTrain]] = [:]
     private var trainsByStation: [Int: [Int]] = [:]   // stationIdx -> train 下标
+    private var passingBoardCache: [String: [PassingBoardEntry]] = [:]
     private(set) var loadError: String?
 
     var feedVersion: String { (meta["feed_version"] as? String) ?? "" }
@@ -381,6 +382,99 @@ final class OfflineData {
             (departures ? $0.stop.departMin : $0.stop.arriveMin)
                 < (departures ? $1.stop.departMin : $1.stop.arriveMin)
         }
+    }
+
+    struct PassingBoardEntry: Identifiable, Hashable {
+        var train: OfflineTrain
+        var fromStop: OfflineStop   // 本站前一停站
+        var toStop: OfflineStop     // 本站后一停站
+        var estimatedMin: Int       // 预估通过分钟（推算，非图定）
+        var support: Int            // 同区间停靠本站的证据车次
+        var evidenceCount: Int      // 同区间有时长相近中间停站的证据车次
+        var id: String { train.id + "|passing|" + String(fromStop.stationIdx) + "|" + String(toStop.stationIdx) }
+    }
+
+    /// 车站大屏「通过不停车」：离线包只有停站、没有通过时刻。
+    /// 推导口径（宁可漏列、不乱报）：本站夹在该车相邻两停站 A→C 之间，
+    /// 且同类车次（高铁组 G/D/C/T/K、普速组 Z/N/V 分开，避免京广新旧线混判）
+    /// 中有多趟以 A…本站…C 顺序停靠、区间时长与该车相近（0.6–1.8 倍）；
+    /// 支持车次 ≥3 且占同区间证据 ≥15%（成渝多线等平行走廊靠此剔除误判）。
+    /// 通过时刻按证据车次中本站相对位置中位数推算，界面标「预估」，
+    /// 不是图定通过时刻，可能漏列或有偏差，以车站公告为准。
+    func stationPassingBoard(station: Station, date: Date) -> [PassingBoardEntry] {
+        let cacheKey = station.name + "|" + String(dayOffset(for: date) ?? -1)
+        if let cached = passingBoardCache[cacheKey] { return cached }
+        let target = station.name
+        func group(_ code: String) -> String {
+            switch code.first {
+            case "G", "D", "C", "T", "K": return "HSR"
+            case "Z", "N", "V": return "CONV"
+            default: return String(code.prefix(1))
+            }
+        }
+        // 证据：停靠本站的车次中，A（本站前 6 站内）…本站…C（本站后 6 站内）
+        var evidence: [String: [(duration: Int, fraction: Double)]] = [:]
+        for t in trains {
+            let names = t.stops.map { stationName($0.stationIdx) }
+            guard let k = names.firstIndex(of: target) else { continue }
+            let g = group(t.code)
+            for i in max(0, k - 6)..<k {
+                for j in (k + 1)..<min(names.count, k + 7) {
+                    let a = names[i], c = names[j]
+                    if a == c || a == target || c == target { continue }
+                    let duration = t.stops[j].arriveMin - t.stops[i].departMin
+                    guard duration > 0 else { continue }
+                    let fraction = Double(t.stops[k].arriveMin - t.stops[i].departMin) / Double(duration)
+                    evidence[a + "|" + c + "|" + g, default: []].append((duration, fraction))
+                }
+            }
+        }
+        guard !evidence.isEmpty else { passingBoardCache[cacheKey] = []; return [] }
+        // 分母：同区间 A→C（中间有停站、时长相近）的全部证据车次时长
+        var denominators: [String: [Int]] = [:]
+        for t in trains {
+            let names = t.stops.map { stationName($0.stationIdx) }
+            let g = group(t.code)
+            for i in names.indices {
+                let upper = min(names.count, i + 14)
+                guard i + 2 < upper else { continue }
+                for j in (i + 2)..<upper {
+                    let key = names[i] + "|" + names[j] + "|" + g
+                    guard evidence[key] != nil else { continue }
+                    let duration = t.stops[j].arriveMin - t.stops[i].departMin
+                    if duration > 0 { denominators[key, default: []].append(duration) }
+                }
+            }
+        }
+        var out: [PassingBoardEntry] = []
+        for t in trains where runs(t, on: date) {
+            let names = t.stops.map { stationName($0.stationIdx) }
+            if names.contains(target) || t.stops.count < 2 { continue }
+            let g = group(t.code)
+            for i in 0..<(names.count - 1) {
+                let key = names[i] + "|" + names[i + 1] + "|" + g
+                guard let ev = evidence[key] else { continue }
+                let duration = t.stops[i + 1].arriveMin - t.stops[i].departMin
+                guard duration > 0 else { continue }
+                let lo = Double(duration) * 0.6, hi = Double(duration) * 1.8
+                let support = ev.filter { Double($0.duration) >= lo && Double($0.duration) <= hi }
+                let denom = (denominators[key] ?? []).filter { Double($0) >= lo && Double($0) <= hi }.count
+                guard support.count >= 3, denom > 0,
+                      Double(support.count) / Double(denom) >= 0.15 else { continue }
+                let fractions = support.map { $0.fraction }.sorted()
+                let median = fractions.count % 2 == 1
+                    ? fractions[fractions.count / 2]
+                    : (fractions[fractions.count / 2 - 1] + fractions[fractions.count / 2]) / 2
+                guard median > 0.02, median < 0.98 else { continue }
+                out.append(PassingBoardEntry(
+                    train: t, fromStop: t.stops[i], toStop: t.stops[i + 1],
+                    estimatedMin: t.stops[i].departMin + Int((median * Double(duration)).rounded()),
+                    support: support.count, evidenceCount: denom))
+            }
+        }
+        out.sort { $0.estimatedMin < $1.estimatedMin }
+        passingBoardCache[cacheKey] = out
+        return out
     }
 
     /// 整趟车的结果（始发站 -> 终到站），供车次号查询进详情

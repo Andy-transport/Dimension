@@ -1770,7 +1770,7 @@ private struct SettingsGeneralView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (74)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (75)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1824,7 +1824,7 @@ struct AboutView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (74)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (75)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1836,7 +1836,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (74)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (75)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)
@@ -1988,6 +1988,9 @@ private struct AboutFeatureView: View {
             AboutTextSection(
                 title: "余票、价格与列车标识",
                 body: "用户主动查询触发时才联网查余票、价格和复、智、静、敬、兑、折、铺等列车标识；调图后日期进入结果页/对比结果页会自动补查本区间一次。不登录、不售票、不轮询、不自动刷新；标识只按当次查询返回显示。车次详情含动卧与商务座定价测算：动卧取消向上取整至百公里、锚定一等座1.6/1.8倍，商务座100km起步，分段里程按20km档取整，价格不低于所经线路最高单价的100km（动卧400km）；测算与12306票价分开显示，以12306为准。"),
+            AboutTextSection(
+                title: "车站大屏",
+                body: "出发、到达、通过大屏。出发/到达为离线图定时刻，已过车次灰显，候车室/检票口未收录显示 --/--。通过不停车为离线推导：本站夹在该车相邻两停站之间且同区间多趟同类车次停靠本站，通过时刻按相对位置推算并标预估，不是图定通过时刻，可能漏列或有偏差，以车站公告为准。"),
             AboutTextSection(
                 title: "Apple Watch",
                 body: "Watch 版离线查询今日区间车次与停站，可选出发/到达站、常用区间，或按车次号查询；与 iPhone 版共用离线数据包，不联网、不售票。"),

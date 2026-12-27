@@ -10,6 +10,8 @@ struct RoutingCache: Codable {
     var sightings: [Sighting]
     var chain: [RoutingNode]
     var timetables: [String: [TrainStop]] = [:]
+    /// 链图所属日期（yyyy-MM-dd）；旧缓存无此字段，调图后口径下不得凭旧链冒充。
+    var chainDay: String? = nil
 }
 
 enum OfflineCache {
@@ -43,9 +45,9 @@ enum OfflineCache {
     }
 
     static func saveRouting(key: String, sightings: [Sighting], chain: [RoutingNode],
-                            timetables: [String: [TrainStop]] = [:]) {
+                            timetables: [String: [TrainStop]] = [:], chainDay: String? = nil) {
         write(RoutingCache(key: key, savedAt: Date(), sightings: sightings, chain: chain,
-                           timetables: timetables),
+                           timetables: timetables, chainDay: chainDay),
               to: routingFile(key))
     }
 

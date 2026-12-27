@@ -259,6 +259,15 @@ struct EmuAssignmentView: View {
                                     }
                                 }
                                 Spacer()
+                                if let model = TrainModelData.all.first(where: { $0.name == r.model }) {
+                                    NavigationLink {
+                                        TrainModelDetailView(model: model, emuNumber: r.emuNo)
+                                    } label: {
+                                        Label("运用", systemImage: "arrow.triangle.branch")
+                                            .font(.caption).bold()
+                                    }
+                                    .ttGlassButton()
+                                }
                             }
                             .padding(.vertical, 12)
                             .contentShape(Rectangle())
@@ -290,6 +299,15 @@ struct EmuAssignmentView: View {
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                                 Spacer()
+                                if let model = TrainModelData.all.first(where: { $0.name == m }) {
+                                    NavigationLink {
+                                        TrainModelDetailView(model: model, emuNumber: nil)
+                                    } label: {
+                                        Label("运用", systemImage: "arrow.triangle.branch")
+                                            .font(.caption).bold()
+                                    }
+                                    .ttGlassButton()
+                                }
                             }
                             .padding(.vertical, 8)
                             if idx < EmuAssignmentData.commonModels.count - 1 { Divider() }

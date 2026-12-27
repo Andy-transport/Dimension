@@ -508,6 +508,7 @@ struct TrainQueryView: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(candidates) { train in
+                        HStack(alignment: .top, spacing: 8) {
                         Button { openTrain(train) } label: {
                             HStack(spacing: 8) {
                                 Text(train.code).bold().foregroundColor(.primary)
@@ -528,6 +529,8 @@ struct TrainQueryView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        RoutingLinkChip(code: train.code, date: date)
+                        }
                         if train.id != candidates.last?.id { Divider() }
                     }
                     if total > candidates.count {
@@ -563,6 +566,7 @@ struct TrainQueryView: View {
             liveTrains: codeLive,
             emptyText: "12306 当次在本区间没有返回 \(q)（可能该日不开行、不停靠本区间，或车次号有误）；查不到不等于全网没有这趟车，请核对车次号与起终点，或以 12306 和车站公告为准。",
             inPresale: TicketService.inPresaleWindow(date),
+            date: date,
             buttonTitle: codeLiveQueriedAt == nil ? "连12306补查本区间" : "重新补查",
             onQuery: { Task { await queryCodeLive(q) } })
     }
@@ -756,12 +760,15 @@ struct TrainResultsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     LazyVStack(spacing: 10) {
                         ForEach(shown) { result in
-                            Button { onSelect(result, from, to) } label: {
-                                TrainRowView(result: result, fromName: from.name, toName: to.name,
-                                             live: liveByCode[result.train.code],
-                                             isPast: isPast(departMin: result.departMin))
+                            HStack(alignment: .top, spacing: 8) {
+                                Button { onSelect(result, from, to) } label: {
+                                    TrainRowView(result: result, fromName: from.name, toName: to.name,
+                                                 live: liveByCode[result.train.code],
+                                                 isPast: isPast(departMin: result.departMin))
+                                }
+                                .buttonStyle(.plain)
+                                RoutingLinkChip(code: result.train.code, date: date)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -882,7 +889,7 @@ struct TrainResultsView: View {
                 .font(.caption2).foregroundColor(.secondary)
             LazyVStack(spacing: 10) {
                 ForEach(liveMissing) { live in
-                    LiveTrainRowView(live: live, isPast: isPast(departMin: Self.minutes(live.departure)))
+                    LiveTrainRowView(live: live, date: date, isPast: isPast(departMin: Self.minutes(live.departure)))
                 }
             }
         }
@@ -909,11 +916,14 @@ struct TrainResultsView: View {
                 if directEmpty || showAlternatives {
                     LazyVStack(spacing: 10) {
                         ForEach(alts) { alt in
-                            Button { onSelect(alt.result, alt.from, alt.to) } label: {
-                                TrainRowView(result: alt.result, fromName: alt.from.name, toName: alt.to.name,
-                                             isPast: isPast(departMin: alt.result.departMin))
+                            HStack(alignment: .top, spacing: 8) {
+                                Button { onSelect(alt.result, alt.from, alt.to) } label: {
+                                    TrainRowView(result: alt.result, fromName: alt.from.name, toName: alt.to.name,
+                                                 isPast: isPast(departMin: alt.result.departMin))
+                                }
+                                .buttonStyle(.plain)
+                                RoutingLinkChip(code: alt.result.train.code, date: date)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -1026,6 +1036,7 @@ struct TrainRowView: View {
 // 12306 补查行：只有当次返回的发到时刻/历时/席别，无离线停站表，不进详情、不补造停站。
 struct LiveTrainRowView: View {
     var live: LiveTrain
+    var date: Date = Date()
     var isPast: Bool = false
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1071,6 +1082,12 @@ struct LiveTrainRowView: View {
             if !live.remark.isEmpty {
                 Text(live.remark).font(.caption2).foregroundColor(.orange).lineLimit(2)
             }
+            HStack(spacing: 8) {
+                Text("离线未收录，无停站表；点交路查运用")
+                    .font(.caption2).foregroundColor(.secondary)
+                Spacer()
+                RoutingLinkChip(code: live.code, date: date)
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1093,6 +1110,7 @@ struct LiveSupplementCard: View {
     var emptyText: String
     var inPresale: Bool
     var queryEnabled: Bool = true
+    var date: Date = Date()
     var buttonTitle: String
     var onQuery: () -> Void
 
@@ -1133,7 +1151,7 @@ struct LiveSupplementCard: View {
             .ttProminentButton()
             .disabled(loading || !inPresale || !queryEnabled)
             ForEach(liveTrains) { live in
-                LiveTrainRowView(live: live)
+                LiveTrainRowView(live: live, date: date)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1383,6 +1401,7 @@ struct CompareView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(candidates) { train in
+                            HStack(alignment: .top, spacing: 8) {
                             Button { trainCodeInput = train.code } label: {
                                 HStack(spacing: 8) {
                                     Text(train.code).bold().foregroundColor(.primary)
@@ -1403,6 +1422,8 @@ struct CompareView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            RoutingLinkChip(code: train.code, date: after, postAdjustmentOnly: true)
+                            }
                         }
                     }
                 }
@@ -1558,7 +1579,7 @@ struct ActualModelHeaderView: View {
         do {
             sightings = try await RailService.shared.sightings(train: trainCode)
         } catch {
-            if let cache = OfflineCache.loadRouting(key: "train-\(trainCode.uppercased())") {
+            if let cache = OfflineCache.loadRouting(key: "train-\(trainCode.uppercased())-post") ?? OfflineCache.loadRouting(key: "train-\(trainCode.uppercased())-pre") ?? OfflineCache.loadRouting(key: "train-\(trainCode.uppercased())") {
                 sightings = cache.sightings
             } else {
                 sightings = []
@@ -1648,6 +1669,7 @@ struct CompareResultsView: View {
                     "12306 当次在本区间没有返回 \($0)；查不到不等于全网取消，请核对起终点，或以 12306 和车站公告为准。"
                 } ?? "12306 当次本区间车次均已在离线包中，或当次无返回；实际以 12306 和车站公告为准。",
                 inPresale: TicketService.inPresaleWindow(after),
+                date: after,
                 buttonTitle: liveQueriedAt == nil ? "连12306补查本区间" : "重新补查",
                 onQuery: { Task { await querySupplement() } })
         }
@@ -1815,6 +1837,7 @@ struct CompareResultsView: View {
                                     .font(.headline)
                             }
                             ForEach(variants) { variant in
+                                HStack(alignment: .top, spacing: 8) {
                                 Button {
                                     if let result = pack.fullResult(for: variant),
                                        let f = pack.station(named: variant.fromName),
@@ -1839,6 +1862,10 @@ struct CompareResultsView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                RoutingLinkChip(code: code,
+                                                date: pack.runs(variant, on: after) ? after : before,
+                                                postAdjustmentOnly: pack.runs(variant, on: after))
+                                }
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1904,6 +1931,15 @@ struct CompareResultsView: View {
                     .padding(16)
                     .ttSolidCard(cornerRadius: 18)
                     supplementCard
+                    HStack(spacing: 8) {
+                        Text("也可直接查 \(code) 调图后交路（只认调图后运用记录）")
+                            .font(.caption2).foregroundColor(.secondary)
+                        Spacer()
+                        RoutingLinkChip(code: code, date: after, postAdjustmentOnly: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .ttSolidCard(cornerRadius: 18)
                 }
             }
             .padding()
@@ -2069,6 +2105,7 @@ struct CompareResultsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("调图后改成什么车次号？").font(.subheadline).bold().foregroundColor(.purple)
                 ForEach(candidates) { cand in
+                    HStack(alignment: .top, spacing: 8) {
                     Button {
                         if let result = OfflineData.shared.fullResult(for: cand.train),
                            let f = OfflineData.shared.station(named: cand.train.fromName),
@@ -2091,6 +2128,8 @@ struct CompareResultsView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    RoutingLinkChip(code: cand.train.code, date: after, postAdjustmentOnly: true)
+                    }
                 }
             }
         }
@@ -2150,7 +2189,7 @@ struct CompareResultsView: View {
                 }
                 if !g.removed.isEmpty {
                     sectionCard(title: "调图后无记录（不等于取消）", color: .red) {
-                        ForEach(g.removed) { trainLine($0, pack: OfflineData.shared, routing: false) }
+                        ForEach(g.removed) { trainLine($0, pack: OfflineData.shared, routing: true, routingDate: before, postAdjustmentOnly: false) }
                     }
                 }
                 if !g.changed.isEmpty {
@@ -2160,6 +2199,8 @@ struct CompareResultsView: View {
                                 HStack(spacing: 8) {
                                     Text(pair.new.train.code).bold()
                                     Chip(text: pair.new.train.typeName, highlighted: true, typePrefix: pair.new.train.prefix)
+                                    Spacer()
+                                    RoutingLinkChip(code: pair.new.train.code, date: after, postAdjustmentOnly: true)
                                 }
                                 Text("\(fmtMin(pair.old.departMin))→\(fmtMin(pair.old.arriveMin)) 改为 \(fmtMin(pair.new.departMin))→\(fmtMin(pair.new.arriveMin))")
                                     .font(.caption).foregroundColor(.secondary)
@@ -2170,6 +2211,7 @@ struct CompareResultsView: View {
                 if !g.renumbered.isEmpty {
                     sectionCard(title: "疑似改号", color: .purple) {
                         ForEach(Array(g.renumbered.enumerated()), id: \.offset) { _, pair in
+                            HStack(alignment: .top, spacing: 8) {
                             Button {
                                 onSelectTrain?(pair.new, from, to, after)
                             } label: {
@@ -2189,6 +2231,8 @@ struct CompareResultsView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            RoutingLinkChip(code: pair.new.train.code, date: after, postAdjustmentOnly: true)
+                            }
                         }
                     }
                 }
@@ -2225,12 +2269,15 @@ struct CompareResultsView: View {
                 Text("\(from.name) → \(to.name) 两日期都无直达。按站名城市前缀推断同城站组合，每趟实际出发/到达站见卡片，请确认车站再出行。")
                     .font(.caption2).foregroundColor(.secondary)
                 ForEach(alts) { alt in
-                    Button {
-                        onSelectTrain?(alt.result, alt.from, alt.to, altDate)
-                    } label: {
-                        TrainRowView(result: alt.result, fromName: alt.from.name, toName: alt.to.name)
+                    HStack(alignment: .top, spacing: 8) {
+                        Button {
+                            onSelectTrain?(alt.result, alt.from, alt.to, altDate)
+                        } label: {
+                            TrainRowView(result: alt.result, fromName: alt.from.name, toName: alt.to.name)
+                        }
+                        .buttonStyle(.plain)
+                        RoutingLinkChip(code: alt.result.train.code, date: altDate)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         } else {
@@ -2257,7 +2304,8 @@ struct CompareResultsView: View {
         return names.isEmpty ? "\(train.fromName) → \(train.toName)" : names.joined(separator: " → ")
     }
 
-    private func trainLine(_ r: TrainResult, pack: OfflineData, routing: Bool) -> some View {
+    private func trainLine(_ r: TrainResult, pack: OfflineData, routing: Bool,
+                           routingDate: Date? = nil, postAdjustmentOnly: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(r.train.code).bold()
@@ -2266,12 +2314,8 @@ struct CompareResultsView: View {
                 Text("\(fmtMin(r.departMin)) → \(fmtMin(r.arriveMin))\(dayLabel(r.arriveMin)) · \(fmtDuration(r.durationMin))")
                     .font(.caption).foregroundColor(.secondary)
                 if routing {
-                    NavigationLink {
-                        RoutingPageView(trainCode: r.train.code, title: "调图后交路 \(r.train.code)", date: after, postAdjustmentOnly: true)
-                    } label: {
-                        Text("交路").font(.caption).bold()
-                    }
-                    .ttGlassButton()
+                    RoutingLinkChip(code: r.train.code, date: routingDate ?? after,
+                                    postAdjustmentOnly: postAdjustmentOnly)
                 }
             }
             Text("走行：\(routeText(r.train, pack: pack))")
@@ -2468,6 +2512,7 @@ struct StationBoardView: View {
                 emptyText: "12306 当次本区间车次均已在本站离线大屏中，或当次无返回；实际以 12306 和车站公告为准。",
                 inPresale: TicketService.inPresaleWindow(date),
                 queryEnabled: supplementOther != nil,
+                date: date,
                 buttonTitle: boardLiveQueriedAt == nil ? "连12306补查本区间" : "重新补查",
                 onQuery: { Task { await queryBoardLive() } })
         }
@@ -2510,10 +2555,11 @@ struct StationBoardView: View {
             Text(title).font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
                 .padding(.bottom, 8)
             HStack {
-                Text("车次").frame(width: 76, alignment: .leading)
+                Text("车次").frame(width: 68, alignment: .leading)
                 Text(departures ? "终到" : "始发").frame(maxWidth: .infinity, alignment: .leading)
-                Text(departures ? "发时" : "到时").frame(width: 64, alignment: .trailing)
-                Text("候车室/检票口").frame(width: 96, alignment: .trailing)
+                Text(departures ? "发时" : "到时").frame(width: 56, alignment: .trailing)
+                Text("候车室/检票口").frame(width: 84, alignment: .trailing)
+                Text("交路").frame(width: 64, alignment: .trailing)
             }
             .font(.caption.weight(.semibold)).foregroundColor(.secondary)
             .padding(.vertical, 6)
@@ -2522,15 +2568,17 @@ struct StationBoardView: View {
                 HStack {
                     Text(e.train.code).font(.body.weight(.bold)).monospacedDigit()
                         .foregroundColor(past ? .secondary : .blue)
-                        .frame(width: 76, alignment: .leading)
+                        .frame(width: 68, alignment: .leading)
                     Text(departures ? e.train.toName : e.train.fromName)
                         .frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
                     Text(fmtMin(departures ? e.stop.departMin : e.stop.arriveMin)
                          + dayLabel(departures ? e.stop.departMin : e.stop.arriveMin))
                         .monospacedDigit()
-                        .frame(width: 64, alignment: .trailing)
+                        .frame(width: 56, alignment: .trailing)
                     Text("--/--").foregroundColor(.secondary)
-                        .frame(width: 96, alignment: .trailing)
+                        .frame(width: 84, alignment: .trailing)
+                    RoutingLinkChip(code: e.train.code, date: date)
+                        .frame(width: 64, alignment: .trailing)
                 }
                 .padding(.vertical, 10)
                 .opacity(past ? 0.45 : 1)
@@ -2545,10 +2593,11 @@ struct StationBoardView: View {
             Text(title).font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
                 .padding(.bottom, 8)
             HStack {
-                Text("车次").frame(width: 76, alignment: .leading)
+                Text("车次").frame(width: 68, alignment: .leading)
                 Text("始发 → 终到").frame(maxWidth: .infinity, alignment: .leading)
-                Text("通过预估").frame(width: 76, alignment: .trailing)
-                Text("前后停站").frame(width: 128, alignment: .trailing)
+                Text("通过预估").frame(width: 64, alignment: .trailing)
+                Text("前后停站").frame(width: 104, alignment: .trailing)
+                Text("交路").frame(width: 64, alignment: .trailing)
             }
             .font(.caption.weight(.semibold)).foregroundColor(.secondary)
             .padding(.vertical, 6)
@@ -2557,15 +2606,17 @@ struct StationBoardView: View {
                 HStack {
                     Text(e.train.code).font(.body.weight(.bold)).monospacedDigit()
                         .foregroundColor(past ? .secondary : .orange)
-                        .frame(width: 76, alignment: .leading)
+                        .frame(width: 68, alignment: .leading)
                     Text("\(e.train.fromName) → \(e.train.toName)")
                         .frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
                     Text(fmtMin(e.estimatedMin) + dayLabel(e.estimatedMin))
                         .monospacedDigit()
-                        .frame(width: 76, alignment: .trailing)
+                        .frame(width: 64, alignment: .trailing)
                     Text("\(OfflineData.shared.stationName(e.fromStop.stationIdx)) → \(OfflineData.shared.stationName(e.toStop.stationIdx))")
                         .font(.caption).foregroundColor(.secondary)
-                        .frame(width: 128, alignment: .trailing).lineLimit(1)
+                        .frame(width: 104, alignment: .trailing).lineLimit(1)
+                    RoutingLinkChip(code: e.train.code, date: date)
+                        .frame(width: 64, alignment: .trailing)
                 }
                 .padding(.vertical, 10)
                 .opacity(past ? 0.45 : 1)

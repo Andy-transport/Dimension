@@ -1594,6 +1594,8 @@ struct TrainModelDetailView: View {
                                 Spacer()
                                 Text(s.emuDisplay).font(.caption).foregroundColor(.secondary)
                                 Text(s.trainNo).font(.subheadline)
+                                RoutingLinkChip(code: s.trainNo,
+                                                date: RoutingChain.date(fromRecordText: s.date))
                             }
                         }
                         .opacity(loading ? 0.45 : 1)

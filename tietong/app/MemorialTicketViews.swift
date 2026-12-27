@@ -147,6 +147,7 @@ struct MemorialTicketView: View {
                         Text("点一趟填入票面（共 \(liveTrains.count) 趟）")
                             .font(.caption).foregroundColor(.secondary)
                         ForEach(liveTrains) { train in
+                            HStack(alignment: .top, spacing: 8) {
                             Button { select(train) } label: {
                                 HStack(spacing: 8) {
                                     Text(train.code).bold()
@@ -164,6 +165,8 @@ struct MemorialTicketView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            RoutingLinkChip(code: train.code, date: date)
+                            }
                         }
                     }
                 }
@@ -175,6 +178,14 @@ struct MemorialTicketView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("票面信息").font(.headline)
                     fieldRow("车次号", text: $code, placeholder: "如 K1986")
+                    if !code.trimmingCharacters(in: .whitespaces).isEmpty {
+                        HStack(spacing: 8) {
+                            Text("已选/手填车次可查交路（联网运用记录）")
+                                .font(.caption2).foregroundColor(.secondary)
+                            Spacer()
+                            RoutingLinkChip(code: code, date: date)
+                        }
+                    }
                     fieldRow("开车时刻", text: $departTime, placeholder: "如 19:26")
                     fieldRow("票价（元）", text: $price, placeholder: "如 272.5")
                     HStack(spacing: 10) {

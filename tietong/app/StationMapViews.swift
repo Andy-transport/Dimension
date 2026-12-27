@@ -231,6 +231,7 @@ struct StationMapView: View {
                 Text("\(train.fromName) → \(train.toName)")
                     .font(.subheadline).foregroundColor(.secondary)
                 Spacer()
+                RoutingLinkChip(code: train.code)
                 Button("清除高亮") { highlightTrainID = nil }
                     .font(.subheadline)
                     .ttGlassButton()

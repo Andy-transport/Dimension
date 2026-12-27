@@ -45,7 +45,17 @@ final class RailService {
     static let shared = RailService()
 
     func sightings(train code: String) async throws -> [Sighting] {
-        try await fetch("https://api.rail.re/train/\(code.uppercased())")
+        // 组合号（如 G692/3、g1/g2）展开逐个查再合并去重，避免斜杠进 URL 路径；
+        // 普通车次仍只发一次手动查询，不轮询、不整库抓取。
+        let codes = RoutingChain.expand(code)
+        var merged: [Sighting] = []
+        var seen = Set<String>()
+        for c in codes {
+            for s in try await fetch("https://api.rail.re/train/\(c)") where seen.insert(s.id).inserted {
+                merged.append(s)
+            }
+        }
+        return merged.sorted { $0.date > $1.date }
     }
 
     /// 车组号精确查（如 CRH2A2001）；只给车型（如 CRH2A）时按系列模糊查，返回该系列记录

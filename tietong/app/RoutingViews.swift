@@ -9,7 +9,10 @@ import CoreLocation
 enum RoutingChain {
     /// G692/3 -> [G692, G693]；G693 -> [G693]
     static func expand(_ code: String) -> [String] {
-        let parts = code.uppercased().split(separator: "/").map(String.init)
+        let normalized = code.uppercased()
+            .replacingOccurrences(of: "／", with: "/")
+            .filter { !$0.isWhitespace }
+        let parts = normalized.split(separator: "/").map(String.init)
         guard let first = parts.first else { return [code.uppercased()] }
         var result = [first]
         let prefix = String(first.prefix(while: { $0.isLetter }))
@@ -30,7 +33,16 @@ enum RoutingChain {
     }
 
     static func contains(_ nodeCode: String, target: String) -> Bool {
-        expand(nodeCode).contains(target.uppercased())
+        // 两边都展开：节点或目标任一为组合号（G692/3、G1/G2）都能命中。
+        !Set(expand(nodeCode)).isDisjoint(with: expand(target))
+    }
+
+    /// 运用记录日期文本（yyyy-MM-dd…）转 Date，供交路入口按记录日取口径。
+    static func date(fromRecordText text: String) -> Date {
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        fmt.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        return fmt.date(from: String(text.prefix(10))) ?? Date()
     }
 
     /// 从车组运用记录里挑一天的全部担当车次（收录全部，不只挂一趟）。
@@ -81,6 +93,8 @@ enum RoutingChain {
 struct RoutingDiagramView: View {
     var nodes: [RoutingNode]
     var highlight: String
+    var date: Date = Date()
+    var postAdjustmentOnly: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -118,6 +132,11 @@ struct RoutingDiagramView: View {
                                  typePrefix: String(node.code.prefix(while: { $0.isLetter })))
                             if isCurrent {
                                 Text("当前车次").font(.caption).foregroundColor(Color.blue)
+                            }
+                            Spacer()
+                            if !isCurrent {
+                                RoutingLinkChip(code: node.code, date: date,
+                                                postAdjustmentOnly: postAdjustmentOnly)
                             }
                         }
                         if !node.subtitle.isEmpty {
@@ -833,7 +852,7 @@ struct TimeSpaceDiagramView: View {
         let title = "\(seq.first ?? "") — \(seq.last ?? "") 列车运行图"
             + (highlight.isEmpty ? "" : "（\(highlight)）")
         let content = VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
+            Text(displayTitle).font(.headline)
             chartRow(seq: seq, backboneSet: backboneSet, drawLines: drawLines,
                      codeLabels: labels, chartWidth: chartWidth,
                      chartHeight: chartHeight, topPad: topPad,
@@ -1054,6 +1073,11 @@ struct LineDiagramPage: View {
     @State private var fromStation: String? = nil
     @State private var toStation: String? = nil
 
+    private func uniqueCodes(_ nodes: [RoutingNode]) -> [String] {
+        var seen = Set<String>()
+        return nodes.map(\.code).filter { seen.insert($0).inserted }
+    }
+
     private var fullBackbone: [String] {
         if let lineBackbone { return lineBackbone }
         return (OfflineData.shared.train(code: trainCode, on: date) ?? OfflineData.shared.train(code: trainCode))?.stops.map {
@@ -1115,6 +1139,23 @@ struct LineDiagramPage: View {
                                          backboneStations: result.backbone)
                         .padding(10)
                         .ttSolidCard()
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("同图车次交路").font(.subheadline).bold()
+                        Text("点车次号查该趟交路（联网运用记录）；调图后日期只认调图后记录。")
+                            .font(.caption2).foregroundColor(.secondary)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(uniqueCodes(result.nodes), id: \.self) { code in
+                                    RoutingLinkChip(code: code, date: date, label: code,
+                                                    postAdjustmentOnly: OfflineData.shared.isPostAdjustment(date))
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .ttSolidCard()
                 }
             }
             .padding()
@@ -1123,6 +1164,38 @@ struct LineDiagramPage: View {
         .ttPageBackground()
         .navigationTitle("线路运行图")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - 交路入口（全 App 车次出现面共用）
+
+/// 小玻璃「交路」入口：点进才联网查运用记录，不预取、不轮询。
+/// 日期 >= 调图日时自动按调图后口径（只认调图后记录），调用方也可显式指定。
+struct RoutingLinkChip: View {
+    var code: String
+    var date: Date = Date()
+    var label: String = "交路"
+    var postAdjustmentOnly: Bool = false
+
+    private var normalizedCode: String {
+        code.uppercased().replacingOccurrences(of: "／", with: "/").filter { !$0.isWhitespace }
+    }
+    private var effectivePost: Bool {
+        postAdjustmentOnly || OfflineData.shared.isPostAdjustment(date)
+    }
+
+    var body: some View {
+        NavigationLink {
+            RoutingPageView(trainCode: normalizedCode,
+                            title: effectivePost ? "调图后交路 \(normalizedCode)" : "交路 \(normalizedCode)",
+                            date: date, postAdjustmentOnly: effectivePost)
+        } label: {
+            Label(label, systemImage: "arrow.triangle.branch")
+                .font(.caption).bold()
+                .lineLimit(1)
+        }
+        .ttGlassButton()
+        .accessibilityLabel("查看\(normalizedCode)交路")
     }
 }
 
@@ -1144,11 +1217,24 @@ struct RoutingSectionView: View {
     @State private var cachedAt: Date? = nil
 
     private var adjustmentDay: String { OfflineCache.dayText(OfflineData.shared.adjustmentDate) }
+    /// 所选日期已到调图日时，即使入口没显式传参，也只认调图后记录；
+    /// 调图前旧记录只能明示为旧记录，不得冒充调图后交路。
+    private var effectivePostAdjustmentOnly: Bool {
+        postAdjustmentOnly || OfflineData.shared.isPostAdjustment(date)
+    }
+    private var normalizedCode: String {
+        trainCode.uppercased().replacingOccurrences(of: "／", with: "/").filter { !$0.isWhitespace }
+    }
+    private var displayTitle: String {
+        effectivePostAdjustmentOnly && title == "交路与运用" ? "调图后交路与运用" : title
+    }
     private var visibleSightings: [Sighting] {
-        postAdjustmentOnly ? sightings.filter { String($0.date.prefix(10)) >= adjustmentDay } : sightings
+        effectivePostAdjustmentOnly ? sightings.filter { String($0.date.prefix(10)) >= adjustmentDay } : sightings
     }
     private var visibleChain: [RoutingNode] {
-        if postAdjustmentOnly, let chainDay, chainDay < adjustmentDay { return [] }
+        if effectivePostAdjustmentOnly {
+            guard let chainDay, chainDay >= adjustmentDay else { return [] }
+        }
         return chain
     }
     private var latestIsStale: Bool {
@@ -1226,8 +1312,11 @@ struct RoutingSectionView: View {
                         Text("运用记录较旧（最后记录 \(latest.dateText)），不是近期担当；实际担当以开行日为准。")
                             .font(.caption).bold().foregroundColor(.orange)
                     }
-                } else if postAdjustmentOnly, let old = sightings.first {
-                    Text("调图后暂无运用记录。最后一条是调图前旧记录（\(old.dateText) · \(old.emuDisplay)），不作调图后交路。")
+                } else if effectivePostAdjustmentOnly, let old = sightings.first {
+                    Text("调图后暂无运用记录。最后一条是调图前旧记录（\(old.dateText) · \(old.emuDisplay)），仅作旧记录参考，不作调图后交路；实际担当以开行日为准。")
+                        .font(.subheadline).foregroundColor(.orange)
+                } else if effectivePostAdjustmentOnly {
+                    Text("调图后暂无运用记录（新车次可能尚未开行或记录未更新），不编造车组与链路；实际担当以开行日为准。")
                         .font(.subheadline).foregroundColor(.orange)
                 } else {
                     Text("暂未收录该车次的运用记录")
@@ -1249,14 +1338,14 @@ struct RoutingSectionView: View {
                     Text("数据：运用记录（联网）+ 离线时刻表；图为本机原生绘制，横轴时间、纵轴车站。")
                         .font(.caption2).foregroundColor(.secondary)
                     TimeSpaceDiagramView(nodes: visibleChain, timetables: timetables,
-                                         highlight: trainCode)
+                                         highlight: normalizedCode)
                         .padding(10)
                         .ttInnerCard(cornerRadius: 12)
 
                     Divider()
                     Text("同一交路全部车次\(chainDay.map { "（\($0)）" } ?? "")")
                         .font(.subheadline).bold()
-                    RoutingDiagramView(nodes: visibleChain, highlight: trainCode)
+                    RoutingDiagramView(nodes: visibleChain, highlight: normalizedCode, date: chainDay.map { RoutingChain.date(fromRecordText: $0) } ?? date, postAdjustmentOnly: effectivePostAdjustmentOnly)
                         .padding(12)
                         .ttInnerCard(cornerRadius: 12)
                     Text("顺序来自运用记录，原生绘制；完整交路以上方交路图为准。")
@@ -1278,27 +1367,27 @@ struct RoutingSectionView: View {
         }
         .padding()
         .ttSolidCard()
-        .task(id: trainCode) { await load() }
+        .task(id: "\(normalizedCode)|\(OfflineCache.dayText(date))|\(effectivePostAdjustmentOnly)") { await load() }
     }
 
     private func load() async {
         loading = true
         errorText = nil
         cachedAt = nil
-        let cacheKey = "train-\(trainCode.uppercased())"
+        let cacheKey = "train-\(normalizedCode)-\(effectivePostAdjustmentOnly ? "post" : "pre")"
         do {
-            sightings = try await RailService.shared.sightings(train: trainCode)
+            sightings = try await RailService.shared.sightings(train: normalizedCode)
             chain = []
             chainDay = nil
             timetables = [:]
-            let usable = postAdjustmentOnly
+            let usable = effectivePostAdjustmentOnly
                 ? sightings.filter { String($0.date.prefix(10)) >= adjustmentDay }
                 : sightings
             if let latest = usable.first,
                let emuSightings = try? await RailService.shared.sightings(emu: latest.emuNo),
                let picked = RoutingChain.pickDay(
-                   postAdjustmentOnly ? emuSightings.filter { String($0.date.prefix(10)) >= adjustmentDay } : emuSightings,
-                   target: trainCode) {
+                   effectivePostAdjustmentOnly ? emuSightings.filter { String($0.date.prefix(10)) >= adjustmentDay } : emuSightings,
+                   target: normalizedCode) {
                 chain = picked.nodes
                 chainDay = picked.day
                 let fmt = DateFormatter()
@@ -1308,11 +1397,13 @@ struct RoutingSectionView: View {
                 timetables = await RoutingChain.fetchTimetables(nodes: chain, on: chainDate)
             }
             OfflineCache.saveRouting(key: cacheKey, sightings: sightings, chain: chain,
-                                     timetables: timetables)
+                                     timetables: timetables, chainDay: chainDay)
         } catch {
-            if let cache = OfflineCache.loadRouting(key: cacheKey) {
+            if let cache = OfflineCache.loadRouting(key: cacheKey)
+                ?? OfflineCache.loadRouting(key: "train-\(normalizedCode)") {
                 sightings = cache.sightings
                 chain = cache.chain
+                chainDay = cache.chainDay
                 timetables = cache.timetables
                 cachedAt = cache.savedAt
             } else {
@@ -1498,7 +1589,7 @@ struct RoutingQueryView: View {
                                     .ttInnerCard(cornerRadius: 12)
                                 Text("同一交路全部车次\(emuChainDay.map { "（\($0)）" } ?? "")")
                                     .font(.subheadline).bold()
-                                RoutingDiagramView(nodes: emuChain, highlight: "")
+                                RoutingDiagramView(nodes: emuChain, highlight: "", date: emuChainDay.map { RoutingChain.date(fromRecordText: $0) } ?? Date())
                                     .padding(12)
                                     .ttInnerCard(cornerRadius: 12)
                                 Text("顺序来自运用记录，原生绘制；完整交路以上方交路图为准。")
@@ -1511,6 +1602,8 @@ struct RoutingQueryView: View {
                                     Text(s.dateText).font(.caption).foregroundColor(.secondary)
                                     Spacer()
                                     Text(s.trainNo).font(.subheadline)
+                                    RoutingLinkChip(code: s.trainNo,
+                                                    date: RoutingChain.date(fromRecordText: s.date))
                                 }
                             }
                         }
@@ -1531,8 +1624,8 @@ struct RoutingQueryView: View {
         if raw.isEmpty { return }
         emuSightings = []; emuChain = []; emuChainDay = nil; emuTimetables = [:]
         emuError = nil; queriedCode = nil; emuCachedAt = nil
-        let isTrain = raw.range(of: "^[A-Z][0-9]{1,4}$", options: .regularExpression) != nil
-            || raw.range(of: "^[0-9]{3,5}$", options: .regularExpression) != nil
+        let isTrain = raw.range(of: "^[A-Z][0-9]{1,4}(/[0-9]{1,4})?$", options: .regularExpression) != nil
+            || raw.range(of: "^[0-9]{3,5}(/[0-9]{1,5})?$", options: .regularExpression) != nil
         if isTrain {
             queriedCode = raw
         } else {
@@ -1552,12 +1645,14 @@ struct RoutingQueryView: View {
                     }
                     if !result.isEmpty {
                         OfflineCache.saveRouting(key: cacheKey, sightings: result,
-                                                 chain: emuChain, timetables: emuTimetables)
+                                                 chain: emuChain, timetables: emuTimetables,
+                                                 chainDay: emuChainDay)
                     }
                 } catch {
                     if let cache = OfflineCache.loadRouting(key: cacheKey) {
                         emuSightings = cache.sightings
                         emuChain = cache.chain
+                        emuChainDay = cache.chainDay
                         emuTimetables = cache.timetables
                         emuCachedAt = cache.savedAt
                     } else {
@@ -1770,7 +1865,7 @@ private struct SettingsGeneralView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (75)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (76)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1824,7 +1919,7 @@ struct AboutView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (75)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (76)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1836,7 +1931,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (75)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (76)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)
@@ -1981,7 +2076,7 @@ private struct AboutFeatureView: View {
                 body: "车次、站名搜索、同城替代站与调图对比以离线包为主。预置数据包 \(pack.feedVersion)，覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟、\(pack.stationCount) 站。2026-12-28 调图后离线数据残缺（12 月 28 日包内仅 3,058 趟、官方图定 12,418 列，上游完整包尚未发布），调图后日期在预售期内进入结果页/对比结果页会自动连 12306 补查本区间一次（含 T/K），按车次号查不到与车站大屏也可补查，以 12306 当次为准。图定时刻，临客加开、停运与晚点不在内。"),
             AboutTextSection(
                 title: "交路与运行图",
-                body: "按车次号或车组号查询交路与运用，结果存到本机，断网时显示上次缓存并标注更新时间。专业列车运行图可按线路查看，并可保存为图片或 PDF。"),
+                body: "车次结果、12306补查、调图对比、车站大屏出发/到达/通过、运行图、车型运用、纪念票等车次旁均可点「交路」查运用；也可按车次号或车组号查询。结果存到本机，断网时显示上次缓存并标注更新时间。调图后日期只认调图后运用记录，旧记录只明示为旧记录。专业列车运行图可按线路查看，并可保存为图片或 PDF。Watch 版离线不联网，交路请在 iPhone 上查。"),
             AboutTextSection(
                 title: "车型与配属",
                 body: "离线检索车型参数、介绍与车头图，查看常见配属路局；配属记录可手动添加图片与备注，只存本机。"),
@@ -1993,7 +2088,7 @@ private struct AboutFeatureView: View {
                 body: "出发、到达、通过大屏。出发/到达为离线图定时刻，已过车次灰显，候车室/检票口未收录显示 --/--。通过不停车为离线推导：本站夹在该车相邻两停站之间且同区间多趟同类车次停靠本站，通过时刻按相对位置推算并标预估，不是图定通过时刻，可能漏列或有偏差，以车站公告为准。"),
             AboutTextSection(
                 title: "Apple Watch",
-                body: "Watch 版离线查询今日区间车次与停站，可选出发/到达站、常用区间，或按车次号查询；与 iPhone 版共用离线数据包，不联网、不售票。"),
+                body: "Watch 版离线查询今日区间车次与停站，可选出发/到达站、常用区间，或按车次号查询；与 iPhone 版共用离线数据包，不联网、不售票，交路需在 iPhone 上查。"),
             AboutTextSection(
                 title: "规划图与地图",
                 body: "规划图由用户从相册选入，只存本机。地图显示车站位置、全国线网示意与单趟车次停站连线。"),

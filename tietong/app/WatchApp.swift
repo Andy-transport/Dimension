@@ -198,6 +198,10 @@ struct WatchTrainDetailView: View {
                     }
                 }
             }
+            Section {
+                Text("交路需在 iPhone 途行上查（Watch 离线不联网）")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Section("停站") {
                 ForEach(Array(train.stops.enumerated()), id: \.offset) { _, s in
                     HStack {

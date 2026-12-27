@@ -852,7 +852,7 @@ struct TimeSpaceDiagramView: View {
         let title = "\(seq.first ?? "") — \(seq.last ?? "") 列车运行图"
             + (highlight.isEmpty ? "" : "（\(highlight)）")
         let content = VStack(alignment: .leading, spacing: 8) {
-            Text(displayTitle).font(.headline)
+            Text(title).font(.headline)
             chartRow(seq: seq, backboneSet: backboneSet, drawLines: drawLines,
                      codeLabels: labels, chartWidth: chartWidth,
                      chartHeight: chartHeight, topPad: topPad,
@@ -1250,7 +1250,7 @@ struct RoutingSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(title).font(.headline)
+                Text(displayTitle).font(.headline)
                 Spacer()
                 NavigationLink {
                     LineDiagramPage(trainCode: trainCode, initialDate: date)

@@ -41,6 +41,7 @@ jobs:
             curl -fL --retry 3 -o Vendor/idevice/libidevice_ffi.a \
               https://raw.githubusercontent.com/ChrisMack32/Locus/v1.0.3/Vendor/idevice/libidevice_ffi.a
             echo "05e6f58f082ee9f866a60763debe9b016e003005d424ac227b8d459686a2b575  Vendor/idevice/libidevice_ffi.a" | shasum -a 256 -c -
+            python3 scripts/patch-idevice-arm64e.py Vendor/idevice/libidevice_ffi.a
             ls -lh Vendor/idevice/
       - run:
           name: Install XcodeGen and generate project

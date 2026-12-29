@@ -4,3 +4,4 @@ artifacts/
 *.ipa
 Vitrea.xcodeproj/
 .DS_Store
+Sources/Terminus/resources/*.hwx

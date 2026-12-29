@@ -28,10 +28,19 @@ Facet incorporates ideas, protocols, or code adapted from the following open-sou
   - https://github.com/jkcoxson/LocalDevVPN
 - **worse_query** — Copyright (C) 2026 Taj C (`forcequitOS`), sandbox-escape access used by the 应用数据管理 (WQManager), MobileGestalt (GestaltX), GlassForSlabs and WCLab tools, licensed under **GPL-3.0**.
   - https://github.com/forcequitOS/worse_query
+- **Terminus** — `Revealer-team` (0xjohnny, ecc521, forcequit, htrowii, weezerOSINT), vendored at commit `ab98ffe002422df52f26d3480f6e839ac982f51f`, licensed under **GPL-3.0**.
+  - https://github.com/Revealer-team/Terminus
+  - Bundled dependencies: **libgrabkernel2** by Alfie CG (MIT), **partial** by dhinakg (MIT).
+  - The vendored copy and its local changes are documented in [`Sources/Terminus/VENDORED.md`](Sources/Terminus/VENDORED.md).
+- **lara-f2 / Cyanide-Terminus** — material recipe editing conventions and SpringBoard RemoteCall action recipes adapted for use over the Terminus Duo session, **GPL-3.0**.
+- **FilzaJailed27Terminus** — `34306` (Huy Nguyen), licensed under **GPL-3.0**. The in-process sandbox-extension-token escape and the direct `apfs_own` inode ownership primitive (uid/gid rewrite in kernel memory for writing root-owned files) used in `Sources/Core/FacetKRWFile.m`, and the iOS 26/27 kernelcache offset tables, are adapted from this project.
+  - https://github.com/34306/FilzaJailed27Terminus
 
 ## ZIPFoundation
 
 [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) is used to read keypad theme archives.
+The release `0.9.21` source is vendored under `Sources/Vendor/ZIPFoundation` so the
+arm64e device build can compile it as part of the app target.
 
 MIT License
 

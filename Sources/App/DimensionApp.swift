@@ -8,6 +8,7 @@ import SwiftUI
 
 @main
 struct DimensionApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model = AppModel()
     @StateObject private var springboard = SpringBoardModel()
     @StateObject private var statusBar = StatusBarModel()
@@ -19,11 +20,18 @@ struct DimensionApp: App {
     init() {
         Hotd0g.consumeSavedTokens()
         _ = WCConsumeSavedSandboxTokens()
+        KRWFileSelfTest.shared.startIfRequested()
+        KRWAccessManager.shared.launchIfEnabled()
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                .onChange(of: scenePhase) { phase in
+                    if phase == .background {
+                        KRWAccessManager.shared.prepareForBackground()
+                    }
+                }
                 .environmentObject(model)
                 .environmentObject(springboard)
                 .environmentObject(statusBar)

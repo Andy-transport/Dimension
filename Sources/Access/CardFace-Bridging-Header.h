@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #import "StatusBar.h"
 #import "Hotd0gShim.h"
 #import "worse_query.h"
@@ -15,3 +16,12 @@
 #import "WCLabDynaCfg.h"
 #import "WQMRootViewController.h"
 #import "BQCore.h"
+#import "krw.h"
+#import "krw_private.h"
+#import "FacetKRWFile.h"
+#import "FacetRemoteCall.h"
+#import "FacetRespring.h"
+#import "FontPatcher.h"
+#import "FacetCarIcon.h"
+#import "FacetCarIconWriter.h"
+#import "IconImage.h"

@@ -28,6 +28,9 @@ targets:
         excludes:
           - Widgets/**
           - DimensionTunnel/**
+          # Sources/Gestalt holds only empty stubs (snapshot push cannot
+          # delete remote files); their filenames collide with GestaltX/.
+          - Gestalt/**
           - VirtualLocation/Features/Map/RootView.swift
           - Resources/Manifests/**
       # Sticker manifest JSON embedded as a folder (images load online)

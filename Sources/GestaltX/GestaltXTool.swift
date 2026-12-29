@@ -131,7 +131,8 @@ struct GestaltXTool: View {
 
     @ViewBuilder
     private var deviceSection: some View {
-        Section("设备") {
+        Section {
+
             LabeledContent("型号", value: model.hasDocument ? model.displayedName : UIDevice.current.model)
                 .eyeCareRow()
             LabeledContent("iOS", value: UIDevice.current.systemVersion)
@@ -161,6 +162,8 @@ struct GestaltXTool: View {
             }
             .disabled(model.isBusy || model.changeCount > 0)
             .eyeCareRow()
+        } header: {
+            Text("设备")
         } footer: {
             Text("导入的 plist 会先校验设备归属（设备绑定证明或设备标识匹配），确认后才打开。有未应用的暂存变更时不能重新读取或导入。销售地区按定案只读，不写不联动。")
         }

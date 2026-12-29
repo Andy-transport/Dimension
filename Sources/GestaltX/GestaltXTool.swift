@@ -48,140 +48,11 @@ struct GestaltXTool: View {
 
     var body: some View {
         List {
-            // 置顶醒目：灵动岛（Gester 通道，Dimension 原卡保留）
-            Section {
-                GXIslandCard(model: model)
-                    .eyeCareRow()
-            } header: {
-                Text("灵动岛")
-            }
-
-            Section("设备") {
-                LabeledContent("型号", value: model.hasDocument ? model.displayedName : UIDevice.current.model)
-                    .eyeCareRow()
-                LabeledContent("iOS", value: UIDevice.current.systemVersion)
-                    .eyeCareRow()
-                LabeledContent("状态", value: model.hasDocument
-                               ? (model.sourceIsDevice ? "已连接" : "本地文件")
-                               : (model.isBusy ? "读取中…" : "未加载"))
-                    .eyeCareRow()
-                if let document = model.working {
-                    LabeledContent("CacheExtra", value: String(document.extra.count))
-                        .eyeCareRow()
-                }
-                if model.hasDocument {
-                    LabeledContent("当前地区代码", value: model.currentRegionCode ?? "—")
-                        .eyeCareRow()
-                    LabeledContent("销售地区（只读）", value: model.salesInfo ?? "—")
-                        .eyeCareRow()
-                }
-                Button { Task { await model.connect() } } label: {
-                    Label(model.isBusy ? "读取中…" : model.hasDocument ? "重新读取" : "读取 MobileGestalt",
-                          systemImage: "arrow.clockwise")
-                }
-                .disabled(model.isBusy || model.changeCount > 0)
-                .eyeCareRow()
-                Button { importingFile = true } label: {
-                    Label("导入 plist 文件", systemImage: "square.and.arrow.down")
-                }
-                .disabled(model.isBusy || model.changeCount > 0)
-                .eyeCareRow()
-            } footer: {
-                Text("导入的 plist 会先校验设备归属（设备绑定证明或设备标识匹配），确认后才打开。有未应用的暂存变更时不能重新读取或导入。销售地区按定案只读，不写不联动。")
-            }
-
-            Section("MobileGestalt 预设") {
-                ForEach(CapabilityCategory.allCases) { category in
-                    NavigationLink {
-                        GXCategoryView(category: category, model: model)
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(gxZH(category.rawValue))
-                                Text(gxZH(category.subtitle))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: category.symbol)
-                        }
-                    }
-                    .disabled(!model.hasDocument || model.isBusy)
-                    .eyeCareRow()
-                }
-            }
-
-            Section("操作") {
-                Button { showsChanges = true } label: {
-                    HStack {
-                        Label("应用变更", systemImage: "checkmark")
-                        Spacer()
-                        if model.changeCount > 0 {
-                            Text(String(model.changeCount)).foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .facetGlassButton(prominent: true)
-                .disabled(model.changeCount == 0 || model.isBusy)
-                .eyeCareRow()
-                Button(role: .destructive) { model.clearStaged() } label: {
-                    Label("放弃变更", systemImage: "xmark")
-                }
-                .disabled(model.changeCount == 0 || model.isBusy)
-                .eyeCareRow()
-                if model.snapshot?.source == .local && model.snapshot?.ownershipVerified == true {
-                    Button { asksImportedRestore = true } label: {
-                        Label("恢复导入的 plist", systemImage: "arrow.uturn.backward")
-                    }
-                    .disabled(!model.canRestoreImportedPlist)
-                    .eyeCareRow()
-                }
-                Button { Task { await model.backup() } } label: {
-                    Label("创建备份", systemImage: "externaldrive.badge.plus")
-                }
-                .disabled(!model.hasDocument || model.isBusy)
-                .eyeCareRow()
-                Button {
-                    if let export = model.exportDocument() { presentShare(export) }
-                } label: {
-                    Label("导出 plist", systemImage: "square.and.arrow.up")
-                }
-                .disabled(!model.hasDocument || model.isBusy)
-                .eyeCareRow()
-                Button { asksRespring = true } label: {
-                    Label("注销", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
-                }
-                .disabled(model.isBusy)
-                .eyeCareRow()
-                if model.needsRespring {
-                    Label("部分变更需要注销或重启设备后生效。", systemImage: "info.circle")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .eyeCareRow()
-                }
-            }
-
-            Section {
-                NavigationLink {
-                    GXFieldsView(model: model)
-                } label: {
-                    Label("字段", systemImage: "list.bullet.rectangle")
-                }
-                .eyeCareRow()
-                NavigationLink {
-                    GXBackupsView(model: model, share: presentShare)
-                } label: {
-                    Label("备份", systemImage: "clock.arrow.circlepath")
-                }
-                .eyeCareRow()
-                NavigationLink {
-                    GXSessionLogView(model: model)
-                } label: {
-                    Label("日志", systemImage: "text.alignleft")
-                }
-                .eyeCareRow()
-            }
+            islandSection
+            deviceSection
+            presetSection
+            actionSection
+            linksSection
         }
         .navigationTitle("MobileGestalt")
         .navigationBarTitleDisplayMode(.inline)
@@ -243,6 +114,160 @@ struct GestaltXTool: View {
             didStart = true
             await model.reloadBackups()
             await model.connect(showErrorAlert: false)
+        }
+    }
+
+    @ViewBuilder
+    private var islandSection: some View {
+        // 置顶醒目：灵动岛（Gester 通道，Dimension 原卡保留）
+        Section {
+            GXIslandCard(model: model)
+                .eyeCareRow()
+        } header: {
+            Text("灵动岛")
+        }
+
+    }
+
+    @ViewBuilder
+    private var deviceSection: some View {
+        Section("设备") {
+            LabeledContent("型号", value: model.hasDocument ? model.displayedName : UIDevice.current.model)
+                .eyeCareRow()
+            LabeledContent("iOS", value: UIDevice.current.systemVersion)
+                .eyeCareRow()
+            LabeledContent("状态", value: model.hasDocument
+                           ? (model.sourceIsDevice ? "已连接" : "本地文件")
+                           : (model.isBusy ? "读取中…" : "未加载"))
+                .eyeCareRow()
+            if let document = model.working {
+                LabeledContent("CacheExtra", value: String(document.extra.count))
+                    .eyeCareRow()
+            }
+            if model.hasDocument {
+                LabeledContent("当前地区代码", value: model.currentRegionCode ?? "—")
+                    .eyeCareRow()
+                LabeledContent("销售地区（只读）", value: model.salesInfo ?? "—")
+                    .eyeCareRow()
+            }
+            Button { Task { await model.connect() } } label: {
+                Label(model.isBusy ? "读取中…" : model.hasDocument ? "重新读取" : "读取 MobileGestalt",
+                      systemImage: "arrow.clockwise")
+            }
+            .disabled(model.isBusy || model.changeCount > 0)
+            .eyeCareRow()
+            Button { importingFile = true } label: {
+                Label("导入 plist 文件", systemImage: "square.and.arrow.down")
+            }
+            .disabled(model.isBusy || model.changeCount > 0)
+            .eyeCareRow()
+        } footer: {
+            Text("导入的 plist 会先校验设备归属（设备绑定证明或设备标识匹配），确认后才打开。有未应用的暂存变更时不能重新读取或导入。销售地区按定案只读，不写不联动。")
+        }
+
+    }
+
+    @ViewBuilder
+    private var presetSection: some View {
+        Section("MobileGestalt 预设") {
+            ForEach(CapabilityCategory.allCases) { category in
+                NavigationLink {
+                    GXCategoryView(category: category, model: model)
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(gxZH(category.rawValue))
+                            Text(gxZH(category.subtitle))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: category.symbol)
+                    }
+                }
+                .disabled(!model.hasDocument || model.isBusy)
+                .eyeCareRow()
+            }
+        }
+
+    }
+
+    @ViewBuilder
+    private var actionSection: some View {
+        Section("操作") {
+            Button { showsChanges = true } label: {
+                HStack {
+                    Label("应用变更", systemImage: "checkmark")
+                    Spacer()
+                    if model.changeCount > 0 {
+                        Text(String(model.changeCount)).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .facetGlassButton(prominent: true)
+            .disabled(model.changeCount == 0 || model.isBusy)
+            .eyeCareRow()
+            Button(role: .destructive) { model.clearStaged() } label: {
+                Label("放弃变更", systemImage: "xmark")
+            }
+            .disabled(model.changeCount == 0 || model.isBusy)
+            .eyeCareRow()
+            if model.snapshot?.source == .local && model.snapshot?.ownershipVerified == true {
+                Button { asksImportedRestore = true } label: {
+                    Label("恢复导入的 plist", systemImage: "arrow.uturn.backward")
+                }
+                .disabled(!model.canRestoreImportedPlist)
+                .eyeCareRow()
+            }
+            Button { Task { await model.backup() } } label: {
+                Label("创建备份", systemImage: "externaldrive.badge.plus")
+            }
+            .disabled(!model.hasDocument || model.isBusy)
+            .eyeCareRow()
+            Button {
+                if let export = model.exportDocument() { presentShare(export) }
+            } label: {
+                Label("导出 plist", systemImage: "square.and.arrow.up")
+            }
+            .disabled(!model.hasDocument || model.isBusy)
+            .eyeCareRow()
+            Button { asksRespring = true } label: {
+                Label("注销", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+            }
+            .disabled(model.isBusy)
+            .eyeCareRow()
+            if model.needsRespring {
+                Label("部分变更需要注销或重启设备后生效。", systemImage: "info.circle")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .eyeCareRow()
+            }
+        }
+
+    }
+
+    @ViewBuilder
+    private var linksSection: some View {
+        Section {
+            NavigationLink {
+                GXFieldsView(model: model)
+            } label: {
+                Label("字段", systemImage: "list.bullet.rectangle")
+            }
+            .eyeCareRow()
+            NavigationLink {
+                GXBackupsView(model: model, share: presentShare)
+            } label: {
+                Label("备份", systemImage: "clock.arrow.circlepath")
+            }
+            .eyeCareRow()
+            NavigationLink {
+                GXSessionLogView(model: model)
+            } label: {
+                Label("日志", systemImage: "text.alignleft")
+            }
+            .eyeCareRow()
         }
     }
 

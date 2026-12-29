@@ -30,7 +30,7 @@ while off + 60 <= len(data):
     if data[obj:obj + 4] == b"\xcf\xfa\xed\xfe":  # MH_MAGIC_64 little-endian
         cputype, cpusubtype = struct.unpack_from("<II", data, obj + 4)
         if cputype == 0x0100000C and cpusubtype == 0:  # arm64, subtype ALL
-            struct.pack_into("<I", data, obj + 8, 2)  # arm64e
+            struct.pack_into("<I", data, obj + 8, 0x80000002)  # arm64e (ptrauth ABI)
             patched += 1
     off = body + size + (size % 2)
 open(path, "wb").write(data)

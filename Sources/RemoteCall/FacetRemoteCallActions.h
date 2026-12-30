@@ -7,6 +7,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 BOOL FacetRCActionStatusBarTimeFormat(RCDuoRemoteContext *remote,
                                       NSString *format,
+                                      BOOL liveSeconds,
                                       NSError **error);
 BOOL FacetRCActionHideIconLabels(RCDuoRemoteContext *remote, NSError **error);
 BOOL FacetRCActionDockColumns(RCDuoRemoteContext *remote, int count,

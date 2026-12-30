@@ -564,7 +564,7 @@ struct SystemFontTool: View {
         return .hidden
     }
 
-    private static let fontTypes: [UTType] = {
+    static let fontTypes: [UTType] = {
         var types: [UTType] = [.font]
         if let ttc = UTType(filenameExtension: "ttc") { types.append(ttc) }
         if let otf = UTType(filenameExtension: "otf") { types.append(otf) }
@@ -1596,7 +1596,7 @@ private struct FontRepoManagerSheet: View {
 /// readable without a security-scoped bookmark — the plain SwiftUI
 /// `.fileImporter` leaves non-owned font files unselectable (greyed out) and its
 /// security-scoped copy fails for them.
-private struct FontCopyDocumentPicker: UIViewControllerRepresentable {
+struct FontCopyDocumentPicker: UIViewControllerRepresentable {
     let types: [UTType]
     let onPick: ([URL]) -> Void
 

@@ -3,6 +3,9 @@
 NS_ASSUME_NONNULL_BEGIN
 
 BOOL KRWIsCanonicalKernelAddress(uint64_t address);
+BOOL KRWTargetHasHardwareMTE(void);
+uint64_t KRWAddressForKernelAccessWithMTE(uint64_t address, BOOL hasMTE);
+uint64_t KRWAddressForKernelAccess(uint64_t address);
 NSString *KRWHex64(uint64_t value);
 
 uint32_t KRWRead32(NSData *data, NSUInteger offset);

@@ -155,6 +155,10 @@ struct ToolsView: View {
                       title: L("Modify App Icon"),
                       detail: L("Rebuild an app's Assets.car icon (diagnostics)"),
                       destination: AnyView(CarIconTool())),
+            ToolEntry(icon: "clock",
+                      title: L("Lock Screen Clock Font"),
+                      detail: L("Give the Lock Screen clock its own custom font"),
+                      destination: AnyView(ClockFontTool())),
         ]
     }
 

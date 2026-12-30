@@ -518,6 +518,7 @@ typedef struct {
             if (failure) break;
             pagePhysical = leaf & tableMask;
             if (!mapPhysical(pagePhysical, &pageAlias)) break;
+            pageAlias = KRWAddressForKernelAccess(pageAlias);
             uint64_t observed = 0;
             if (!readWord(pageAlias + 0x300, &observed,
                           @"shared-page marker") ||
@@ -540,6 +541,7 @@ typedef struct {
                 failure = failure ?: @"receive descriptor chain is invalid";
                 break;
             }
+            socketAddress = KRWAddressForKernelAccess(socketAddress);
 
             // The new socket has zero queued bytes, control bytes, and
             // buffer links. Its limits were read before the ANE setup.
@@ -992,6 +994,7 @@ arm_failed:;
                            output:(void *)output
                              size:(size_t)size
                             error:(NSError **)error {
+    address = KRWAddressForKernelAccess(address);
     if (!_socket.active || !_socket.aneStopped ||
         _socket.faulted || _socket.queueRestored ||
         !output || size == 0) {
@@ -1068,6 +1071,7 @@ arm_failed:;
                                    input:(const void *)input
                                     size:(size_t)size
                                    error:(NSError **)error {
+    address = KRWAddressForKernelAccess(address);
     if (!_socket.active || _socket.faulted || _socket.queueRestored ||
         !input || size == 0 || size > 8) {
         return [self fail:@"stable socket store has an invalid chunk"
@@ -1139,6 +1143,7 @@ arm_failed:;
                               input:(const void *)input
                                size:(size_t)size
                               error:(NSError **)error {
+    address = KRWAddressForKernelAccess(address);
     if (!_socket.active || !_socket.aneStopped ||
         _socket.faulted || _socket.queueRestored ||
         !input || size == 0 ||

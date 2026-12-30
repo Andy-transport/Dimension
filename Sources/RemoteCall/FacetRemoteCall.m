@@ -99,7 +99,9 @@ FOUNDATION_EXPORT BOOL FacetRemoteCallExecute(NSString *action,
                 if ([action isEqualToString:@"statusBarTimeFormat"]) {
                     NSString *format = [params[@"format"] isKindOfClass:NSString.class]
                         ? params[@"format"] : @"HH:mm";
+                    BOOL liveSeconds = [params[@"liveSeconds"] boolValue];
                     return FacetRCActionStatusBarTimeFormat(remote, format,
+                                                           liveSeconds,
                                                            operationError);
                 }
                 if ([action isEqualToString:@"hideIconLabels"]) {

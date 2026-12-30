@@ -59,7 +59,31 @@ set, so init skips the 1,056-field exact-scratch warmup and goes straight to
 the socket carrier. `write64_max` also accepts the H17 completed shape
 (`numInputs=7 / numOutputs=1`).
 
+Final H17 legacy carrier change: subtype 9 now uses the two-map H18 zero
+carrier (`zeroMapCount=2`, same as the validated H17 redirect path) instead
+of the one-map `zero_s9_template`. The one-map completed transient zero
+program can republish parser residue into the target after its write returns;
+for the shared `host_statistics64` cache entries this left a small invalid
+data pointer (observed `0x25c56`) that later caused a random kernel data abort
+in another process (`ipc_kobject_server -> host_statistics64 -> memmove`).
+With the two-map carrier the zero load reaches the pinned post-store reject
+synchronously, matching the hardware-validated H17 redirect plan and the
+earlier H17 legacy profile. `transientZeroWrite=YES` stays enabled so the
+exact-scratch warmup is skipped and the socket carrier is used directly.
+
 Validation boundary:
+
+H17/iPadOS MTE-tag fix: 42-bit kernels on parts without hardware MTE (for
+example iPad13,8 / M1, 24A446, `FEAT_MTE=0`) store a software kalloc tag in
+bits 59:56 of kernel pointers. Passing that tagged pointer into `bulkReadAtAddress`
+(which writes it into the shared `host_statistics64` cache slot) makes the
+kernel `host_statistics64` memmove fault on the tagged virtual address. Added
+`KRWAddressForKernelAccess`: on 42-bit layouts it strips the tag nibble when
+hardware MTE is absent (and preserves it when FEAT_MTE/FEAT_MTE2 is present);
+39-bit addresses are left unchanged. Applied at bulk read/write, socket
+read/write/store, socket/page alias address resolution, and ANE read/write/zero
+entry points. This also covers internal socket-setup pointers that Facet's
+file normalizer does not see.
 
 - Upstream Terminus `main-latest` Demo reached `READY` and its socket-only
   RemoteCall was validated on the user's `iPhone19,7 / 24A446` in an earlier

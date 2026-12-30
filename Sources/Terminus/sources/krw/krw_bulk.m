@@ -481,6 +481,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
                          code:85 error:error];
     }
     if (size == 0) return YES;
+    address = KRWAddressForKernelAccess(address);
     if (!output || !KRWIsCanonicalKernelAddress(address)) {
         return [self fail:@"bulk read received an invalid kernel range"
                          code:85 error:error];
@@ -604,6 +605,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
         return [self fail:@"observed write requires an acknowledged bulk session"
                          code:87 error:error];
     }
+    address = KRWAddressForKernelAccess(address);
     uint64_t addressEnd = 0;
     if ((address & 7) != 0 || !KRWIsCanonicalKernelAddress(address) ||
         __builtin_add_overflow(address, sizeof(uint64_t), &addressEnd) ||
@@ -724,6 +726,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
                                 size:(size_t)size
                                error:(NSError **)error {
     if (size == 0) return YES;
+    address = KRWAddressForKernelAccess(address);
     if (!_bulk.active || !_bulk.ackReady) {
         return [self fail:@"observed buffer write requires an acknowledged session"
                          code:89 error:error];

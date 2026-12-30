@@ -24,4 +24,5 @@
 #import "FontPatcher.h"
 #import "FacetCarIcon.h"
 #import "FacetCarIconWriter.h"
+#import "FacetClockFontEngine.h"
 #import "IconImage.h"

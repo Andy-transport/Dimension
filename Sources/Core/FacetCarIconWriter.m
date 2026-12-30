@@ -252,8 +252,15 @@ NSString *FacetCarIconBuildPatched2(NSString *carPath, CGImageRef lightImage, CG
             CGImageRef img = isDark ? darkImage : lightImage;
             if (!img) continue;  // 只替换"给了图"的那个外观
             CUIThemeRendition *rend = lk.rendition;
-            if ([rend isInternalLink]) {   // 分层/内链图标（iOS26 液态玻璃）暂不处理，跳过不破坏
-                WLog(@"skip internal-link icon rend %@", [rend name]); continue;
+            // Many apps (淘宝, 百度输入法, …) store their AppIcon sizes as
+            // CoreUI-deduplicated INTERNAL LINKS of a flat image (type 0,
+            // subtype 12 = flat layout). Those are replaceable — setAsset turns
+            // the link key into a real rendition. Only genuinely non-flat
+            // internal links (iOS 26 layered/liquid-glass stacks) are skipped,
+            // and those are handled separately by the flatten pass below.
+            BOOL flat = (rend.type == 0 && rend.subtype == 12);
+            if ([rend isInternalLink] && !flat) {
+                WLog(@"skip non-flat internal-link icon rend %@", [rend name]); continue;
             }
             NSData *csi = BuildCSI(rend, img);
             if (!csi.length) { WLog(@"BuildCSI nil for %@", [rend name]); continue; }
@@ -276,7 +283,8 @@ NSString *FacetCarIconBuildPatched2(NSString *carPath, CGImageRef lightImage, CG
             NSInteger created = 0;
             for (CUINamedLookup *lk in lightLookups) {
                 CUIThemeRendition *rend = lk.rendition;
-                if ([rend isInternalLink]) continue;
+                BOOL flat = (rend.type == 0 && rend.subtype == 12);
+                if ([rend isInternalLink] && !flat) continue;
                 CUIRenditionKey *dk = [lk.key copy];
                 dk.themeAppearance = darkID;
                 NSData *csi = BuildCSI(rend, darkImage);

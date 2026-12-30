@@ -12,6 +12,7 @@ struct RemoteCallTool: View {
     @State private var status = ""
     @State private var log: [String] = []
     @State private var timeFormat = "HH:mm"
+    @AppStorage("facet.remotecall.liveSeconds") private var liveSeconds = false
     @State private var dockColumns = 5
     @State private var gridColumns = 5
     @State private var gridRows = 6
@@ -120,11 +121,17 @@ struct RemoteCallTool: View {
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                     Button(L("Apply")) {
-                        perform("statusBarTimeFormat", ["format": timeFormat],
+                        perform("statusBarTimeFormat",
+                                ["format": timeFormat, "liveSeconds": liveSeconds],
                                 title: "Status Bar Time Format")
                     }
                     .buttonStyle(.bordered)
                     .disabled(running || !readyForRemoteCall || timeFormat.isEmpty)
+                }
+                Toggle(L("Live-ticking seconds"), isOn: $liveSeconds)
+                if liveSeconds {
+                    Text(L("Live seconds re-render the status bar every second, which uses more battery and can make SpringBoard feel laggy. Leave off unless you want the seconds to tick."))
+                        .font(.footnote).foregroundStyle(.orange)
                 }
                 Button {
                     perform("hideIconLabels", [:], title: "Hide Icon Labels")

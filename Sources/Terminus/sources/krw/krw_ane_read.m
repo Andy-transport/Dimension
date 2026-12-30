@@ -362,6 +362,7 @@ static BOOL RelayBytesEqual(NSData *left, NSData *right,
                      value:(uint64_t *)value
                      error:(NSError **)error {
     if (!self.ready && ![self initializeWithError:error]) return NO;
+    address = KRWAddressForKernelAccess(address);
     if (![self prepareReadContextForTarget:address error:error]) return NO;
     const BOOL nativeReadCarrier =
         UsesNativeReadCarrier(&_target);

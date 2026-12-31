@@ -11,12 +11,32 @@ struct RemoteCallTool: View {
     @State private var running = false
     @State private var status = ""
     @State private var log: [String] = []
-    @State private var timeFormat = "HH:mm"
+    @AppStorage("facet.remotecall.timeFormat") private var timeFormat = "HH:mm"
     @AppStorage("facet.remotecall.liveSeconds") private var liveSeconds = false
-    @State private var dockColumns = 5
-    @State private var gridColumns = 5
-    @State private var gridRows = 6
-    @State private var hudMode = -1
+    @AppStorage("facet.remotecall.dockColumns") private var dockColumns = 5
+    @AppStorage("facet.remotecall.gridColumns") private var gridColumns = 5
+    @AppStorage("facet.remotecall.gridRows") private var gridRows = 6
+    @AppStorage("facet.remotecall.iconSize") private var iconSize = 1.0
+    @AppStorage("facet.remotecall.iconSpacingX") private var iconSpacingX = 1.0
+    @AppStorage("facet.remotecall.iconSpacingY") private var iconSpacingY = 1.0
+    @AppStorage("facet.remotecall.hudMode") private var hudMode = -1
+    @AppStorage("facet.remotecall.animSpeed") private var animSpeed: Double = 1.0
+    // RemoteCall changes live only in SpringBoard's memory, so a respring wipes
+    // them. The enabled set and its parameters are persisted here, and
+    // re-applied automatically the next time the socket carrier is ready (app
+    // launch, return from background, or after a respring) so the user does not
+    // have to re-enable every tweak by hand.
+    @AppStorage("facet.remotecall.enabled") private var enabledCSV = ""
+    @AppStorage("facet.remotecall.autoReapply") private var autoReapply = true
+    @AppStorage(KRWAccessManager.keepSessionInBackgroundKey) private var keepSessionInBackground = true
+    @State private var autoAppliedForSession = false
+
+    private var batchSel: Set<String> {
+        get { Set(enabledCSV.split(separator: ",").map(String.init)) }
+        nonmutating set {
+            enabledCSV = newValue.sorted().joined(separator: ",")
+        }
+    }
 
     private let hudModes: [(title: String, value: Int)] = [
         ("Off", -1), ("Basic", 0), ("Backdrops", 1), ("Particles", 2),
@@ -85,10 +105,11 @@ struct RemoteCallTool: View {
                         .foregroundStyle(.red)
                         .textSelection(.enabled)
                 }
+                Toggle(L("Keep the kernel session in the background"), isOn: $keepSessionInBackground)
             } header: {
                 Text(L("Terminus RemoteCall"))
             } footer: {
-                Text(L("RemoteCall itself only needs Terminus kernel read/write with the verified 42-bit socket carrier. It does not require sandbox tokens. Each action enters SpringBoard, restores the target thread and exception state, then returns. Memory-only changes revert after a respring."))
+                Text(L("RemoteCall itself only needs Terminus kernel read/write with the verified 42-bit socket carrier. It does not require sandbox tokens. Each action enters SpringBoard, restores the target thread and exception state, then returns. Memory-only changes revert after a respring.\n\nKeeping the session in the background leaves it fully open, so returning never re-initializes it (the same as Filza). Force-closing Facet from the background tested fine; the small residual risk depends on the socket state at that moment, so if you ever see a reboot, turn this off."))
             }
 
             Section {
@@ -116,115 +137,104 @@ struct RemoteCallTool: View {
             }
 
             Section {
-                HStack {
+                Toggle(L("Status bar time format"), isOn: include("statusBarTimeFormat"))
+                if batchSel.contains("statusBarTimeFormat") {
                     TextField(L("Date format"), text: $timeFormat)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                    Button(L("Apply")) {
-                        perform("statusBarTimeFormat",
-                                ["format": timeFormat, "liveSeconds": liveSeconds],
-                                title: "Status Bar Time Format")
+                    Toggle(L("Live-ticking seconds"), isOn: $liveSeconds)
+                    if liveSeconds {
+                        Text(L("Live seconds re-render the status bar every second, which uses more battery and can make SpringBoard feel laggy. Leave off unless you want the seconds to tick."))
+                            .font(.footnote).foregroundStyle(.orange)
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(running || !readyForRemoteCall || timeFormat.isEmpty)
                 }
-                Toggle(L("Live-ticking seconds"), isOn: $liveSeconds)
-                if liveSeconds {
-                    Text(L("Live seconds re-render the status bar every second, which uses more battery and can make SpringBoard feel laggy. Leave off unless you want the seconds to tick."))
-                        .font(.footnote).foregroundStyle(.orange)
+
+                Toggle(L("Hide Icon Labels"), isOn: include("hideIconLabels"))
+
+                Toggle(L("Dock columns"), isOn: include("dockColumns"))
+                if batchSel.contains("dockColumns") {
+                    Stepper(value: $dockColumns, in: 1...30) {
+                        LabeledContent(L("Columns"), value: "\(dockColumns)")
+                    }
                 }
+
+                Toggle(L("Home Screen grid"), isOn: include("homeScreenGrid"))
+                if batchSel.contains("homeScreenGrid") {
+                    Stepper(value: $gridColumns, in: 1...10) {
+                        LabeledContent(L("Columns"), value: "\(gridColumns)")
+                    }
+                    Stepper(value: $gridRows, in: 1...10) {
+                        LabeledContent(L("Rows"), value: "\(gridRows)")
+                    }
+                }
+
+                Toggle(L("Icon size & spacing"), isOn: include("iconLayout"))
+                if batchSel.contains("iconLayout") {
+                    percentSlider("Icon size", value: $iconSize, in: 0.5...1.3)
+                    percentSlider("Horizontal spacing", value: $iconSpacingX, in: 0.6...1.2)
+                    percentSlider("Vertical spacing", value: $iconSpacingY, in: 0.6...1.1)
+                    Button(L("Back to 100%")) {
+                        iconSize = 1; iconSpacingX = 1; iconSpacingY = 1
+                    }
+                    Text(L("Widgets and icon names shrink with tighter spacing. Values that do not fit are limited automatically. Icons inside folders are not changed."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+
+                Toggle(L("Remove Dock background"), isOn: include("hideDockBackground"))
+
+                Toggle(L("Upside Down"), isOn: include("upsideDown"))
+                Toggle(L("Floating Dock"), isOn: include("floatingDock"))
+                Toggle(L("Grid App Switcher"), isOn: include("gridAppSwitcher"))
+                Toggle(L("UIKit Debug Overlay"), isOn: include("debugOverlay"))
+                Toggle(L("3D Home Screen (experimental)"), isOn: include("pageFlip"))
+
+                Toggle(L("Performance HUD"), isOn: include("performanceHUD"))
+                if batchSel.contains("performanceHUD") {
+                    Picker(L("HUD mode"), selection: $hudMode) {
+                        ForEach(hudModes, id: \.value) { item in
+                            Text(L(item.title)).tag(item.value)
+                        }
+                    }
+                }
+
+                Toggle(L("Animation speed"), isOn: include("animationSpeed"))
+                if batchSel.contains("animationSpeed") {
+                    VStack(alignment: .leading) {
+                        HStack {
+                            Text(L("Speed"))
+                            Spacer()
+                            Text(String(format: "%.2fx", animSpeed))
+                                .foregroundStyle(.secondary).font(.caption.monospacedDigit())
+                        }
+                        Slider(value: $animSpeed, in: 0.1...3.0, step: 0.05)
+                    }
+                }
+
                 Button {
-                    perform("hideIconLabels", [:], title: "Hide Icon Labels")
+                    perform("batch", ["actions": buildBatch()], title: "Apply Selected")
                 } label: {
-                    Label(L("Hide Icon Labels"), systemImage: "eye.slash")
+                    Label(L("Apply selected (one session)"), systemImage: "square.stack.3d.up")
                 }
-                .disabled(running || !readyForRemoteCall)
+                .disabled(running || !readyForRemoteCall || batchSel.isEmpty)
+
+                Toggle(L("Re-apply automatically after a respring"), isOn: $autoReapply)
             } header: {
-                Text(L("Status Bar & Icons"))
+                Text(L("Features"))
+            } footer: {
+                Text(L("Tick the tweaks you want, set any parameters inline, then apply them all in one SpringBoard session. All changes live only in SpringBoard's memory, so a respring clears them. With re-apply on, your selected tweaks come back by themselves whenever this page reconnects — after a respring, a reboot, or returning from the background."))
             }
 
             Section {
-                Stepper(value: $dockColumns, in: 1...50) {
-                    LabeledContent(L("Dock columns"), value: "\(dockColumns)")
-                }
-                Button {
-                    perform("dockColumns", ["count": dockColumns],
-                            title: "Dock Columns")
-                } label: {
-                    Label(L("Apply Dock Columns"), systemImage: "dock.rectangle")
-                }
-                .disabled(running || !readyForRemoteCall)
-                Stepper(value: $gridRows, in: 1...10) {
-                    LabeledContent(L("Home rows"), value: "\(gridRows)")
-                }
-                Stepper(value: $gridColumns, in: 1...10) {
-                    LabeledContent(L("Home columns"), value: "\(gridColumns)")
-                }
-                Button {
-                    perform("homeScreenGrid",
-                            ["columns": gridColumns, "rows": gridRows],
-                            title: "Home Screen Grid")
-                } label: {
-                    Label(L("Apply Home Screen Grid"), systemImage: "square.grid.3x3")
-                }
-                .disabled(running || !readyForRemoteCall)
-            } header: {
-                Text(L("Home Screen & Dock"))
-            }
-
-            Section {
-                Button {
-                    perform("upsideDown", [:], title: "Enable Upside Down")
-                } label: {
-                    Label(L("Enable Upside Down"), systemImage: "rotate.right")
-                }
-                .disabled(running || !readyForRemoteCall)
-                Button {
-                    perform("gridAppSwitcher", [:], title: "Grid App Switcher")
-                } label: {
-                    Label(L("Enable Grid App Switcher"), systemImage: "rectangle.grid.2x2")
-                }
-                .disabled(running || !readyForRemoteCall)
-                Button {
-                    perform("floatingDock", [:], title: "Enable Floating Dock")
-                } label: {
-                    Label(L("Enable Floating Dock"), systemImage: "dock.rectangle")
-                }
-                .disabled(running || !readyForRemoteCall)
-                Button {
-                    perform("debugOverlay", [:], title: "UIKit Debug Overlay")
-                } label: {
-                    Label(L("Enable UIKit Debug Overlay"), systemImage: "ladybug")
-                }
-                .disabled(running || !readyForRemoteCall)
-                Button {
-                    perform("pageFlip", [:], title: "3D Home Screen")
-                } label: {
-                    Label(L("3D Home Screen (experimental)"), systemImage: "rotate.3d")
-                }
-                .disabled(running || !readyForRemoteCall)
                 Button {
                     perform("pageFlipReset", [:], title: "Reset 3D Home Screen")
                 } label: {
                     Label(L("Reset 3D Home Screen"), systemImage: "arrow.uturn.backward")
                 }
                 .disabled(running || !readyForRemoteCall)
-                Picker(L("Performance HUD"), selection: $hudMode) {
-                    ForEach(hudModes, id: \.value) { item in
-                        Text(L(item.title)).tag(item.value)
-                    }
-                }
-                Button {
-                    perform("performanceHUD", ["mode": hudMode],
-                            title: "Performance HUD")
-                } label: {
-                    Label(L("Apply Performance HUD"), systemImage: "gauge.with.dots.needle.67percent")
-                }
-                .disabled(running || !readyForRemoteCall)
             } header: {
-                Text(L("SpringBoard"))
+                Text(L("Utilities"))
             } footer: {
-                Text(L("These changes are applied in SpringBoard memory. Use Refresh SpringBoard or reboot to revert them."))
+                Text(L("Reverts the 3D Home Screen tilt in place. For everything else, respring or reboot to revert."))
             }
 
             if !log.isEmpty {
@@ -244,6 +254,14 @@ struct RemoteCallTool: View {
         .onAppear {
             if terminus.canInitialize {
                 terminus.initialize()
+            }
+            maybeAutoApply()
+        }
+        .onChange(of: readyForRemoteCall) { ready in
+            if ready {
+                maybeAutoApply()
+            } else {
+                autoAppliedForSession = false
             }
         }
     }
@@ -278,6 +296,60 @@ struct RemoteCallTool: View {
         }
     }
 
+    private func percentSlider(_ title: String, value: Binding<Double>,
+                               in range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading) {
+            LabeledContent(L(title), value: "\(Int((value.wrappedValue * 100).rounded()))%")
+            Slider(value: value, in: range, step: 0.05)
+                .accessibilityLabel(L(title))
+        }
+    }
+
+    private func include(_ key: String) -> Binding<Bool> {
+        Binding(get: { batchSel.contains(key) },
+                set: { var set = batchSel
+                       if $0 { set.insert(key) } else { set.remove(key) }
+                       batchSel = set })
+    }
+
+    // Re-applies the saved tweaks once per fresh socket session. Covers an app
+    // launch, a return from background (the session is torn down there), and a
+    // respring, after any of which SpringBoard has forgotten the changes.
+    private func maybeAutoApply() {
+        guard autoReapply, !autoAppliedForSession, !running,
+              readyForRemoteCall, !batchSel.isEmpty else { return }
+        autoAppliedForSession = true
+        perform("batch", ["actions": buildBatch()],
+                title: "Re-apply saved tweaks")
+    }
+
+    private func buildBatch() -> [[String: Any]] {
+        var acts: [[String: Any]] = []
+        func add(_ name: String, _ p: [String: Any] = [:]) {
+            if batchSel.contains(name) { acts.append(["name": name, "params": p]) }
+        }
+        add("statusBarTimeFormat", ["format": timeFormat, "liveSeconds": liveSeconds])
+        add("hideIconLabels")
+        add("dockColumns", ["count": dockColumns])
+        add("homeScreenGrid", ["columns": gridColumns, "rows": gridRows])
+        // After the grid and dock columns: spacing depends on their counts.
+        // A new grid also needs it, at 100%, so icons and widgets fit the cells.
+        if batchSel.contains("iconLayout") {
+            add("iconLayout", ["size": iconSize, "spacingX": iconSpacingX, "spacingY": iconSpacingY])
+        } else if batchSel.contains("homeScreenGrid") {
+            acts.append(["name": "iconLayout", "params": ["size": 1.0, "spacingX": 1.0, "spacingY": 1.0]])
+        }
+        add("hideDockBackground")
+        add("upsideDown")
+        add("floatingDock")
+        add("gridAppSwitcher")
+        add("debugOverlay")
+        add("pageFlip")
+        add("performanceHUD", ["mode": hudMode])
+        add("animationSpeed", ["coefficient": String(format: "%.2f", animSpeed)])
+        return acts
+    }
+
     private func perform(_ action: String, _ params: [String: Any], title: String) {
         guard !running, readyForRemoteCall else { return }
         running = true
@@ -288,6 +360,7 @@ struct RemoteCallTool: View {
             let logger: FacetRemoteLogBlock = { line in self.appendLog(line) }
             let ok = FacetRemoteCallExecute(action, params, logger, &error)
             DispatchQueue.main.async {
+                if action == "batch" { self.autoAppliedForSession = true }
                 self.running = false
                 self.status = ok ? String(format: L("%@ applied"), L(title)) :
                     String(format: L("%@ failed: %@"), L(title),

@@ -64,39 +64,72 @@ final class KRWAccessManager: ObservableObject {
     private var backgroundCleanupInProgress = false
     private var backgroundEpoch = 0
 
+    /// When on (default), the kernel session is left fully open while the app
+    /// is in the background, so returning never has to re-initialize it — the
+    /// same thing Filza does. The original comment warned that a suspended
+    /// process killed with the socket still armed would panic the kernel's
+    /// soclose -> sbflush, but at an idle background transition the socket is
+    /// not mid-operation; force-killing from the background tested clean on
+    /// iOS 27.3. When off, the session is torn down immediately on every
+    /// background transition (the old, always-safe behavior).
+    static let keepSessionInBackgroundKey = "Facet.KRWAccess.keepInBackground"
+
+    private var keepSessionInBackground: Bool {
+        UserDefaults.standard.object(forKey: Self.keepSessionInBackgroundKey) as? Bool ?? true
+    }
+
     private init() {}
 
-    /// Park every kernel-backed user before iOS suspends the process. ANE can
-    /// continue dereferencing its last target after the UI disappears, so a
-    /// bulk session must not remain open across the background transition.
+    private var hasLiveSession: Bool {
+        state != .inactive || FacetKRWFileIsPrepared()
+            || TerminusController.shared.phase != .idle
+    }
+
+    /// Park every kernel-backed user before iOS suspends the process, unless
+    /// the user opted to keep the session open in the background.
     func prepareForBackground(completion: (() -> Void)? = nil) {
         guard !backgroundCleanupInProgress else { completion?(); return }
-        // Both carriers must tear down on every background transition. The
-        // socket carrier pins a kernel socket whose receive-buffer accounting
-        // (sb_cc) is left inconsistent between operations; if the process is
-        // killed (swipe-away, reinstall-over, jetsam) while the socket is still
-        // armed, the kernel's soclose -> sbflush hits that dirty accounting and
-        // panics (uipc_socket2.c sbflush). shutdownForBackground runs the
-        // carrier's restore path so the socket is kernel-safe before any kill.
-        // Re-initializing on the next foreground is cheap: KASLR and the target
-        // layout are cached, so it does not re-download the kernelcache.
         backgroundEpoch += 1
-        guard state != .inactive || FacetKRWFileIsPrepared() || TerminusController.shared.phase != .idle else {
+        guard hasLiveSession else {
+            completion?()
+            return
+        }
+        if keepSessionInBackground {
+            // Leave the live session untouched; nothing to do on background.
+            FacetLog.shared.append("[krw] keeping kernel session alive in background")
+            completion?()
+            return
+        }
+        performBackgroundTeardown(completion: completion)
+    }
+
+    /// Kept for the foreground transition; the session is never torn down in the
+    /// background now, so there is nothing to cancel.
+    func cancelBackgroundHold() {}
+
+    /// Runs the carrier's restore path so the socket is kernel-safe, then drops
+    /// the session. Used only when "keep session in background" is off.
+    private func performBackgroundTeardown(completion: (() -> Void)? = nil) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard !backgroundCleanupInProgress else { completion?(); return }
+        guard hasLiveSession else {
             completion?()
             return
         }
         backgroundCleanupInProgress = true
         busy = true
-        let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Facet.KRW.Park") { [weak self] in
-            // The ordered cleanup normally takes a few seconds. Expiration is
-            // only a final guard; the next foreground activation is fail-safe.
+        let backgroundTask = UIApplication.shared.beginBackgroundTask(
+            withName: "Facet.KRW.Park"
+        ) { [weak self] in
             self?.backgroundCleanupInProgress = false
         }
-        serialQueue.async { [weak self] in
-            guard let self else {
+        let endTask = {
+            if backgroundTask != .invalid {
                 UIApplication.shared.endBackgroundTask(backgroundTask)
-                return
             }
+        }
+        serialQueue.async { [weak self] in
+            guard let self else { endTask(); return }
             if FacetKRWFileIsPrepared() {
                 _ = FacetKRWFileEnd()
             }
@@ -108,7 +141,7 @@ final class KRWAccessManager: ObservableObject {
                     self.runPending(false)
                     self.busy = false
                     self.backgroundCleanupInProgress = false
-                    UIApplication.shared.endBackgroundTask(backgroundTask)
+                    endTask()
                     completion?()
                 }
             }

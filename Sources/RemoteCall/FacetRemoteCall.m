@@ -85,6 +85,77 @@ FOUNDATION_EXPORT BOOL FacetRemoteCallGetPID(pid_t *remotePID,
     }, error);
 }
 
+// Dispatch a single RemoteCall action within an already-attached remote
+// context. Shared by the single-action and batch paths.
+static BOOL FacetRCDispatchOne(RCDuoRemoteContext *remote, NSString *action,
+                               NSDictionary<NSString *, id> *params,
+                               FacetRemoteLogBlock logger,
+                               NSError **operationError) {
+    (void)logger;
+        if ([action isEqualToString:@"statusBarTimeFormat"]) {
+            NSString *format = [params[@"format"] isKindOfClass:NSString.class]
+                ? params[@"format"] : @"HH:mm";
+            BOOL liveSeconds = [params[@"liveSeconds"] boolValue];
+            return FacetRCActionStatusBarTimeFormat(remote, format,
+                                                   liveSeconds,
+                                                   operationError);
+        }
+        if ([action isEqualToString:@"hideIconLabels"]) {
+            return FacetRCActionHideIconLabels(remote, operationError);
+        }
+        if ([action isEqualToString:@"dockColumns"]) {
+            return FacetRCActionDockColumns(
+                remote, [params[@"count"] intValue], operationError);
+        }
+        if ([action isEqualToString:@"upsideDown"]) {
+            return FacetRCActionUpsideDown(remote, operationError);
+        }
+        if ([action isEqualToString:@"floatingDock"]) {
+            return FacetRCActionFloatingDock(remote, operationError);
+        }
+        if ([action isEqualToString:@"gridAppSwitcher"]) {
+            return FacetRCActionGridAppSwitcher(remote, operationError);
+        }
+        if ([action isEqualToString:@"debugOverlay"]) {
+            return FacetRCActionDebugOverlay(remote, operationError);
+        }
+        if ([action isEqualToString:@"performanceHUD"]) {
+            return FacetRCActionPerformanceHUD(
+                remote, [params[@"mode"] intValue], operationError);
+        }
+        if ([action isEqualToString:@"homeScreenGrid"]) {
+            return FacetRCActionHomeScreenGrid(
+                remote, [params[@"columns"] intValue],
+                [params[@"rows"] intValue], operationError);
+        }
+        if ([action isEqualToString:@"pageFlip"]) {
+            return FacetRCActionPageFlip(remote, operationError);
+        }
+        if ([action isEqualToString:@"pageFlipReset"]) {
+            return FacetRCActionPageFlipReset(remote, operationError);
+        }
+        if ([action isEqualToString:@"iconLayout"]) {
+            return FacetRCActionIconLayout(
+                remote, [params[@"size"] doubleValue],
+                [params[@"spacingX"] doubleValue],
+                [params[@"spacingY"] doubleValue], operationError);
+        }
+        if ([action isEqualToString:@"hideDockBackground"]) {
+            return FacetRCActionHideDockBackground(remote, operationError);
+        }
+        if ([action isEqualToString:@"animationSpeed"]) {
+            NSString *coeff = [params[@"coefficient"] isKindOfClass:NSString.class]
+                ? params[@"coefficient"] : @"1";
+            return FacetRCActionAnimationSpeed(remote, coeff, operationError);
+        }
+        if (operationError) {
+            *operationError = FacetRCError(8,
+                [NSString stringWithFormat:
+                    NSLocalizedString(@"unknown action %@", nil), action]);
+        }
+        return NO;
+}
+
 FOUNDATION_EXPORT BOOL FacetRemoteCallExecute(NSString *action,
                                               NSDictionary<NSString *, id> *params,
                                               FacetRemoteLogBlock logger,
@@ -96,54 +167,27 @@ FOUNDATION_EXPORT BOOL FacetRemoteCallExecute(NSString *action,
     return FacetRCWithWorker(logger, ^BOOL(NSError **inner) {
         return krw_duo_perform_operation(
             ^BOOL(RCDuoRemoteContext *remote, NSError **operationError) {
-                if ([action isEqualToString:@"statusBarTimeFormat"]) {
-                    NSString *format = [params[@"format"] isKindOfClass:NSString.class]
-                        ? params[@"format"] : @"HH:mm";
-                    BOOL liveSeconds = [params[@"liveSeconds"] boolValue];
-                    return FacetRCActionStatusBarTimeFormat(remote, format,
-                                                           liveSeconds,
-                                                           operationError);
+                if ([action isEqualToString:@"batch"]) {
+                    NSArray *items = [params[@"actions"] isKindOfClass:NSArray.class]
+                        ? params[@"actions"] : @[];
+                    BOOL allOK = YES;
+                    for (id entry in items) {
+                        if (![entry isKindOfClass:NSDictionary.class]) continue;
+                        NSString *name = entry[@"name"];
+                        NSDictionary *sub = [entry[@"params"] isKindOfClass:NSDictionary.class]
+                            ? entry[@"params"] : @{};
+                        NSError *subError = nil;
+                        BOOL ok = FacetRCDispatchOne(remote, name, sub, logger, &subError);
+                        if (logger) logger([NSString stringWithFormat:@"batch %@: %@",
+                            name, ok ? @"ok" : (subError.localizedDescription ?: @"failed")]);
+                        if (!ok) {
+                            allOK = NO;
+                            if (operationError && !*operationError) *operationError = subError;
+                        }
+                    }
+                    return allOK;
                 }
-                if ([action isEqualToString:@"hideIconLabels"]) {
-                    return FacetRCActionHideIconLabels(remote, operationError);
-                }
-                if ([action isEqualToString:@"dockColumns"]) {
-                    return FacetRCActionDockColumns(
-                        remote, [params[@"count"] intValue], operationError);
-                }
-                if ([action isEqualToString:@"upsideDown"]) {
-                    return FacetRCActionUpsideDown(remote, operationError);
-                }
-                if ([action isEqualToString:@"floatingDock"]) {
-                    return FacetRCActionFloatingDock(remote, operationError);
-                }
-                if ([action isEqualToString:@"gridAppSwitcher"]) {
-                    return FacetRCActionGridAppSwitcher(remote, operationError);
-                }
-                if ([action isEqualToString:@"debugOverlay"]) {
-                    return FacetRCActionDebugOverlay(remote, operationError);
-                }
-                if ([action isEqualToString:@"performanceHUD"]) {
-                    return FacetRCActionPerformanceHUD(
-                        remote, [params[@"mode"] intValue], operationError);
-                }
-                if ([action isEqualToString:@"homeScreenGrid"]) {
-                    return FacetRCActionHomeScreenGrid(
-                        remote, [params[@"columns"] intValue],
-                        [params[@"rows"] intValue], operationError);
-                }
-                if ([action isEqualToString:@"pageFlip"]) {
-                    return FacetRCActionPageFlip(remote, operationError);
-                }
-                if ([action isEqualToString:@"pageFlipReset"]) {
-                    return FacetRCActionPageFlipReset(remote, operationError);
-                }
-                if (operationError) {
-                    *operationError = FacetRCError(8,
-                        [NSString stringWithFormat:
-                            NSLocalizedString(@"unknown action %@", nil), action]);
-                }
-                return NO;
+                return FacetRCDispatchOne(remote, action, params, logger, operationError);
             }, logger, inner);
     }, error);
 }

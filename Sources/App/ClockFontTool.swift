@@ -28,6 +28,9 @@ struct ClockFontTool: View {
     @State private var previewImage: UIImage?
 
     @AppStorage("facet.clockfont.pendingRespring") private var pendingRespring = false
+    // Apply the same font to the status-bar battery numbers too, so the Lock
+    // Screen clock and the battery percentage match in one step.
+    @AppStorage("facet.clockfont.alsoBattery") private var alsoBattery = true
 
     private static let fontTypes = SystemFontTool.fontTypes
 
@@ -100,10 +103,14 @@ struct ClockFontTool: View {
                         }
 
                         Section {
+                            Toggle(L("Also apply to Battery / Status Bar"), isOn: $alsoBattery)
                             Button { apply() } label: {
-                                Label(L("Apply"), systemImage: "checkmark.circle")
+                                Label(alsoBattery ? L("Apply to Clock & Battery") : L("Apply"),
+                                      systemImage: "checkmark.circle")
                             }
                             .disabled(busy)
+                        } footer: {
+                            Text(L("With this on, the same font is also used for the status-bar battery numbers (its digits are extracted automatically)."))
                         }
                     }
 
@@ -175,22 +182,41 @@ struct ClockFontTool: View {
         }
         busy = true; feedback = nil
         let sc = scale, sp = spacing
+        let doBattery = alsoBattery
         Task { @MainActor in
-            let result = await Task.detached(priority: .userInitiated) {
-                FacetClockFont.apply(fontData: data, scale: sc, spacing: sp)
+            let outcome = await Task.detached(priority: .userInitiated) {
+                () -> (clock: FacetClockFont.ApplyResult, batteryTried: Bool, batteryOK: Bool, batteryMsg: String?) in
+                let clock = FacetClockFont.apply(fontData: data, scale: sc, spacing: sp)
+                guard doBattery, clock.ok else { return (clock, false, true, nil) }
+                // Reuse the system-font pipeline: subset the font to Latin and
+                // patch it onto the original status-bar font, then write it.
+                guard let battery = try? SystemFontTool.prepareFontData(raw: data, for: .battery).get() else {
+                    return (clock, true, false, "could not build the battery font")
+                }
+                let w = ToolBackendRegistry.shared.stageOrWrite(
+                    data: battery, targetPath: SystemFontTarget.battery.systemPath,
+                    label: "clock-battery")
+                return (clock, true, w.ok, w.ok ? nil : w.message)
             }.value
             busy = false
-            if result.ok {
-                pendingRespring = true
-                feedback = ToolOperationFeedback(
-                    kind: .success,
-                    title: L("Clock font applied"),
-                    detail: L("Tap Refresh Lock Screen to see it. If the clock does not update, reboot."))
-            } else {
+            if !outcome.clock.ok {
                 feedback = ToolOperationFeedback(
                     kind: .error,
                     title: L("Could not apply clock font"),
-                    technicalDetails: result.message)
+                    technicalDetails: outcome.clock.message)
+            } else if outcome.batteryTried && !outcome.batteryOK {
+                pendingRespring = true
+                feedback = ToolOperationFeedback(
+                    kind: .warning,
+                    title: L("Clock font applied; battery font failed"),
+                    detail: L("The Lock Screen clock was updated, but the battery font could not be applied."),
+                    technicalDetails: outcome.batteryMsg)
+            } else {
+                pendingRespring = true
+                feedback = ToolOperationFeedback(
+                    kind: .success,
+                    title: outcome.batteryTried ? L("Clock & battery font applied") : L("Clock font applied"),
+                    detail: L("Tap Refresh Lock Screen to see it. If it does not update, reboot."))
             }
         }
     }

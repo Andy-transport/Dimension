@@ -4176,7 +4176,11 @@
 
 // SpringBoard RemoteCall tool
 "Terminus RemoteCall" = "Terminus 远程调用";
-"RemoteCall itself only needs Terminus kernel read/write with the verified 42-bit socket carrier. It does not require sandbox tokens. Each action enters SpringBoard, restores the target thread and exception state, then returns. Memory-only changes revert after a respring." = "远程调用本身只需要 Terminus 内核读写 + 已验证的 42 位 socket 载体，不需要沙盒令牌。每次操作会进入 SpringBoard，恢复目标线程与异常状态后返回。仅内存的改动在重启 SpringBoard 后复原。";
+"RemoteCall itself only needs Terminus kernel read/write with the verified 42-bit socket carrier. It does not require sandbox tokens. Each action enters SpringBoard, restores the target thread and exception state, then returns. Memory-only changes revert after a respring.
+
+Keeping the session in the background leaves it fully open, so returning never re-initializes it (the same as Filza). Force-closing Facet from the background tested fine; the small residual risk depends on the socket state at that moment, so if you ever see a reboot, turn this off." = "RemoteCall 只需要 Terminus 内核读写和已验证的 42 位 socket 载体，不需要沙盒令牌。每个动作进入 SpringBoard，恢复目标线程和异常状态后返回。内存改动在注销后还原。
+
+切后台保持会话后会一直保持打开，切回来无需重新初始化（和 Filza 一样）。实测在后台强杀 Facet 没有重启；是否出问题取决于那一刻 socket 的状态，仍有极小残留风险，万一遇到重启就把此项关掉。";
 "Initialize Terminus" = "初始化 Terminus";
 "Run getpid self-test" = "运行 getpid 自检";
 "Talking to SpringBoard…" = "正在与 SpringBoard 通信…";
@@ -4474,3 +4478,92 @@
 "Clock font applied" = "时钟字体已应用";
 "Set your Lock Screen clock to any style, then reboot to see it." = "把锁屏时钟设成任意样式，再重启即可看到。";
 "Clock font restored" = "时钟字体已还原";
+"Icon size & spacing" = "图标大小与间距";
+"Icon size" = "图标大小";
+"Horizontal spacing" = "左右间距";
+"Vertical spacing" = "上下间距";
+"Back to 100%" = "恢复 100%";
+"Remove Dock background" = "移除程序坞背景";
+"Widgets and icon names shrink with tighter spacing. Values that do not fit are limited automatically. Icons inside folders are not changed." = "间距变小时，小组件和图标名称会跟着缩小。放不下的数值会自动限制。文件夹里的图标不受影响。";
+"Re-apply automatically after a respring" = "注销后自动重新应用";
+"Re-apply saved tweaks" = "重新应用已保存的调整";
+"Tick the tweaks you want, set any parameters inline, then apply them all in one SpringBoard session. Applying together avoids the 'reboot required' limit that can trip after a single state-changing RemoteCall. All changes are memory-only and revert after a respring." = "勾选想要的功能，就地设置参数，然后一次性应用到 SpringBoard。所有改动都只在内存中，注销后还原。";
+"Tick the tweaks you want, set any parameters inline, then apply them all in one SpringBoard session. All changes live only in SpringBoard's memory, so a respring clears them. With re-apply on, your selected tweaks come back by themselves whenever this page reconnects — after a respring, a reboot, or returning from the background." = "勾选想要的功能，就地设置参数，然后一次性应用到 SpringBoard。所有改动都只在 SpringBoard 内存中，注销后就没了。开启自动重新应用后，每当此页面重新连接（注销、重启或从后台返回）时，你勾选的功能会自己回来。";
+"Keep the kernel session in the background" = "切后台时保持内核会话";
+"RemoteCall itself only needs Terminus kernel read/write with the verified 42-bit socket carrier. It does not require sandbox tokens. Each action enters SpringBoard, restores the target thread and exception state, then returns. Memory-only changes revert after a respring.
+
+Keeping the session in the background leaves it fully open, so returning never re-initializes it (the same as Filza). Force-closing Facet from the app switcher while it is in the background can reboot the device, so turn this off if you plan to do that." = "RemoteCall 只需要 Terminus 内核读写和已验证的 42 位 socket 载体，不需要沙盒令牌。每个动作进入 SpringBoard，恢复目标线程和异常状态后返回。内存改动在注销后还原。
+
+切后台保持会话后会一直保持打开，切回来无需重新初始化（和 Filza 一样）。如果你打算在 App 处于后台时从多任务上划强杀 Facet，可能导致设备重启，那就把此项关掉。";
+"Japanese" = "日文";
+"Korean" = "韩文";
+"Updates Japanese UI text (kana and kanji) only." = "仅更新日文界面文字(假名与汉字)。";
+"Updates Korean UI text (Hangul and Hanja) only." = "仅更新韩文界面文字(谚文与汉字)。";
+"Main system font (auto). One font is split by writing system — it also updates Chinese, Japanese and Korean when those glyphs are present." = "主系统字体(自动)。一个字体会按文种拆分——当包含相应字形时,也会一并更新中文、日文和韩文。";
+"Battery / Status Bar" = "电池 / 状态栏";
+"Changes the status-bar battery percentage and the other rounded status-bar numbers." = "更换状态栏电池百分比以及状态栏里其他圆体数字的字体。";
+"Also apply to Battery / Status Bar" = "同时应用到电池 / 状态栏";
+"Apply to Clock & Battery" = "应用到时钟和电池";
+"With this on, the same font is also used for the status-bar battery numbers (its digits are extracted automatically)." = "开启后,同一个字体也会用于状态栏电池数字(自动抽取其中的数字字形)。";
+"Clock font applied; battery font failed" = "时钟字体已应用;电池字体失败";
+"The Lock Screen clock was updated, but the battery font could not be applied." = "锁屏时钟已更新,但电池字体未能应用。";
+"Clock & battery font applied" = "时钟和电池字体已应用";
+"Tap Refresh Lock Screen to see it. If it does not update, reboot." = "点刷新锁屏即可看到。若未更新,请重启。";
+"Clock" = "时钟";
+"One-tap (auto). Splits one font by writing system and applies it to English, Chinese, Japanese and Korean, plus the Lock Screen clock and the battery — whatever the font covers. Pick a specific target below to replace only that one." = "一键(自动)。把一个字体按文种拆分,应用到英数、中文、日文、韩文,外加锁屏时钟和电池——字体覆盖到哪些就应用哪些。想单独替换某一项,在下面选对应目标即可。";
+"The font is automatically split by writing system and each piece is fit to its slot, so a large multi-language font is fine. Changes revert after a reboot." = "字体会按文种自动拆分、各自适配到对应槽位,所以多语言大字体也没问题。重启设备后自动恢复默认。";
+"Character size" = "字面大小";
+"Line spacing" = "行距";
+"Reset adjustments" = "重置微调";
+"Adjust (built-in editor)" = "微调(内置编辑器)";
+"Character size resizes the glyphs within their spacing (the “字面”), keeping layout; line spacing loosens or tightens line height. Applied to the next font you apply. Emoji is not affected." = "字面大小在不改变间距的前提下缩放字形(即“字面”),布局不变;行距调松或调紧行高。对之后应用的字体生效。Emoji 不受影响。";
+
+/* zh-Hans backfill 0.4.7 */
+"Adjust" = "调整";
+"Animation speed" = "动画速度";
+"Apply selected (one session)" = "应用所选(单次会话)";
+"Auto Backup · Sort by Color" = "自动备份 · 按颜色排序";
+"Block OTA via update catalogue" = "通过更新目录拦截 OTA";
+"Choose a different font" = "选择其他字体";
+"Columns" = "列数";
+"Could not reach the helper service: " = "无法连接辅助服务：";
+"Could not read the font" = "无法读取该字体";
+"Credits" = "鸣谢";
+"Drag to fit. If the clock looks too wide on the Lock Screen, lower Size or Spacing." = "拖动以适配。若锁屏上时钟显得过宽，请降低大小或间距。";
+"Failed to serialize preference" = "无法序列化偏好设置";
+"Features" = "功能";
+"Floating Dock" = "悬浮 Dock";
+"Font" = "字体";
+"HUD mode" = "HUD 模式";
+"Home Screen grid" = "主屏幕网格";
+"Import a font" = "导入字体";
+"Import a font to preview" = "导入字体以预览";
+"License" = "许可证";
+"No modifiable disclosure tone files were found." = "未找到可修改的提示音文件。";
+"No pairing file, no computer and no jailbreak. A plain self-signed certificate is enough; the Siri entitlement is optional. Available features vary by iOS version, device and signing." = "无需配对文件、电脑或越狱。一个普通的自签名证书即可；Siri 权限为可选项。可用功能因 iOS 版本、设备和签名而异。";
+"Redirect update catalogue (MobileAsset)" = "重定向更新目录(MobileAsset)";
+"Refresh Lock Screen now (respring)" = "立即刷新锁屏(注销)";
+"RemoteCall itself only needs Terminus kernel read/write with the verified 42-bit socket carrier. It does not require sandbox tokens. Each action enters SpringBoard, restores the target thread and exception state, then returns. Memory-only changes revert after a respring.\n\nKeeping the session in the background leaves it fully open, so returning never re-initializes it (the same as Filza). Force-closing Facet from the background tested fine; the small residual risk depends on the socket state at that moment, so if you ever see a reboot, turn this off." = "RemoteCall 本身只需要带已验证 42 位套接字载体的 Terminus 内核读写，不需要沙盒令牌。每次操作进入 SpringBoard，恢复目标线程与异常状态后返回。仅在内存中的改动会在注销后还原。\n\n在后台保持会话会让它完全开启，因此返回时无需重新初始化(与 Filza 相同)。从后台强制关闭 Facet 经测试没有问题；少量残留风险取决于当时的套接字状态，若曾出现重启，请关闭此项。";
+"Remove catalogue block" = "移除目录拦截";
+"Removed" = "已移除";
+"Replaces the Lock Screen clock digits with a font you import, keeping every clock style working. It does not change the system UI font. The original is backed up; use Restore to revert." = "用你导入的字体替换锁屏时钟数字，并保持所有时钟样式可用。不会更改系统界面字体。原文件已备份；使用“恢复”可还原。";
+"Replaces the three call-recording disclosure tones with silence. The originals are backed up before the first change." = "将三个通话录音提示音替换为静音。首次更改前会备份原文件。";
+"Restore this backup?" = "恢复此备份？";
+"Reverts the 3D Home Screen tilt in place. For everything else, respring or reboot to revert." = "就地还原主屏幕 3D 倾斜效果。其余项目请注销或重启以还原。";
+"Rows" = "行数";
+"Safety check failed: invalid layout structure. Aborted without writing." = "安全检查失败：布局结构无效。已中止，未写入。";
+"Safety check failed: widget count mismatch. Aborted without writing." = "安全检查失败：小组件数量不匹配。已中止，未写入。";
+"Sort Apps by Icon Color" = "按图标颜色排序应用";
+"Sort apps by icon color" = "按图标颜色排序应用";
+"Spacing" = "间距";
+"Speed" = "速度";
+"Status bar time format" = "状态栏时间格式";
+"System file access parked for background" = "系统文件访问已为后台挂起";
+"The path does not exist." = "路径不存在。";
+"Update catalogue block (survives reboot)" = "更新目录拦截(重启后依然有效)";
+"Upside Down" = "上下颠倒";
+"Utilities" = "实用工具";
+"Writes a managed preference that points Software Update at the tvOS asset catalogue, so no iOS update is ever offered. Restart the device (or refresh SpringBoard) after applying." = "写入一项托管偏好设置，将“软件更新”指向 tvOS 资源目录，因此不会再提供任何 iOS 更新。应用后请重启设备(或刷新 SpringBoard)。";
+
+"Chinese punctuation spacing" = "中文标点间距";
+"Chinese punctuation spacing trims the blank after marks such as ，and 。; 100% keeps the font's own spacing." = "中文标点间距用来收窄“，。”等符号后面的空白;100% 为字体原本的间距。";

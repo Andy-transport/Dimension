@@ -13,18 +13,48 @@ import UniformTypeIdentifiers
 enum SystemFontTarget: String, CaseIterable, Identifiable {
     case regular
     case chinese
+    case japanese
+    case korean
     case mono
     case italic
+    case battery
     case emoji
 
     var id: String { rawValue }
+
+    /// The writing system this slot renders; the imported font is subsetted to
+    /// it before porting so one multi-script font can fill each slot (and the
+    /// Latin subset is small enough for the tiny SFUI slot). nil = write as-is.
+    var script: String? {
+        switch self {
+        case .regular, .mono, .italic, .battery: return "latin"
+        case .chinese: return "all"   // full coverage: no symbol the font has goes blank
+        case .japanese: return "japanese"
+        case .korean: return "all"
+        case .emoji: return nil
+        }
+    }
+
+    /// Slots backed by a many-face TTC (PingFang / Hiragino / Apple SD Gothic):
+    /// every system face name is rebuilt around the shared subsetted glyphs.
+    var collectionNamesResource: String? {
+        switch self {
+        case .chinese: return "PingFangUI-names"
+        case .japanese: return "CJKSymbolsFallback-names"
+        case .korean: return "AppleSDGothicNeo-names"
+        default: return nil
+        }
+    }
 
     var title: String {
         switch self {
         case .regular: return L("Regular")
         case .chinese: return L("Chinese")
+        case .japanese: return L("Japanese")
+        case .korean: return L("Korean")
         case .mono: return L("Mono")
         case .italic: return L("Italic")
+        case .battery: return L("Battery / Status Bar")
         case .emoji: return L("Emoji")
         }
     }
@@ -32,13 +62,19 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .regular:
-            return L("Main system font. Fonts with Chinese glyphs also update Chinese text; Latin-only fonts update English only.")
+            return L("One-tap (auto). Splits one font by writing system and applies it to English, Chinese, Japanese and Korean, plus the Lock Screen clock and the battery — whatever the font covers. Pick a specific target below to replace only that one.")
         case .chinese:
             return L("Updates Chinese UI text only while keeping your English font unchanged.")
+        case .japanese:
+            return L("Updates Japanese UI text (kana and kanji) only.")
+        case .korean:
+            return L("Updates Korean UI text (Hangul and Hanja) only.")
         case .mono:
             return L("Updates the system monospace font.")
         case .italic:
             return L("Updates the system italic font.")
+        case .battery:
+            return L("Changes the status-bar battery percentage and the other rounded status-bar numbers.")
         case .emoji:
             return L("Updates the system Emoji font.")
         }
@@ -56,6 +92,9 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
                 "/System/Library/PrivateFrameworks/FontServices.framework/CorePrivate/PingFangUI.ttc",
             ]
             return paths.first(where: { FileManager.default.fileExists(atPath: $0) }) ?? paths[0]
+        case .japanese: return "/System/Library/Fonts/Core/CJKSymbolsFallback.ttc"
+        case .korean: return "/System/Library/Fonts/Core/AppleSDGothicNeo.ttc"
+        case .battery: return "/System/Library/PrivateFrameworks/UIKitCore.framework/SFProRoundedStatusBar.ttf"
         case .mono: return "/System/Library/Fonts/Core/SFUIMono.ttf"
         case .italic: return "/System/Library/Fonts/Core/SFUIItalic.ttf"
         case .emoji: return "/System/Library/Fonts/CoreAddition/AppleColorEmoji-160px.ttc"
@@ -67,17 +106,35 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var originalUPM: Double {
         switch self {
         case .chinese: return 1028
+        case .japanese: return 2179
+        case .korean: return 1000
         case .emoji: return 0
         default: return 2048
         }
     }
 
-    var cachedAscent: Double { self == .chinese ? 884 : 1950 }
-    var cachedDescent: Double { self == .chinese ? 144 : 494 }
+    var cachedAscent: Double {
+        switch self {
+        case .chinese: return 884
+        case .japanese: return 2074
+        case .korean: return 900
+        default: return 1950
+        }
+    }
+    var cachedDescent: Double {
+        switch self {
+        case .chinese: return 144
+        case .japanese: return 525
+        case .korean: return 300
+        default: return 494
+        }
+    }
 
     var postScriptBase: String {
         switch self {
         case .chinese: return ".PingFangUITextSC"
+        case .japanese: return "HiraginoSans"
+        case .korean: return "AppleSDGothicNeo"
         case .mono: return ".SFUIMono"
         case .emoji: return ".AppleColorEmoji"
         default: return ".SFUI"
@@ -87,6 +144,8 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var fontFamily: String {
         switch self {
         case .chinese: return ".PingFang UI SC"
+        case .japanese: return "Hiragino Sans"
+        case .korean: return "Apple SD Gothic Neo"
         case .mono: return ".SF UI Mono"
         case .emoji: return "Apple Color Emoji"
         default: return ".SF UI"
@@ -120,6 +179,20 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
             return .init(postScriptNames: [".PingFangUITextSC-Regular"], styleNames: ["Regular"],
                          family: ".PingFang UI SC", singleFace: true, matchMetrics: false,
                          fullName: ".PingFang UI Text SC", namePrefix: nil)
+        case .japanese:
+            // Routed through the collection builder; these are only a fallback.
+            return .init(postScriptNames: ["HiraginoSans-W4"], styleNames: ["Regular"],
+                         family: "Hiragino Sans", singleFace: true, matchMetrics: false,
+                         fullName: "Hiragino Sans W4", namePrefix: nil)
+        case .korean:
+            return .init(postScriptNames: ["AppleSDGothicNeo-Regular"], styleNames: ["Regular"],
+                         family: "Apple SD Gothic Neo", singleFace: true, matchMetrics: false,
+                         fullName: "Apple SD Gothic Neo", namePrefix: nil)
+        case .battery:
+            // Routed through the template patcher; this is only a fallback.
+            return .init(postScriptNames: ["SFProRoundedStatusBar-Regular"], styleNames: ["Regular"],
+                         family: "SF Pro Rounded Status Bar", singleFace: true, matchMetrics: false,
+                         fullName: "SF Pro Rounded Status Bar", namePrefix: nil)
         case .emoji:
             return .init(postScriptNames: [], styleNames: [], family: "Apple Color Emoji",
                          singleFace: false, matchMetrics: false)
@@ -138,6 +211,18 @@ enum SystemFontTemplateStore {
     }
     private static var pingFangBackupURL: URL {
         docsURL.appendingPathComponent("PingFangUI-original.ttc")
+    }
+    private static var statusBarRoundedBackupURL: URL {
+        docsURL.appendingPathComponent("SFProRoundedStatusBar-original.ttf")
+    }
+
+    // The stock status-bar font is a small (~86 KB) variable font with fvar and
+    // gvar. Facet's replacement keeps fvar but not gvar, so gvar distinguishes
+    // the untouched original from an already-applied one.
+    private static func looksLikeOriginalStatusBarRounded(_ data: Data) -> Bool {
+        data.count > 40_000 && data.count < 400_000
+            && SystemFontPorter.hasTable(data, "fvar")
+            && SystemFontPorter.hasTable(data, "gvar")
     }
 
     private static func looksLikeOriginalSFUI(_ data: Data) -> Bool {
@@ -178,6 +263,17 @@ enum SystemFontTemplateStore {
         return data
     }
 
+    /// Captures the stock status-bar rounded font before it is first replaced.
+    static func originalStatusBarRounded() -> Data? {
+        if let data = try? Data(contentsOf: statusBarRoundedBackupURL),
+           looksLikeOriginalStatusBarRounded(data) { return data }
+        let systemURL = URL(fileURLWithPath: SystemFontTarget.battery.systemPath)
+        guard let data = try? Data(contentsOf: systemURL),
+              looksLikeOriginalStatusBarRounded(data) else { return nil }
+        try? data.write(to: statusBarRoundedBackupURL, options: .atomic)
+        return data
+    }
+
     /// Captures the stock PingFangUI.ttc before it is first replaced.
     static func originalPingFangUI() -> Data? {
         if let data = originalPingFangBackup() { return data }
@@ -186,6 +282,29 @@ enum SystemFontTemplateStore {
             return nil
         }
         try? data.write(to: pingFangBackupURL, options: .atomic)
+        return data
+    }
+
+    private static var cjkSymbolsFallbackBackupURL: URL {
+        docsURL.appendingPathComponent("CJKSymbolsFallback-original.ttc")
+    }
+    // The stock CJKSymbolsFallback is a VARIABLE TTC (fvar/gvar). Facet's
+    // FontPatcher replacement keeps fvar but adds a "CYAN" marker table, so an
+    // original is one with fvar and WITHOUT that marker. Size can't be used: a
+    // page-cache overwrite keeps the sealed file's original byte length.
+    private static func looksLikeOriginalCJKSymbolsFallback(_ data: Data) -> Bool {
+        SystemFontPorter.hasTable(data, "fvar") && !SystemFontPorter.hasTable(data, "CYAN")
+    }
+    /// Captures the stock CJKSymbolsFallback.ttc before it is first replaced, so
+    /// the Japanese replacement can be adapted onto the original (keeping its
+    /// fvar/gvar/STAT identity) — without which the system rejects it.
+    static func originalCJKSymbolsFallback() -> Data? {
+        if let data = try? Data(contentsOf: cjkSymbolsFallbackBackupURL),
+           looksLikeOriginalCJKSymbolsFallback(data) { return data }
+        let systemURL = URL(fileURLWithPath: SystemFontTarget.japanese.systemPath)
+        guard let data = try? Data(contentsOf: systemURL),
+              looksLikeOriginalCJKSymbolsFallback(data) else { return nil }
+        try? data.write(to: cjkSymbolsFallbackBackupURL, options: .atomic)
         return data
     }
 }
@@ -508,6 +627,9 @@ struct SystemFontTool: View {
     @State private var showingImporter = false
     @State private var showingCustomFontPicker = false
     @AppStorage("facet.font.customReplacePath") private var customReplacePath = ""
+    @AppStorage("facet.font.glyphScale") private var fontGlyphScale = 1.0
+    @AppStorage("facet.font.lineGap") private var fontLineGap = 1.0
+    @AppStorage("facet.font.cjkPunctuation") private var fontCJKPunctuation = 1.0
     @State private var showingRepoSheet = false
     @State private var feedback: ToolOperationFeedback?
     @State private var isApplying = false
@@ -580,13 +702,13 @@ struct SystemFontTool: View {
                             Text(item.title).tag(item)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
 
                     Text(target.summary)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
 
-                    if currentTargetSize > 0 {
+                    if currentTargetSize > 0 && target == .emoji {
                         LabeledContent(
                             L("Maximum size"),
                             value: ByteCountFormatter.string(fromByteCount: currentTargetSize, countStyle: .file)
@@ -604,7 +726,22 @@ struct SystemFontTool: View {
                 } header: {
                     Text(L("Target Font"))
                 } footer: {
-                    Text(L("Replacement fonts cannot exceed the original file size. Changes revert after reboot."))
+                    Text(L("The font is automatically split by writing system and each piece is fit to its slot, so a large multi-language font is fine. Changes revert after a reboot."))
+                }
+
+                Section {
+                    percentRow(L("Character size"), value: $fontGlyphScale, range: 0.7...1.3)
+                    percentRow(L("Line spacing"), value: $fontLineGap, range: 0.8...2.0)
+                    percentRow(L("Chinese punctuation spacing"), value: $fontCJKPunctuation, range: 0.0...1.0)
+                    if fontGlyphScale != 1.0 || fontLineGap != 1.0 || fontCJKPunctuation != 1.0 {
+                        Button(L("Reset adjustments")) {
+                            fontGlyphScale = 1.0; fontLineGap = 1.0; fontCJKPunctuation = 1.0
+                        }
+                    }
+                } header: {
+                    Text(L("Adjust (built-in editor)"))
+                } footer: {
+                    Text(L("Character size resizes the glyphs within their spacing (the “字面”), keeping layout; line spacing loosens or tightens line height. Applied to the next font you apply. Emoji is not affected.") + "\n" + L("Chinese punctuation spacing trims the blank after marks such as ，and 。; 100% keeps the font's own spacing."))
                 }
 
                 if let feedback {
@@ -960,23 +1097,26 @@ struct SystemFontTool: View {
     }
 
     private func evaluateFit(fontSize: Int64, hasCJK: Bool?) -> FontFitEvaluation {
-        let targets: [SystemFontTarget]
-        if target == .chinese {
-            if hasCJK == false { return .missingChineseForTarget }
-            targets = [.chinese]
-        } else if target == .regular {
-            targets = (hasCJK == true) ? [.regular, .chinese] : [.regular]
-        } else {
-            targets = [target]
-        }
-
-        for t in targets {
-            let limit = targetSizes[t] ?? Self.targetFileSize(t)
-            if limit > 0 && fontSize > limit {
-                return .exceedsSize(limit: limit)
-            }
+        // The Chinese target still needs Chinese glyphs to do anything.
+        if target == .chinese && hasCJK == false { return .missingChineseForTarget }
+        // Every target except Emoji is subsetted per writing system before it is
+        // written, so one big multi-script font no longer has to fit the slot —
+        // only its (small) per-script subset does, which prepareFontData checks
+        // and fails gracefully on. So the raw file size is not a blocker here.
+        // Emoji is written as-is, so it still has to fit.
+        if target == .emoji {
+            let limit = targetSizes[.emoji] ?? Self.targetFileSize(.emoji)
+            if limit > 0 && fontSize > limit { return .exceedsSize(limit: limit) }
         }
         return .ready
+    }
+
+    @ViewBuilder
+    private func percentRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading) {
+            LabeledContent(title, value: "\(Int((value.wrappedValue * 100).rounded()))%")
+            Slider(value: value, in: range, step: 0.01)
+        }
     }
 
     @ViewBuilder
@@ -1159,19 +1299,46 @@ struct SystemFontTool: View {
 
     /// A CJK font must go to both SFUI (Latin) and PingFang (Chinese)
     /// because iOS renders Chinese UI text from PingFang, not from SFUI.
+    // Which system slots a font should fill. The Regular slot is the "auto"
+    // entry: a font is routed to every writing system it actually covers
+    // (English always; Chinese / Japanese / Korean when their glyphs are
+    // present), each from the same source via per-script subsetting.
+    nonisolated private static func coveredTargets(for raw: Data) -> [SystemFontTarget] {
+        var out: [SystemFontTarget] = []
+        if FacetFontScriptCoverage(raw, "latin") > 0 { out.append(.regular) }
+        if FacetFontScriptCoverage(raw, "han") >= 2000 { out.append(.chinese) }
+        if FacetFontScriptCoverage(raw, "kana") >= 40 { out.append(.japanese) }
+        if FacetFontScriptCoverage(raw, "hangul") >= 1000 { out.append(.korean) }
+        if out.isEmpty { out.append(.regular) }
+        return out
+    }
+
     private static func resolveTargets(
         selectedTarget: SystemFontTarget,
         forcedTarget: SystemFontTarget?,
+        raw: Data,
         hasCJK: Bool
     ) -> [SystemFontTarget] {
         if let forced = forcedTarget { return [forced] }
-        if selectedTarget == .chinese {
-            return hasCJK ? [.chinese] : []
-        }
-        if selectedTarget == .regular {
-            return hasCJK ? [.regular, .chinese] : [.regular]
-        }
+        if selectedTarget == .regular { return coveredTargets(for: raw) }
+        if selectedTarget == .chinese { return hasCJK ? [.chinese] : [] }
         return [selectedTarget]
+    }
+
+    // Keep only the glyphs a slot's writing system needs, so one multi-script
+    // font can fill every slot. Falls back to the whole font if it is not
+    // TrueType-outline or the subset came out empty.
+    nonisolated private static func subsetForScript(_ raw: Data, _ script: String) -> Data {
+        var count = 0
+        let cps = (script == "all") ? FacetFontAllCodepoints(raw, &count)
+                                    : FacetFontScriptCodepoints(script, &count)
+        guard let cps, count > 0 else { return raw }
+        defer { free(cps) }
+        var err: NSError?
+        if let sub = FacetFontSubsetTTF(raw, 0, cps, count, &err), sub.count > 1024 {
+            return sub
+        }
+        return raw
     }
 
     private func applyFont(itemID: String, url: URL, name: String, forcedTarget: SystemFontTarget?) async {
@@ -1218,6 +1385,7 @@ struct SystemFontTool: View {
         let targets = Self.resolveTargets(
             selectedTarget: selectedTarget,
             forcedTarget: forcedTarget,
+            raw: raw,
             hasCJK: readResult.hasCJK
         )
         guard !targets.isEmpty else {
@@ -1267,6 +1435,29 @@ struct SystemFontTool: View {
             }
         }
 
+        // One-tap: the Regular (auto) slot also restyles the Lock Screen clock
+        // and the status-bar battery from the same font, so a single Apply does
+        // English, Chinese, Japanese, Korean, the clock and the battery at once.
+        // Picking a specific target instead replaces only that one file.
+        if selectedTarget == .regular && forcedTarget == nil {
+            let extra: [(title: String, ok: Bool)] = await Task.detached(priority: .userInitiated) {
+                var out: [(String, Bool)] = []
+                let clock = FacetClockFont.apply(fontData: raw, scale: 1.0, spacing: 1.0)
+                out.append((L("Clock"), clock.ok))
+                if let battery = try? Self.prepareFontData(raw: raw, for: .battery).get() {
+                    let w = ToolBackendRegistry.shared.stageOrWrite(
+                        data: battery, targetPath: SystemFontTarget.battery.systemPath,
+                        label: "font-\(name)-battery")
+                    out.append((L("Battery / Status Bar"), w.ok))
+                }
+                return out
+            }.value
+            for item in extra {
+                technicalLines.append("[\(item.title)] \(item.ok ? "ok" : L("Write failed"))")
+                if item.ok { needsSpringBoardRefresh = true; reloadFontDaemons() }
+            }
+        }
+
         refreshTargetSizes()
 
         let latinOnlyNote: String? = (selectedTarget == .regular && forcedTarget == nil && !readResult.hasCJK)
@@ -1310,7 +1501,7 @@ struct SystemFontTool: View {
         }
     }
 
-    private enum FontPrepareError: Error {
+    enum FontPrepareError: Error {
         case message(String)
         var userMessage: String {
             switch self { case .message(let m): return m }
@@ -1329,6 +1520,8 @@ struct SystemFontTool: View {
         switch target {
         case .regular, .mono, .italic: original = SystemFontTemplateStore.originalSFUI()
         case .chinese: original = SystemFontTemplateStore.originalPingFangUI()
+        case .japanese, .korean: original = nil  // use the per-target constants
+        case .battery: original = SystemFontTemplateStore.originalStatusBarRounded()
         case .emoji: return fallback
         }
         guard let original else { return fallback }
@@ -1339,9 +1532,11 @@ struct SystemFontTool: View {
         return (upm: Double(m.unitsPerEm), ascent: Double(m.ascent), descent: Double(abs(m.descent)))
     }
 
-    nonisolated private static func prepareFontData(raw: Data, for target: SystemFontTarget) -> Result<Data, FontPrepareError> {
+    nonisolated static func prepareFontData(raw: Data, for target: SystemFontTarget) -> Result<Data, FontPrepareError> {
         if target == .regular { _ = SystemFontTemplateStore.originalSFUI() }
         if target == .chinese { _ = SystemFontTemplateStore.originalPingFangUI() }
+        if target == .battery { _ = SystemFontTemplateStore.originalStatusBarRounded() }
+        if target == .japanese { _ = SystemFontTemplateStore.originalCJKSymbolsFallback() }
 
         let metrics = effectiveMetrics(for: target)
         let limit = targetFileSize(target)
@@ -1356,16 +1551,73 @@ struct SystemFontTool: View {
             return .success(raw)
         }
 
+        // Split one multi-script font per writing system: keep only this slot's
+        // script before porting, so the Latin subset fits the small SFUI slot
+        // and each CJK slot gets exactly its own glyphs.
+        var work = raw
+        var overlaySource = raw   // the font as laid over a system original
+        var lineGap = 1.0
+        if let script = target.script {
+            work = subsetForScript(raw, script)
+            // Font-editor adjustments: character size ("字面") and line spacing.
+            let gs = UserDefaults.standard.object(forKey: "facet.font.glyphScale") as? Double ?? 1.0
+            let lg = UserDefaults.standard.object(forKey: "facet.font.lineGap") as? Double ?? 1.0
+            if gs != 1.0 || lg != 1.0 {
+                var editErr: NSError?
+                if let edited = FacetFontEdit(work, gs, lg, &editErr), edited.count > 1024 {
+                    work = edited
+                }
+            }
+            lineGap = lg
+            if gs != 1.0, target == .regular || target == .japanese {
+                overlaySource = FacetFontEdit(raw, gs, 1.0, nil) ?? raw
+            }
+            // Blank after full-width Chinese punctuation.
+            let punctuation = UserDefaults.standard.object(forKey: "facet.font.cjkPunctuation") as? Double ?? 1.0
+            if target == .chinese, punctuation < 1.0 {
+                work = FacetFontTightenCJKPunctuation(work, punctuation)
+            }
+        }
+
         var candidate: Data?
-        if target == .chinese {
+
+        // Japanese (CJKSymbolsFallback): the stock file is a VARIABLE TTC whose
+        // kana faces the system instantiates through fvar axes; a freshly rebuilt
+        // collection drops fvar and the system rejects it (why kana never applied
+        // before). OVERLAY the imported kana onto the original — keeping EVERY
+        // original glyph (the slot also carries ①②③ + fullwidth forms that would
+        // otherwise go blank/tofu) and theming only what the imported font
+        // provides — then run FontPatcher so fvar/gvar/STAT and the face names are
+        // preserved, exactly like the lara-style tools. Falls through to the
+        // fresh-collection path if the pristine original was never captured.
+        if target == .japanese, let original = SystemFontTemplateStore.originalCJKSymbolsFallback() {
+            if let merged = FacetFontOverlayGlyphs(original, overlaySource, nil), !merged.isEmpty {
+                let overlaid = FacetFontEdit(merged, 1.0, lineGap, nil) ?? merged
+                var patchError: NSString?
+                var patchNote: NSString?
+                if let adapted = fontpatch_adapt(original, overlaid, &patchError, &patchNote),
+                   !adapted.isEmpty {
+                    candidate = adapted
+                }
+            }
+        }
+
+        if candidate == nil, let namesResource = target.collectionNamesResource {
+            // Chinese / Korean (or Japanese fallback): rebuild the many-face system
+            // TTC (PingFang / Apple SD Gothic) around the shared subset.
+            let namesURL = Bundle.main.url(forResource: namesResource, withExtension: "json")
             candidate = SystemFontPorter.pingFangCollection(
-                from: raw,
+                from: work, namesURL: namesURL,
                 fitTarget: (upm: Int(metrics.upm), ascent: metrics.ascent, descent: metrics.descent)
             )
-        } else if target == .regular {
-            // Use the original SFUI variable font as the skeleton so names, all
-            // fvar instances and weights resolve; inject the imported glyphs.
-            guard let template = SystemFontTemplateStore.originalSFUI() else {
+        } else if candidate == nil, target == .regular || target == .battery {
+            // Use the original variable font as the skeleton so names, all fvar
+            // instances and weights resolve; inject the imported glyphs. The
+            // status-bar font uses the same patcher with its own original.
+            let template = target == .battery
+                ? SystemFontTemplateStore.originalStatusBarRounded()
+                : SystemFontTemplateStore.originalSFUI()
+            guard let template else {
                 return .failure(.message(L("Original system font backup is unavailable; reboot once and try again.")))
             }
             // Prefer the vendored lara-compatible font patcher (FontPatcher):
@@ -1374,20 +1626,32 @@ struct SystemFontTool: View {
             // tables that would corrupt rendering — robust for old or unusual
             // source fonts. Fall back to the in-tree laraPort if it cannot adapt
             // this source.
+            // Regular (SFUI): overlay the imported glyphs ONTO the original SFUI
+            // instead of replacing it wholesale, so the thousands of symbols only
+            // SFUI carries (Roman numerals, math, ★①②○→ …) survive — a wholesale
+            // replacement blanks every symbol the imported font lacks. Glyphs are
+            // scaled linearly about the origin so the baseline is preserved (no
+            // digit sink). Still run through FontPatcher for SFUI's fvar identity
+            // and an empty gvar. Battery keeps the plain subset (digits only).
+            var patchSource = work
+            if target == .regular,
+               let merged = FacetFontOverlayGlyphs(template, overlaySource, nil), !merged.isEmpty {
+                patchSource = FacetFontEdit(merged, 1.0, lineGap, nil) ?? merged
+            }
             var patchError: NSString?
             var patchNote: NSString?
-            if let adapted = fontpatch_adapt(template, raw, &patchError, &patchNote),
+            if let adapted = fontpatch_adapt(template, patchSource, &patchError, &patchNote),
                !adapted.isEmpty {
                 candidate = adapted
             } else if let patched = SystemFontPorter.laraPort(
-                        source: raw, template: template, targetUPM: Int(metrics.upm),
+                        source: patchSource, template: template, targetUPM: Int(metrics.upm),
                         cachedAscent: metrics.ascent, cachedDescent: metrics.descent) {
                 candidate = patched
             } else {
                 return .failure(.message(
                     (patchError as String?) ?? String(format: L("Could not prepare font for %@"), target.title)))
             }
-        } else if var ported = SystemFontPorter.port(raw, options: target.portOptions(for: raw)) {
+        } else if var ported = SystemFontPorter.port(work, options: target.portOptions(for: work)) {
             if SystemFontPorter.fitToCachedLineBox(
                 &ported, targetUPM: Int(metrics.upm), cachedAscent: metrics.ascent,
                 cachedDescent: metrics.descent, cjkOnly: false

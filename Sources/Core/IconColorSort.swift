@@ -328,8 +328,12 @@ enum IconColorIndex {
             binOf[k] = b; hist[b] += 1
         }
         let total = Double(colored.count)
-        var work = (0..<bins).map { i in
-            0.25 * hist[(i + bins - 1) % bins] + 0.5 * hist[i] + 0.25 * hist[(i + 1) % bins]
+        var work = [Double](repeating: 0, count: bins)
+        for i in 0..<bins {
+            let prev: Double = hist[(i + bins - 1) % bins]
+            let cur: Double = hist[i]
+            let next: Double = hist[(i + 1) % bins]
+            work[i] = 0.25 * prev + 0.5 * cur + 0.25 * next
         }
 
         // Extract peaks one by one; each claims ±30° (7 bins) around its maximum.

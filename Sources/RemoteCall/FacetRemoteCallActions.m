@@ -2,6 +2,7 @@
 #import "FacetRemoteCallActions.h"
 
 #import <dlfcn.h>
+#import <math.h>
 #import <string.h>
 
 static NSError *FacetRCActionError(NSString *message) {
@@ -257,28 +258,64 @@ BOOL FacetRCActionHideIconLabels(RCDuoRemoteContext *remote, NSError **error) {
     return YES;
 }
 
+static void FacetRCResetDockSpacing(RCDuoRemoteContext *remote,
+                                    uint64_t manager, uint64_t dock);
+static uint64_t FacetRCStockConfig(RCDuoRemoteContext *remote, uint64_t cfg,
+                                   NSError **error);
+
 BOOL FacetRCActionDockColumns(RCDuoRemoteContext *remote, int count,
                               NSError **error) {
     if (count < 1) count = 1;
-    if (count > 50) count = 50;
+    if (count > 30) count = 30;   // SpringBoard asserts columnCount in [1,30].
     uint64_t cls = FacetRCClass(remote, "SBIconController");
     uint64_t ctrl = 0;
     if (!cls || !FacetRCMsg(remote, cls, "sharedInstance", 0, 0, 0, 0,
                             &ctrl, error) || !ctrl)
         return NO;
-    uint64_t manager = 0, dock = 0;
-    if (FacetRCMsg(remote, ctrl, "iconManager", 0, 0, 0, 0, &manager, error) &&
-        manager)
-        (void)FacetRCMsg(remote, manager, "dockListView", 0, 0, 0, 0, &dock,
-                         error);
-    if (!dock)
-        (void)FacetRCMsg(remote, ctrl, "dockListView", 0, 0, 0, 0, &dock,
-                         error);
-    if (!dock) {
+    uint64_t manager = 0;
+    if (!FacetRCMsg(remote, ctrl, "iconManager", 0, 0, 0, 0, &manager, error) ||
+        !manager)
+        return NO;
+
+    // Update the dock's own layout configuration columns.
+    uint64_t provider = 0;
+    if (FacetRCMsg(remote, manager, "listLayoutProvider", 0, 0, 0, 0,
+                   &provider, error) && provider) {
+        uint64_t dockLocation = RCDuoRemoteCreateString(remote,
+            "SBIconLocationDock", error);
+        uint64_t layout = 0;
+        if (dockLocation &&
+            FacetRCMsg(remote, provider, "layoutForIconLocation:",
+                       dockLocation, 0, 0, 0, &layout, error) && layout) {
+            uint64_t cfg = 0;
+            if (FacetRCMsg(remote, layout, "layoutConfiguration", 0, 0, 0, 0,
+                           &cfg, error) && cfg) {
+                (void)FacetRCStockConfig(remote, cfg, NULL);
+                (void)FacetRCMsg(remote, cfg, "setNumberOfPortraitColumns:",
+                                 (uint64_t)count, 0, 0, 0, NULL, error);
+                (void)FacetRCMsg(remote, cfg, "setNumberOfLandscapeColumns:",
+                                 (uint64_t)count, 0, 0, 0, NULL, error);
+            }
+        }
+    }
+
+    uint64_t dock = 0;
+    if (!FacetRCMsg(remote, manager, "dockListView", 0, 0, 0, 0, &dock,
+                    error) || !dock) {
         if (error && !*error) *error = FacetRCActionError(
             @"SpringBoard dockListView was unavailable");
         return NO;
     }
+    // iOS 26/27 lays icons out with SBIconListFlowExtendedLayout, which derives
+    // each cell's size from the column count only when it is allowed to adjust
+    // its metrics to fit. Leaving this OFF keeps the old (4-column) cell size,
+    // so a new column count packs same-size icons on top of each other — the
+    // "icons all bunch up / overlap" bug. Turn it ON so the layout recomputes
+    // the icon size for the new column count. (Verified on a live iOS 27.2
+    // SpringBoard via frida: OFF overlaps, ON reflows cleanly.)
+    (void)FacetRCMsg(remote, dock,
+                     "setAutomaticallyAdjustsLayoutMetricsToFit:", 1, 0, 0, 0,
+                     NULL, error);
     uint64_t model = 0;
     if (FacetRCMsg(remote, dock, "model", 0, 0, 0, 0, &model, error) &&
         !model)
@@ -288,26 +325,19 @@ BOOL FacetRCActionDockColumns(RCDuoRemoteContext *remote, int count,
         uint64_t oldGrid = 0;
         (void)FacetRCMsg(remote, model, "gridSize", 0, 0, 0, 0, &oldGrid,
                          error);
+        // SBHIconGridSize = { unsigned short columns; unsigned short rows; }
+        // Keep the dock's existing row count, overwrite only the columns.
         uint64_t newGrid = (oldGrid & 0xffff0000ULL) |
             ((uint64_t)count & 0xffffULL);
         (void)FacetRCMsg(remote, model, "setGridSize:", newGrid, 0, 0, 0,
                          NULL, error);
     }
-    uint64_t layout = 0;
-    if (FacetRCMsg(remote, dock, "layout", 0, 0, 0, 0, &layout, error) &&
-        layout) {
-        uint64_t config = 0;
-        if (FacetRCMsg(remote, layout, "layoutConfiguration", 0, 0, 0, 0,
-                       &config, error) && config)
-            (void)FacetRCMsg(remote, config,
-                             "setNumberOfPortraitColumns:", (uint64_t)count,
-                             0, 0, 0, NULL, error);
-    }
-    uint64_t setNeedsLayout = FacetRCSel(remote, "setNeedsLayout");
-    if (setNeedsLayout)
-        (void)FacetRCMsg(remote, dock,
-                         "performSelectorOnMainThread:withObject:waitUntilDone:",
-                         setNeedsLayout, 0, 0, 0, NULL, error);
+    FacetRCResetDockSpacing(remote, manager, dock);
+    // Force the icon manager to recompute every list's metrics and re-place
+    // icons. animationType 0 = none, forceRelayout 1 = YES (both integer args,
+    // so the RemoteCall FP-free ABI handles them directly).
+    (void)FacetRCMsg(remote, manager, "layoutIconListsWithAnimationType:forceRelayout:",
+                     0, 1, 0, 0, NULL, error);
     return YES;
 }
 
@@ -642,24 +672,29 @@ BOOL FacetRCActionHomeScreenGrid(RCDuoRemoteContext *remote, int columns,
     uint64_t provider = 0;
     if (FacetRCMsg(remote, manager, "listLayoutProvider", 0, 0, 0, 0,
                    &provider, error) && provider) {
-        uint64_t rootLocation = RCDuoRemoteCreateString(remote,
-            "SBIconLocationRoot", error);
-        uint64_t layout = 0;
-        if (rootLocation &&
-            FacetRCMsg(remote, provider, "layoutForIconLocation:",
-                       rootLocation, 0, 0, 0, &layout, error) && layout) {
-            uint64_t cfg = 0;
-            if (FacetRCMsg(remote, layout, "layoutConfiguration", 0, 0, 0, 0,
-                           &cfg, error) && cfg) {
-                (void)FacetRCMsg(remote, cfg, "setNumberOfPortraitColumns:",
-                                 (uint64_t)columns, 0, 0, 0, NULL, error);
-                (void)FacetRCMsg(remote, cfg, "setNumberOfPortraitRows:",
-                                 (uint64_t)rows, 0, 0, 0, NULL, error);
-                (void)FacetRCMsg(remote, cfg, "setNumberOfLandscapeColumns:",
-                                 (uint64_t)rows, 0, 0, 0, NULL, error);
-                (void)FacetRCMsg(remote, cfg, "setNumberOfLandscapeRows:",
-                                 (uint64_t)columns, 0, 0, 0, NULL, error);
-            }
+        // SpringBoard may move a page that holds widgets to its own layout, so
+        // both Home Screen layouts need the new grid.
+        const char *locations[] = {"SBIconLocationRoot",
+                                   "SBIconLocationRootWithWidgets"};
+        for (int i = 0; i < 2; ++i) {
+            uint64_t location = RCDuoRemoteCreateString(remote, locations[i],
+                                                        error);
+            uint64_t layout = 0, cfg = 0;
+            if (!location ||
+                !FacetRCMsg(remote, provider, "layoutForIconLocation:",
+                            location, 0, 0, 0, &layout, error) || !layout ||
+                !FacetRCMsg(remote, layout, "layoutConfiguration", 0, 0, 0, 0,
+                            &cfg, error) || !cfg)
+                continue;
+            (void)FacetRCStockConfig(remote, cfg, NULL);
+            (void)FacetRCMsg(remote, cfg, "setNumberOfPortraitColumns:",
+                             (uint64_t)columns, 0, 0, 0, NULL, error);
+            (void)FacetRCMsg(remote, cfg, "setNumberOfPortraitRows:",
+                             (uint64_t)rows, 0, 0, 0, NULL, error);
+            (void)FacetRCMsg(remote, cfg, "setNumberOfLandscapeColumns:",
+                             (uint64_t)rows, 0, 0, 0, NULL, error);
+            (void)FacetRCMsg(remote, cfg, "setNumberOfLandscapeRows:",
+                             (uint64_t)columns, 0, 0, 0, NULL, error);
         }
     }
     uint64_t rootFolder = 0;
@@ -677,8 +712,12 @@ BOOL FacetRCActionHomeScreenGrid(RCDuoRemoteContext *remote, int columns,
         if (!FacetRCMsg(remote, rootFolder, "iconListViewAtIndex:", index, 0,
                         0, 0, &listView, error) || !listView)
             continue;
+        // ON (1), not OFF: let SBIconListFlowExtendedLayout recompute each cell's
+        // size for the new column count. OFF keeps the old icon size, so the new
+        // columns overlap — the "home icons all bunch up" bug. Verified on a live
+        // iOS 27.2 SpringBoard (frida): OFF overlaps, ON reflows into a clean grid.
         (void)FacetRCMsg(remote, listView,
-                         "setAutomaticallyAdjustsLayoutMetricsToFit:", 0, 0,
+                         "setAutomaticallyAdjustsLayoutMetricsToFit:", 1, 0,
                          0, 0, NULL, error);
         uint64_t model = 0;
         if (FacetRCMsg(remote, listView, "model", 0, 0, 0, 0, &model,
@@ -689,21 +728,12 @@ BOOL FacetRCActionHomeScreenGrid(RCDuoRemoteContext *remote, int columns,
             (void)FacetRCMsg(remote, model, "setGridSize:", newGrid, 0, 0, 0,
                              NULL, error);
     }
-    uint64_t dock = 0;
-    if (FacetRCMsg(remote, manager, "dockListView", 0, 0, 0, 0, &dock,
-                   error) && dock) {
-        (void)FacetRCMsg(remote, dock,
-                         "setAutomaticallyAdjustsLayoutMetricsToFit:", 0, 0,
-                         0, 0, NULL, error);
-        uint64_t model = 0;
-        if (FacetRCMsg(remote, dock, "model", 0, 0, 0, 0, &model, error) &&
-            !model)
-            (void)FacetRCMsg(remote, dock, "iconListModel", 0, 0, 0, 0,
-                             &model, error);
-        if (model)
-            (void)FacetRCMsg(remote, model, "setGridSize:", newGrid, 0, 0, 0,
-                             NULL, error);
-    }
+    // Recompute metrics and re-place icons across every list for the new grid.
+    // Both args are integers (0 = no animation, 1 = force), so the integer-only
+    // RemoteCall ABI passes them directly.
+    (void)FacetRCMsg(remote, manager,
+                     "layoutIconListsWithAnimationType:forceRelayout:",
+                     0, 1, 0, 0, NULL, error);
     return YES;
 }
 
@@ -808,4 +838,504 @@ BOOL FacetRCActionPageFlipReset(RCDuoRemoteContext *remote, NSError **error) {
     ok = FacetRCSetLayerKeyPathNumber(remote, layer,
                 "sublayerTransform.m34", "0", error) && ok;
     return ok;
+}
+
+// Sets the Home Screen layer's CAMediaTiming `speed` (a time multiplier): >1
+// speeds up, <1 slows down SpringBoard's home-screen animations. Memory-only;
+// reverts after a respring. The coefficient is passed as a decimal STRING so it
+// goes through the integer-register NSDecimalNumber path (RemoteCall has no
+// floating-point argument support).
+BOOL FacetRCActionAnimationSpeed(RCDuoRemoteContext *remote,
+                                 NSString *coefficient, NSError **error) {
+    uint64_t layer = FacetRCHomeFolderViewLayer(remote, error);
+    if (!layer) return NO;
+    const char *coeff = (coefficient.length ? coefficient : @"1").UTF8String;
+    BOOL ok = FacetRCSetLayerKeyPathNumber(remote, layer, "speed", coeff, error);
+    if (!ok && error && !*error)
+        *error = FacetRCActionError(@"Could not set the animation speed");
+    return ok;
+}
+
+// MARK: - Icon size, icon spacing, dock background
+
+// Copy `count` doubles between this process and a zeroed-or-known remote
+// buffer using integer-only calls. OSAtomicAdd64 returns the new value in x0,
+// so adding 0 reads a slot and adding (new - old) writes one, bit for bit.
+static BOOL FacetRCReadDoubles(RCDuoRemoteContext *remote, uint64_t buffer,
+                               double *values, NSUInteger count,
+                               NSError **error) {
+    for (NSUInteger i = 0; i < count; ++i) {
+        uint64_t bits = 0;
+        if (!FacetRCCall(remote, "OSAtomicAdd64",
+                         (uint64_t[]){0, buffer + i * 8}, 2, &bits, error))
+            return NO;
+        memcpy(&values[i], &bits, sizeof(bits));
+    }
+    return YES;
+}
+
+static BOOL FacetRCWriteDoubles(RCDuoRemoteContext *remote, uint64_t buffer,
+                                const double *values, NSUInteger count,
+                                NSError **error) {
+    for (NSUInteger i = 0; i < count; ++i) {
+        uint64_t old = 0, bits = 0, written = 0;
+        memcpy(&bits, &values[i], sizeof(bits));
+        if (!FacetRCCall(remote, "OSAtomicAdd64",
+                         (uint64_t[]){0, buffer + i * 8}, 2, &old, error) ||
+            !FacetRCCall(remote, "OSAtomicAdd64",
+                         (uint64_t[]){bits - old, buffer + i * 8}, 2,
+                         &written, error))
+            return NO;
+        if (written != bits) {
+            if (error) *error = FacetRCActionError(
+                @"SpringBoard layout value did not verify");
+            return NO;
+        }
+    }
+    return YES;
+}
+
+// Reads a property made of doubles (a scalar or a struct) through KVC.
+static BOOL FacetRCGetDoubles(RCDuoRemoteContext *remote, uint64_t object,
+                              const char *key, uint64_t buffer, double *values,
+                              NSUInteger count, NSError **error) {
+    uint64_t boxed = 0;
+    uint64_t name = RCDuoRemoteCreateString(remote, key, error);
+    return name &&
+        FacetRCMsg(remote, object, "valueForKey:", name, 0, 0, 0, &boxed,
+                   error) && FacetRCRequire(boxed, key, error) &&
+        FacetRCMsg(remote, boxed, "getValue:size:", buffer, count * 8, 0, 0,
+                   NULL, error) &&
+        FacetRCReadDoubles(remote, buffer, values, count, error);
+}
+
+// Returns an untouched copy of a layout configuration, taken the first time
+// Facet sees it and kept on the object. Every apply starts from this copy, so
+// repeated applies never compound. Call before changing the configuration.
+static uint64_t FacetRCStockConfig(RCDuoRemoteContext *remote, uint64_t cfg,
+                                   NSError **error) {
+    uint64_t key = FacetRCSel(remote, "setNumberOfPortraitColumns:");
+    uint64_t stock = 0;
+    if (!FacetRCCall(remote, "objc_getAssociatedObject",
+                     (uint64_t[]){cfg, key}, 2, &stock, error))
+        return 0;
+    if (stock) return stock;
+    // OBJC_ASSOCIATION_RETAIN_NONATOMIC == 1
+    if (!FacetRCMsg(remote, cfg, "copy", 0, 0, 0, 0, &stock, error) ||
+        !FacetRCRequire(stock, "a layout copy", error) ||
+        !FacetRCCall(remote, "objc_setAssociatedObject",
+                     (uint64_t[]){cfg, key, stock, 1}, 4, NULL, error))
+        return 0;
+    (void)FacetRCMsg(remote, stock, "release", 0, 0, 0, 0, NULL, NULL);
+    return stock;
+}
+
+static BOOL FacetRCSetDoubles(RCDuoRemoteContext *remote, uint64_t object,
+                              const char *key, uint64_t buffer,
+                              const double *values, NSUInteger count,
+                              NSError **error) {
+    uint64_t name = RCDuoRemoteCreateString(remote, key, error);
+    uint64_t current = 0, type = 0, boxed = 0;
+    uint64_t valueClass = FacetRCClass(remote, "NSValue");
+    return name && valueClass &&
+        FacetRCMsg(remote, object, "valueForKey:", name, 0, 0, 0, &current,
+                   error) && FacetRCRequire(current, key, error) &&
+        FacetRCMsg(remote, current, "objCType", 0, 0, 0, 0, &type, error) &&
+        FacetRCRequire(type, "layout value type", error) &&
+        FacetRCWriteDoubles(remote, buffer, values, count, error) &&
+        FacetRCMsg(remote, valueClass, "valueWithBytes:objCType:", buffer,
+                   type, 0, 0, &boxed, error) &&
+        FacetRCRequire(boxed, "layout value", error) &&
+        FacetRCMsg(remote, object, "setValue:forKey:", boxed, name, 0, 0,
+                   NULL, error);
+}
+
+// Drops a list's icon views so they are rebuilt at the new size; existing
+// views keep their old bounds and would sit off-centre.
+static void FacetRCRebuildIconList(RCDuoRemoteContext *remote, uint64_t list) {
+    (void)FacetRCMsg(remote, list, "removeAllIconViews", 0, 0, 0, 0, NULL,
+                     NULL);
+    (void)FacetRCMsg(remote, list, "setNeedsLayout", 0, 0, 0, 0, NULL, NULL);
+}
+
+// When dock icons get tight, SpringBoard pins an explicit horizontal gap on the
+// dock list and never clears it, so later layouts stay bunched up. Put the gap
+// back to "unset" (what an untouched Home Screen page reports) and let the dock
+// lay itself out again. Best effort: a failure only keeps the old gap.
+static void FacetRCResetDockSpacing(RCDuoRemoteContext *remote,
+                                    uint64_t manager, uint64_t dock) {
+    uint64_t rootFolder = 0, page = 0;
+    if (!dock ||
+        !FacetRCMsg(remote, manager, "rootFolderController", 0, 0, 0, 0,
+                    &rootFolder, NULL) || !rootFolder ||
+        !FacetRCMsg(remote, rootFolder, "iconListViewAtIndex:", 0, 0, 0, 0,
+                    &page, NULL) || !page)
+        return;
+    uint64_t buffer = RCDuoRemoteAllocBuffer(remote, 2 * sizeof(double), NULL);
+    if (!buffer) return;
+    double unset[2] = {0}, gap[2] = {0};
+    if (FacetRCGetDoubles(remote, page, "iconSpacing", buffer, unset, 2,
+                          NULL) &&
+        FacetRCGetDoubles(remote, dock, "iconSpacing", buffer, gap, 2,
+                          NULL) &&
+        unset[0] < 0 && gap[0] != unset[0]) {
+        gap[0] = unset[0];
+        (void)FacetRCSetDoubles(remote, dock, "iconSpacing", buffer, gap, 2,
+                                NULL);
+    }
+    (void)FacetRCCall(remote, "free", (uint64_t[]){buffer}, 1, NULL, NULL);
+    uint64_t view = dock;
+    for (int i = 0; i < 2; ++i) {
+        if (!FacetRCMsg(remote, view, "superview", 0, 0, 0, 0, &view, NULL) ||
+            !view)
+            break;
+        (void)FacetRCMsg(remote, view, "setNeedsLayout", 0, 0, 0, 0, NULL,
+                         NULL);
+    }
+}
+
+static double FacetRCClamp(double value, double low, double high) {
+    if (!isfinite(value)) return 1.0;
+    return value < low ? low : (value > high ? high : value);
+}
+
+typedef struct {
+    double icon[4];     // width, height, screen scale, corner radius
+    double insets[4];   // top, left, bottom, right
+    double pitch[2];    // centre-to-centre distance: columns, rows
+    double widgets;     // widget scale that keeps neighbours apart
+} FacetRCIconPlan;
+
+typedef struct {
+    double icon[4], insets[4], list[2];
+    double columns, rows;            // current grid
+    double stockColumns, stockRows;  // grid the widget sizes were made for
+} FacetRCIconStock;
+
+static const double kIconGap = 4;        // least space between two icons
+static const double kLabelRoom = 16;     // icon name under each row
+static const double kScreenEdge = 4;
+static const double kBottomSlack = 20;   // free space above the search button
+static const double kTopSlack = 12;      // free space below the status bar
+
+// Largest icon size, as a multiple of stock, that fits the grid.
+static double FacetRCMaxIconSize(const FacetRCIconStock *s, BOOL isDock) {
+    double limit = 10;
+    if (s->columns > 0)
+        limit = MIN(limit, (s->list[0] - 2 * kScreenEdge -
+                            (s->columns - 1) * kIconGap) /
+                               s->columns / s->icon[0]);
+    if (!isDock && s->rows > 1) {
+        double room = s->list[1] - s->insets[0] - s->insets[2] -
+            s->icon[1] / 2 + kBottomSlack + kTopSlack -
+            (s->rows - 1) * kLabelRoom;
+        limit = MIN(limit, room / (s->rows - 0.5) / s->icon[1]);
+    }
+    return limit;
+}
+
+static FacetRCIconPlan FacetRCPlanIcons(const FacetRCIconStock *s, BOOL isDock,
+                                        double size, double spacingX,
+                                        double spacingY) {
+    FacetRCIconPlan plan = {
+        .icon = {s->icon[0] * size, s->icon[1] * size, s->icon[2],
+                 s->icon[3] * size},
+        .insets = {s->insets[0], s->insets[1], s->insets[2], s->insets[3]},
+        .widgets = 1,
+    };
+    double width = plan.icon[0], height = plan.icon[1];
+    double freeX = s->list[0] - s->insets[1] - s->insets[3] - s->icon[0];
+    double freeY = s->list[1] - s->insets[0] - s->insets[2] - s->icon[1];
+    if (s->columns > 1) {
+        double gaps = s->columns - 1;
+        double centre = (s->list[0] + s->insets[1] - s->insets[3]) / 2;
+        double room =
+            2 * (MIN(centre, s->list[0] - centre) - kScreenEdge) - width;
+        double pitch = MAX(freeX / gaps * spacingX, width + kIconGap);
+        pitch = MIN(pitch, room / gaps);
+        double content = pitch * gaps + width;
+        plan.insets[1] = centre - content / 2;
+        plan.insets[3] = s->list[0] - centre - content / 2;
+        if (s->stockColumns > 1)
+            plan.widgets = MIN(plan.widgets,
+                               pitch / (freeX / (s->stockColumns - 1)));
+    }
+    // The dock is one row that SpringBoard centres by itself.
+    if (!isDock && s->rows > 1) {
+        double gaps = s->rows - 1;
+        double top = s->insets[0] + (s->icon[1] - height) / 2;
+        double room = s->list[1] - top - s->insets[2] + kBottomSlack - height;
+        double pitch = MAX(freeY / gaps * spacingY, height + kIconGap);
+        double lift = MIN(MAX(pitch * gaps - room, 0), kTopSlack);
+        top -= lift;
+        pitch = MIN(pitch, (room + lift) / gaps);
+        plan.insets[0] = top;
+        plan.insets[2] = s->list[1] - top - pitch * gaps - height;
+        if (s->stockRows > 1)
+            plan.widgets = MIN(plan.widgets,
+                               pitch / (freeY / (s->stockRows - 1)));
+    }
+    return plan;
+}
+
+// Applies one page-wide content scale. SpringBoard may round it, so the value
+// it really uses is read back into `actual`.
+static BOOL FacetRCScalePages(RCDuoRemoteContext *remote, uint64_t manager,
+                              const uint64_t *pages, NSUInteger count,
+                              double scale, uint64_t buffer, double *actual,
+                              NSError **error) {
+    uint64_t numberClass = FacetRCClass(remote, "NSDecimalNumber");
+    uint64_t text = RCDuoRemoteCreateString(remote,
+        [NSString stringWithFormat:@"%.3f", scale].UTF8String, error);
+    uint64_t key = RCDuoRemoteCreateString(remote, "iconContentScale", error);
+    uint64_t number = 0, metrics = 0;
+    if (!count || !numberClass || !text || !key ||
+        !FacetRCMsg(remote, numberClass, "decimalNumberWithString:", text, 0,
+                    0, 0, &number, error) ||
+        !FacetRCRequire(number, "a scale value", error))
+        return NO;
+    for (NSUInteger i = 0; i < count; ++i) {
+        // Without this SpringBoard ignores the content scale.
+        if (!FacetRCMsg(remote, pages[i],
+                        "setAutomaticallyAdjustsLayoutMetricsToFit:", 1, 0, 0,
+                        0, NULL, error) ||
+            !FacetRCMsg(remote, pages[i], "setValue:forKey:", number, key, 0,
+                        0, NULL, error))
+            return NO;
+    }
+    return FacetRCMsg(remote, manager,
+                      "layoutIconListsWithAnimationType:forceRelayout:", 0, 1,
+                      0, 0, NULL, error) &&
+        FacetRCMsg(remote, pages[0], "layoutMetrics", 0, 0, 0, 0, &metrics,
+                   error) &&
+        FacetRCRequire(metrics, "page metrics", error) &&
+        FacetRCGetDoubles(remote, metrics, "iconContentScale", buffer, actual,
+                          1, error);
+}
+
+// `size` scales app icons. `spacingX` and `spacingY` scale the stock
+// centre-to-centre distance between neighbouring columns and rows, so size and
+// spacing are independent. All three are multipliers; 1/1/1 is the stock
+// layout. Values that would make icons collide, leave the screen, or run into
+// the search button are limited to what fits.
+//
+// SpringBoard derives the gaps from the list's insets, so spacing is applied
+// by moving the insets. -[SBIconListView setIconSpacing:] only affects rows.
+//
+// Widgets shrink with tighter spacing. Changing a widget's own size does not
+// resize its content, but the page's content scale does; it applies to every
+// icon on the page, so app icons are enlarged by the inverse to compensate.
+BOOL FacetRCActionIconLayout(RCDuoRemoteContext *remote, double size,
+                             double spacingX, double spacingY,
+                             NSError **error) {
+    size = FacetRCClamp(size, 0.4, 1.5);
+    spacingX = FacetRCClamp(spacingX, 0.5, 1.5);
+    spacingY = FacetRCClamp(spacingY, 0.5, 1.5);
+
+    uint64_t cls = FacetRCClass(remote, "SBIconController");
+    uint64_t controller = 0, manager = 0, provider = 0, rootFolder = 0;
+    if (!FacetRCRequire(cls, "SBIconController", error) ||
+        !FacetRCMsg(remote, cls, "sharedInstance", 0, 0, 0, 0, &controller,
+                    error) ||
+        !FacetRCRequire(controller, "the icon controller", error) ||
+        !FacetRCMsg(remote, controller, "iconManager", 0, 0, 0, 0, &manager,
+                    error) ||
+        !FacetRCRequire(manager, "the icon manager", error) ||
+        !FacetRCMsg(remote, manager, "listLayoutProvider", 0, 0, 0, 0,
+                    &provider, error) ||
+        !FacetRCRequire(provider, "the icon layout provider", error) ||
+        !FacetRCMsg(remote, manager, "rootFolderController", 0, 0, 0, 0,
+                    &rootFolder, error) ||
+        !FacetRCRequire(rootFolder, "the root folder", error))
+        return NO;
+
+    uint64_t buffer = RCDuoRemoteAllocBuffer(remote, 4 * sizeof(double),
+                                             error);
+    if (!FacetRCRequire(buffer, "a layout buffer", error)) return NO;
+
+    // SpringBoard may move a page that holds widgets to its own layout. The
+    // dock comes last so it follows the icon size the pages settled on.
+    enum { kPageLayouts = 2, kLayouts = 3 };
+    const char *locations[kLayouts] = {
+        "SBIconLocationRoot", "SBIconLocationRootWithWidgets",
+        "SBIconLocationDock"};
+    uint64_t configs[kLayouts] = {0};
+    FacetRCIconStock stock[kLayouts] = {0};
+    FacetRCIconPlan plans[kLayouts] = {0};
+    BOOL ok = YES;
+    for (int i = 0; ok && i < kLayouts; ++i) {
+        FacetRCIconStock *s = &stock[i];
+        uint64_t location = RCDuoRemoteCreateString(remote, locations[i],
+                                                    error);
+        uint64_t layout = 0, original = 0, grid[4] = {0};
+        ok = location &&
+            FacetRCMsg(remote, provider, "layoutForIconLocation:", location, 0,
+                       0, 0, &layout, error) &&
+            FacetRCRequire(layout, locations[i], error) &&
+            FacetRCMsg(remote, layout, "layoutConfiguration", 0, 0, 0, 0,
+                       &configs[i], error) &&
+            FacetRCRequire(configs[i], "an icon layout configuration",
+                           error) &&
+            (original = FacetRCStockConfig(remote, configs[i], error)) &&
+            FacetRCMsg(remote, configs[i], "numberOfPortraitColumns", 0, 0, 0,
+                       0, &grid[0], error) &&
+            FacetRCMsg(remote, configs[i], "numberOfPortraitRows", 0, 0, 0, 0,
+                       &grid[1], error) &&
+            FacetRCMsg(remote, original, "numberOfPortraitColumns", 0, 0, 0, 0,
+                       &grid[2], error) &&
+            FacetRCMsg(remote, original, "numberOfPortraitRows", 0, 0, 0, 0,
+                       &grid[3], error) &&
+            FacetRCGetDoubles(remote, original, "iconImageInfo", buffer,
+                              s->icon, 4, error) &&
+            FacetRCGetDoubles(remote, original, "portraitLayoutInsets", buffer,
+                              s->insets, 4, error) &&
+            FacetRCGetDoubles(remote, original,
+                              "portraitListSizeForIconSpacingCalculation",
+                              buffer, s->list, 2, error);
+        if (!ok) break;
+        if (s->icon[0] < 1 || s->icon[1] < 1 || s->list[0] < 1 ||
+            s->list[1] < 1 || !grid[0] || grid[0] > 30 || !grid[1] ||
+            grid[1] > 30) {
+            if (error) *error = FacetRCActionError(
+                @"This iOS version lays the Home Screen out differently");
+            ok = NO;
+            break;
+        }
+        s->columns = (double)grid[0];
+        s->rows = (double)grid[1];
+        s->stockColumns = (double)grid[2];
+        s->stockRows = (double)grid[3];
+        size = MIN(size, FacetRCMaxIconSize(s, i >= kPageLayouts));
+    }
+    for (int i = 0; ok && i < kLayouts; ++i) {
+        plans[i] = FacetRCPlanIcons(&stock[i], i >= kPageLayouts, size,
+                                    spacingX, spacingY);
+        ok = FacetRCSetDoubles(remote, configs[i], "iconImageInfo", buffer,
+                               plans[i].icon, 4, error) &&
+            FacetRCSetDoubles(remote, configs[i], "portraitLayoutInsets",
+                              buffer, plans[i].insets, 4, error);
+    }
+
+    uint64_t pages[64] = {0}, viewCount = 0;
+    NSUInteger pageCount = 0;
+    (void)FacetRCMsg(remote, rootFolder, "iconListViewCount", 0, 0, 0, 0,
+                     &viewCount, NULL);
+    for (uint64_t index = 0; index < MIN(viewCount, 64ULL); ++index) {
+        uint64_t page = 0;
+        if (FacetRCMsg(remote, rootFolder, "iconListViewAtIndex:", index, 0, 0,
+                       0, &page, NULL) && page)
+            pages[pageCount++] = page;
+    }
+    if (ok && pageCount) {
+        double widgets = MIN(plans[0].widgets, plans[1].widgets);
+        double actual = 1;
+        // Below 1, SpringBoard takes one 0.05 step off the requested scale.
+        double request = widgets < 0.995 ? MIN(widgets + 0.05, 0.99) : 1;
+        ok = FacetRCScalePages(remote, manager, pages, pageCount, request,
+                               buffer, &actual, error);
+        if (ok && !(actual > 0.1 && actual <= 1.5)) {
+            if (error) *error = FacetRCActionError(
+                @"SpringBoard reported an unexpected page scale");
+            ok = NO;
+        }
+        for (int i = 0; ok && actual != 1 && i < kPageLayouts; ++i) {
+            double icon[4] = {plans[i].icon[0] / actual,
+                              plans[i].icon[1] / actual, plans[i].icon[2],
+                              plans[i].icon[3] / actual};
+            ok = FacetRCSetDoubles(remote, configs[i], "iconImageInfo", buffer,
+                                   icon, 4, error);
+        }
+        // Five or more columns may still end up a few percent smaller than
+        // asked: SpringBoard keeps its own minimum fit for crowded rows.
+    }
+    (void)FacetRCCall(remote, "free", (uint64_t[]){buffer}, 1, NULL, NULL);
+
+    // Rebuild even after a partial failure so views match the configuration.
+    for (NSUInteger i = 0; i < pageCount; ++i)
+        FacetRCRebuildIconList(remote, pages[i]);
+    uint64_t dock = 0;
+    if (FacetRCMsg(remote, manager, "dockListView", 0, 0, 0, 0, &dock, NULL) &&
+        dock) {
+        FacetRCResetDockSpacing(remote, manager, dock);
+        FacetRCRebuildIconList(remote, dock);
+    }
+    NSError *layoutError = nil;
+    BOOL laidOut = FacetRCMsg(remote, manager,
+        "layoutIconListsWithAnimationType:forceRelayout:", 0, 1, 0, 0, NULL,
+        &layoutError);
+    if (ok && !laidOut && error) *error = layoutError;
+    return ok && laidOut;
+}
+
+// Removes the dock's glass. On iOS 27 the dock's background view also contains
+// the dock icons, so hiding it would hide them too; strip only the glass.
+// SpringBoard draws it again from two places: -_applyGlass, and
+// -_updateBackgroundUserInterfaceStyle whenever the dock turns light or dark
+// (Dark Mode, or a dark wallpaper). Both become no-ops first. Reverts on
+// respring.
+BOOL FacetRCActionHideDockBackground(RCDuoRemoteContext *remote,
+                                     NSError **error) {
+    uint64_t dockClass = FacetRCClass(remote, "SBDockView");
+    uint64_t objectClass = FacetRCClass(remote, "NSObject");
+    uint64_t cls = FacetRCClass(remote, "SBIconController");
+    uint64_t controller = 0, manager = 0, rootFolder = 0, folderView = 0;
+    uint64_t dockView = 0, background = 0;
+    if (!FacetRCRequire(dockClass, "SBDockView", error) ||
+        !FacetRCRequire(objectClass, "NSObject", error) ||
+        !FacetRCRequire(cls, "SBIconController", error) ||
+        !FacetRCMsg(remote, cls, "sharedInstance", 0, 0, 0, 0, &controller,
+                    error) ||
+        !FacetRCRequire(controller, "the icon controller", error) ||
+        !FacetRCMsg(remote, controller, "iconManager", 0, 0, 0, 0, &manager,
+                    error) ||
+        !FacetRCRequire(manager, "the icon manager", error) ||
+        !FacetRCMsg(remote, manager, "rootFolderController", 0, 0, 0, 0,
+                    &rootFolder, error) ||
+        !FacetRCRequire(rootFolder, "the root folder", error) ||
+        !FacetRCMsg(remote, rootFolder, "folderView", 0, 0, 0, 0, &folderView,
+                    error) ||
+        !FacetRCRequire(folderView, "the Home Screen view", error) ||
+        !FacetRCMsg(remote, folderView, "dockView", 0, 0, 0, 0, &dockView,
+                    error) ||
+        !FacetRCRequire(dockView, "the dock", error) ||
+        !FacetRCMsg(remote, dockView, "backgroundView", 0, 0, 0, 0,
+                    &background, error) ||
+        !FacetRCRequire(background, "the dock background", error))
+        return NO;
+
+    uint64_t removeGlass = FacetRCSel(remote, "sbh_removeGlass");
+    uint64_t responds = 0;
+    if (!FacetRCMsg(remote, background, "respondsToSelector:", removeGlass, 0,
+                    0, 0, &responds, error))
+        return NO;
+    uint64_t apply = 0, restyle = 0, noop = 0, noopIMP = 0;
+    if (!FacetRCCall(remote, "class_getInstanceMethod",
+                     (uint64_t[]){dockClass, FacetRCSel(remote, "_applyGlass")},
+                     2, &apply, error) ||
+        !FacetRCCall(remote, "class_getInstanceMethod",
+                     (uint64_t[]){dockClass, FacetRCSel(remote,
+                         "_updateBackgroundUserInterfaceStyle")},
+                     2, &restyle, error) ||
+        !FacetRCCall(remote, "class_getInstanceMethod",
+                     (uint64_t[]){objectClass, FacetRCSel(remote, "self")}, 2,
+                     &noop, error))
+        return NO;
+    if (!(responds & 0xff) || !apply || !noop) {
+        if (error) *error = FacetRCActionError(
+            @"This iOS version draws the dock background differently");
+        return NO;
+    }
+    return FacetRCCall(remote, "method_getImplementation",
+                       (uint64_t[]){noop}, 1, &noopIMP, error) &&
+        FacetRCRequire(noopIMP, "a no-op method", error) &&
+        FacetRCCall(remote, "method_setImplementation",
+                    (uint64_t[]){apply, noopIMP}, 2, NULL, error) &&
+        (!restyle ||
+         FacetRCCall(remote, "method_setImplementation",
+                     (uint64_t[]){restyle, noopIMP}, 2, NULL, error)) &&
+        FacetRCMsg(remote, background, "sbh_removeGlass", 0, 0, 0, 0, NULL,
+                   error) &&
+        // With Liquid Glass turned off for the dock it is a plain fill.
+        FacetRCMsg(remote, background, "setBackgroundColor:", 0, 0, 0, 0, NULL,
+                   error);
 }

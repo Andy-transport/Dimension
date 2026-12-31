@@ -22,5 +22,12 @@ BOOL FacetRCActionHomeScreenGrid(RCDuoRemoteContext *remote, int columns,
                                  int rows, NSError **error);
 BOOL FacetRCActionPageFlip(RCDuoRemoteContext *remote, NSError **error);
 BOOL FacetRCActionPageFlipReset(RCDuoRemoteContext *remote, NSError **error);
+BOOL FacetRCActionAnimationSpeed(RCDuoRemoteContext *remote,
+                                 NSString *coefficient, NSError **error);
+BOOL FacetRCActionIconLayout(RCDuoRemoteContext *remote, double size,
+                             double spacingX, double spacingY,
+                             NSError **error);
+BOOL FacetRCActionHideDockBackground(RCDuoRemoteContext *remote,
+                                     NSError **error);
 
 NS_ASSUME_NONNULL_END

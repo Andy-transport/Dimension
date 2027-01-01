@@ -2,12 +2,10 @@ import Foundation
 import Compression
 
 // MARK: - 离线时刻数据包（预置进包，完全离线）
-// trains.json.gz：12,208 趟 / 3,286 站，服务期 2026-12-04 至 2027-03-10（feed 20261219）
-// 2026-12-28 调图后上游包严重不完整（无 T/K 新字头）；G1 已按用户提供的 12306
-// 停站拆成调图前北京南→上海虹桥、调图后北京西→长沙南两趟。已知改号/改时刻的
-// 旧 G315/G501/G505/G507 只保留到 12 月 27 日，替代车次全停站未核实，不编造。
-// trains-prev.json.gz：上一版 12,127 趟 / 3,293 站（feed 20261216），仅作历史快照；
-// 调图对比改在最新包内按所选日期取实际开行版本，不再把两个残缺快照当新旧图。
+// trains.json.gz：合并包，调图前（至 2026-12-27）feed 20261220、
+// 调图后（2026-12-28 起）feed 20261231 新图（含 T/K），服务期
+// 2026-12-05 至 2027-03-22；同号车次调图前后为两版，按日期取实际开行版。
+// trains-prev.json.gz：上一版 feed 20261220，仅作历史快照回滚核对。
 // 来源 wensimehrp/chinese-railway-gtfs，CC BY 4.0，已做格式转换（关于页署名）
 
 struct OfflineStop: Hashable {
@@ -96,7 +94,7 @@ final class OfflineData {
         calendarBase...calendarBase.addingTimeInterval(TimeInterval(calendarDays - 1) * 86400)
     }
 
-    /// 2027 年一季度运行图实施日。调图后离线包不完整，界面必须明示。
+    /// 2027 年一季度运行图实施日。
     var adjustmentDate: Date {
         let ymd = (meta["adjustment_date"] as? String) ?? "20261228"
         var c = DateComponents()

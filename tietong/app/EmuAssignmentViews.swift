@@ -265,8 +265,11 @@ struct EmuAssignmentView: View {
                                     } label: {
                                         Label("运用", systemImage: "arrow.triangle.branch")
                                             .font(.caption).bold()
+                                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                                     }
-                                    .ttGlassButton()
+                                    .ttGlassButtonCompact()
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .layoutPriority(1)
                                 }
                             }
                             .padding(.vertical, 12)
@@ -305,8 +308,11 @@ struct EmuAssignmentView: View {
                                     } label: {
                                         Label("运用", systemImage: "arrow.triangle.branch")
                                             .font(.caption).bold()
+                                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                                     }
-                                    .ttGlassButton()
+                                    .ttGlassButtonCompact()
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .layoutPriority(1)
                                 }
                             }
                             .padding(.vertical, 8)

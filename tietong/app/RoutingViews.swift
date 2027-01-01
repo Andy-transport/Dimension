@@ -1193,8 +1193,11 @@ struct RoutingLinkChip: View {
             Label(label, systemImage: "arrow.triangle.branch")
                 .font(.caption).bold()
                 .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
-        .ttGlassButton()
+        .ttGlassButtonCompact()
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
         .accessibilityLabel("查看\(normalizedCode)交路")
     }
 }
@@ -1865,7 +1868,7 @@ private struct SettingsGeneralView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (76)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (77)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1919,7 +1922,7 @@ struct AboutView: View {
         .alert("版本更新", isPresented: $showUpdateResult) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("当前版本 1.0.0 (76)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
+            Text("当前版本 1.0.0 (77)。新版本通过 TestFlight 或 App Store 发布，请在对应渠道查看更新。")
         }
     }
 
@@ -1931,7 +1934,7 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             Text("途行").font(.title3.weight(.semibold))
-            Text("Version 1.0.0 (76)").font(.body).foregroundColor(.primary)
+            Text("Version 1.0.0 (77)").font(.body).foregroundColor(.primary)
             Text("TrackGo").font(.footnote).foregroundColor(.secondary)
         }
         .id(headerRefresh)
@@ -2073,7 +2076,7 @@ private struct AboutFeatureView: View {
                 body: "离线列车时刻查询、调图对比，动车组交路与运用查询。仅查询，不售票；购票请前往 12306 官方渠道。"),
             AboutTextSection(
                 title: "车次与调图对比",
-                body: "车次、站名搜索、同城替代站与调图对比以离线包为主。预置数据包 \(pack.feedVersion)，覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟、\(pack.stationCount) 站。2026-12-28 调图后离线数据残缺（12 月 28 日包内仅 3,058 趟、官方图定 12,418 列，上游完整包尚未发布），调图后日期在预售期内进入结果页/对比结果页会自动连 12306 补查本区间一次（含 T/K），按车次号查不到与车站大屏也可补查，以 12306 当次为准。图定时刻，临客加开、停运与晚点不在内。"),
+                body: "车次、站名搜索、同城替代站与调图对比以离线包为主。预置数据包 \(pack.feedVersion)，覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟（含调图前后两版）、\(pack.stationCount) 站。2026-12-28 调图后新图已收录（含 T/K，12 月 28 日包内 11,327 趟）；临客加开不在图定包内，可按区间连 12306 手动补查，以 12306 当次为准。图定时刻，停运与晚点不在内。"),
             AboutTextSection(
                 title: "交路与运行图",
                 body: "车次结果、12306补查、调图对比、车站大屏出发/到达/通过、运行图、车型运用、纪念票等车次旁均可点「交路」查运用；也可按车次号或车组号查询。结果存到本机，断网时显示上次缓存并标注更新时间。调图后日期只认调图后运用记录，旧记录只明示为旧记录。专业列车运行图可按线路查看，并可保存为图片或 PDF。Watch 版离线不联网，交路请在 iPhone 上查。"),
@@ -2082,7 +2085,7 @@ private struct AboutFeatureView: View {
                 body: "离线检索车型参数、介绍与车头图，查看常见配属路局；配属记录可手动添加图片与备注，只存本机。"),
             AboutTextSection(
                 title: "余票、价格与列车标识",
-                body: "用户主动查询触发时才联网查余票、价格和复、智、静、敬、兑、折、铺等列车标识；调图后日期进入结果页/对比结果页会自动补查本区间一次。不登录、不售票、不轮询、不自动刷新；标识只按当次查询返回显示。车次详情含动卧与商务座定价测算：动卧取消向上取整至百公里、锚定一等座1.6/1.8倍，商务座100km起步，分段里程按20km档取整，价格不低于所经线路最高单价的100km（动卧400km）；测算与12306票价分开显示，以12306为准。"),
+                body: "用户主动查询触发时才联网查余票、价格和复、智、静、敬、兑、折、铺等列车标识。不登录、不售票、不轮询、不自动刷新；标识只按当次查询返回显示。车次详情含动卧与商务座定价测算：动卧取消向上取整至百公里、锚定一等座1.6/1.8倍，商务座100km起步，分段里程按20km档取整，价格不低于所经线路最高单价的100km（动卧400km）；测算与12306票价分开显示，以12306为准。"),
             AboutTextSection(
                 title: "车站大屏",
                 body: "出发、到达、通过大屏。出发/到达为离线图定时刻，已过车次灰显，候车室/检票口未收录显示 --/--。通过不停车为离线推导：本站夹在该车相邻两停站之间且同区间多趟同类车次停靠本站，通过时刻按相对位置推算并标预估，不是图定通过时刻，可能漏列或有偏差，以车站公告为准。"),
@@ -2109,7 +2112,7 @@ private struct AboutDataSourcesView: View {
                 body: "交路与运用为联网查询，结果缓存到本机并标注更新时间。运用记录可能延迟或不完整，请以实际担当车组为准。"),
             AboutTextSection(
                 title: "余票、价格与列车标识",
-                body: "仅在用户主动查询触发时联网获取当次余票、价格与列车标识（调图后日期进入结果页/对比结果页自动补查本区间一次）；不登录、不售票、不轮询。查不到时显示未知，不作推测。"),
+                body: "仅在用户主动查询触发时联网获取当次余票、价格与列车标识；不登录、不售票、不轮询。查不到时显示未知，不作推测。"),
             AboutTextSection(
                 title: "车型与配属",
                 body: "车型参数与介绍参考公开资料自有整理，未核实字段留空；车头图为用户提供图片抠图或自行渲染示意，涂装细节以实车为准。常见配属路局为车型级整理，不是逐车组配属库，调拨以实车为准。"),

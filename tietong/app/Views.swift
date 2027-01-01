@@ -73,6 +73,7 @@ extension View {
     }
     func ttProminentButton() -> some View { self.buttonStyle(TTStableProminentButtonStyle()) }
     func ttGlassButton() -> some View { self.buttonStyle(TTStableGlassButtonStyle()) }
+    func ttGlassButtonCompact() -> some View { self.buttonStyle(TTCompactGlassButtonStyle()) }
     func ttGlassCircleButton() -> some View { self.buttonStyle(TTStableCircleButtonStyle()) }
 }
 
@@ -97,6 +98,19 @@ struct TTStableGlassButtonStyle: ButtonStyle {
             .foregroundColor(.primary)
             .padding(.horizontal, 14)
             .frame(minHeight: 34)
+            .ttGlassCapsule()
+            .opacity(!isEnabled ? 0.4 : (configuration.isPressed ? 0.7 : 1))
+            .contentShape(Capsule())
+    }
+}
+/// 紧凑小玻璃钮（交路/运用入口）：左右 padding 8，图标+两字放得下不截断
+struct TTCompactGlassButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundColor(.primary)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 30)
             .ttGlassCapsule()
             .opacity(!isEnabled ? 0.4 : (configuration.isPressed ? 0.7 : 1))
             .contentShape(Capsule())
@@ -502,7 +516,7 @@ struct TrainQueryView: View {
             let candidates = pack.searchTrains(q, limit: 8)
             let total = pack.searchTrainCount(q)
             if candidates.isEmpty {
-                Text("离线包无此车次：\(q)。数据包覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟，12 月 28 日后数据残缺（包内仅 3,058 趟），查不到不等于现实中没有这趟车。可按当前区间连 12306 补查。")
+                Text("离线包无此车次：\(q)。数据包覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)，共 \(pack.trainCount) 趟（含调图前后两版），查不到不等于现实中没有这趟车（临客加开不在图定包内）。可按当前区间连 12306 补查。")
                     .font(.caption).foregroundColor(.secondary)
                 trainCodeSupplement(q)
             } else {
@@ -992,7 +1006,7 @@ struct TrainRowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(fmtMin(result.departMin))
                         .font(.title2.weight(.bold)).monospacedDigit().foregroundColor(.primary)
-                    Text(fromName).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+                    Text(fromName).font(.subheadline).foregroundColor(.secondary).lineLimit(2).minimumScaleFactor(0.75)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(spacing: 3) {
@@ -1015,7 +1029,7 @@ struct TrainRowView: View {
                             Text(dl).font(.caption2).foregroundColor(.orange)
                         }
                     }
-                    Text(toName).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+                    Text(toName).font(.subheadline).foregroundColor(.secondary).lineLimit(2).minimumScaleFactor(0.75)
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -1053,7 +1067,7 @@ struct LiveTrainRowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(live.departure)
                         .font(.title2.weight(.bold)).monospacedDigit().foregroundColor(.primary)
-                    Text(live.fromName).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+                    Text(live.fromName).font(.subheadline).foregroundColor(.secondary).lineLimit(2).minimumScaleFactor(0.75)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(spacing: 3) {
@@ -1070,7 +1084,7 @@ struct LiveTrainRowView: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(live.arrival)
                         .font(.title2.weight(.bold)).monospacedDigit().foregroundColor(.primary)
-                    Text(live.toName).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+                    Text(live.toName).font(.subheadline).foregroundColor(.secondary).lineLimit(2).minimumScaleFactor(0.75)
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -1396,7 +1410,7 @@ struct CompareView: View {
             if q.count >= 2 && pack.trains(code: q).count != 1 {
                 let candidates = pack.searchTrains(q, limit: 5)
                 if candidates.isEmpty {
-                    Text("离线包无此车次：\(q)。12 月 28 日后数据残缺（包内仅 3,058 趟），查不到不等于没有；点「开始对比」后可在对比结果页连 12306 补查本区间该车次。")
+                    Text("离线包无此车次：\(q)。查不到不等于没有（临客加开不在图定包内）；点「开始对比」后可在对比结果页连 12306 补查本区间该车次。")
                         .font(.caption).foregroundColor(.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
@@ -1609,7 +1623,7 @@ struct CompareResultsView: View {
         "\(from.code)->\(to.code)|\(OfflineCache.dayText(after))|\(trainCode ?? "")"
     }
     private var showSupplement: Bool {
-        OfflineData.shared.postAdjustmentIncomplete && OfflineData.shared.isPostAdjustment(after)
+        OfflineData.shared.isPostAdjustment(after)
     }
     private var supplementTrains: [LiveTrain] {
         if let code = trainCode {
@@ -1620,7 +1634,7 @@ struct CompareResultsView: View {
             .sorted { $0.departure < $1.departure }
     }
     private func maybeAutoSupplement() {
-        guard showSupplement, autoQueriedKey != supplementKey else { return }
+        guard OfflineData.shared.postAdjustmentIncomplete, showSupplement, autoQueriedKey != supplementKey else { return }
         autoQueriedKey = supplementKey
         guard TicketService.inPresaleWindow(after) else {
             liveMessage = "调图后日期不在今天起15天预售期内，未自动补查、未向12306发请求；离线对比不完整，预售期开始后再进本页可自动补查含T/K的未收录车次。"
@@ -1659,8 +1673,8 @@ struct CompareResultsView: View {
             LiveSupplementCard(
                 title: trainCode.map { "12306补查 \($0)（调图后）" } ?? "12306补查 · 离线未收录（调图后）",
                 subtitle: trainCode.map {
-                    "离线包调图后数据残缺（12 月 28 日包内仅 3,058 趟、官方图定 12,418 列，上游完整包尚未发布）。进入本页已自动按所选区间 \(from.name) → \(to.name)、\(OfflineCache.dayText(after)) 连 12306 补查一次，只列 \($0) 的当次返回；若 \($0) 不停靠本区间会查不到，请回上一页改起终点再对比。时刻与余票以 12306 当次为准，无离线停站表、不补造停站。仅查询，不登录、不售票、不轮询。"
-                } ?? "离线包调图后数据残缺（12 月 28 日包内仅 3,058 趟、官方图定 12,418 列，上游完整包尚未发布），上方新增/取消统计不完整。进入本页已自动按 \(from.name) → \(to.name)、\(OfflineCache.dayText(after)) 连 12306 补查本区间一次（含 T/K），下方只列离线未收录车次，以 12306 当次为准。仅查询，不登录、不售票、不轮询。",
+                    "离线包已收录调图后新图；临客加开不在图定包内。点下方按钮按所选区间 \(from.name) → \(to.name)、\(OfflineCache.dayText(after)) 连 12306 补查一次，只列 \($0) 的当次返回；若 \($0) 不停靠本区间会查不到，请回上一页改起终点再对比。时刻与余票以 12306 当次为准，无离线停站表、不补造停站。仅查询，不登录、不售票、不轮询。"
+                } ?? "离线包已收录调图后新图；临客加开不在图定包内。点下方按钮按 \(from.name) → \(to.name)、\(OfflineCache.dayText(after)) 连 12306 补查本区间一次（含 T/K），下方只列离线未收录车次，以 12306 当次为准。仅查询，不登录、不售票、不轮询。",
                 loading: liveLoading,
                 message: liveMessage,
                 queriedAt: liveQueriedAt,
@@ -1924,7 +1938,7 @@ struct CompareResultsView: View {
                 } else {
                     VStack(spacing: 8) {
                         Text("离线包无此车次：\(code)").bold()
-                        Text("数据包 \(pack.feedVersion)（覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)）。12 月 28 日后数据残缺（包内仅 3,058 趟、官方图定 12,418 列），查不到不等于现实中没有这趟车；下方可连 12306 按所选区间补查该车次。")
+                        Text("数据包 \(pack.feedVersion)（覆盖 \(pack.feedStartText) 至 \(pack.feedEndText)）。查不到不等于现实中没有这趟车（临客加开不在图定包内）；下方可连 12306 按所选区间补查该车次。")
                             .font(.caption).foregroundColor(.secondary)
                     }
                     .frame(maxWidth: .infinity)
@@ -1981,7 +1995,7 @@ struct CompareResultsView: View {
                     .font(.subheadline).foregroundColor(.orange)
                     .fixedSize(horizontal: false, vertical: true)
                 if pack.isPostAdjustment(date) {
-                    Text("12 月 28 日后数据残缺，查不到不等于取消，见下方 12306 补查。")
+                    Text("查不到不等于取消（临客/停运以公告为准），见下方 12306 补查。")
                         .font(.caption2).foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -2014,7 +2028,7 @@ struct CompareResultsView: View {
                     .font(.caption2).foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("该日无开行记录\(pack.isPostAdjustment(date) ? "（数据残缺，查不到不等于取消）" : "")。")
+                Text("该日无开行记录（查不到不等于取消，临客/停运以公告为准）。")
                     .font(.caption).foregroundColor(.orange)
             }
         }
@@ -2098,7 +2112,7 @@ struct CompareResultsView: View {
         if candidates.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text("未找到疑似改号").font(.subheadline).bold().foregroundColor(.purple)
-                Text("已收录数据里没有始发终到相同、发到时刻相近的新增车次。因 12 月 28 日后数据不完整，不能据此断定 \(train.code) 已取消。")
+                Text("已收录数据里没有始发终到相同、发到时刻相近的新增车次。不能据此断定 \(train.code) 已取消，实际以 12306 和车站公告为准。")
                     .font(.caption).foregroundColor(.secondary)
             }
         } else {
@@ -2418,7 +2432,7 @@ struct StationBoardView: View {
                             .padding().ttSolidCard()
                     }
                 } else {
-                if OfflineData.shared.postAdjustmentIncomplete && OfflineData.shared.isPostAdjustment(date) {
+                if OfflineData.shared.isPostAdjustment(date) {
                     boardSupplementCard
                 }
 
@@ -2480,7 +2494,7 @@ struct StationBoardView: View {
     @ViewBuilder
     private var boardSupplementCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("数据残缺：上游完整包尚未发布，12 月 28 日包内仅 3,058 趟（官方图定 12,418 列），本站调图后大屏缺 T/K 新字头等大量车次，下方离线大屏不完整。12306 只能按区间查询，选一个对端站可补查本区间离线未收录车次；候车室/检票口仍未收录，显示 --/--。")
+            Text("离线包已收录调图后新图（含 T/K）。12306 只能按区间查询，选一个对端站可补查本区间临客等离线未收录车次；候车室/检票口仍未收录，显示 --/--。")
                 .font(.caption).foregroundColor(.orange)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
@@ -2554,31 +2568,34 @@ struct StationBoardView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
                 .padding(.bottom, 8)
-            HStack {
-                Text("车次").frame(width: 68, alignment: .leading)
+            HStack(spacing: 6) {
+                Text("车次").frame(width: 62, alignment: .leading)
                 Text(departures ? "终到" : "始发").frame(maxWidth: .infinity, alignment: .leading)
-                Text(departures ? "发时" : "到时").frame(width: 56, alignment: .trailing)
-                Text("候车室/检票口").frame(width: 84, alignment: .trailing)
-                Text("交路").frame(width: 64, alignment: .trailing)
+                Text(departures ? "发时" : "到时").frame(width: 50, alignment: .trailing)
+                Text("候车室/检票口").frame(width: 58, alignment: .trailing)
+                    .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.trailing)
+                Text("交路").frame(width: 58, alignment: .trailing)
             }
             .font(.caption.weight(.semibold)).foregroundColor(.secondary)
             .padding(.vertical, 6)
             ForEach(rows) { e in
                 Divider()
-                HStack {
+                HStack(spacing: 6) {
                     Text(e.train.code).font(.body.weight(.bold)).monospacedDigit()
                         .foregroundColor(past ? .secondary : .blue)
-                        .frame(width: 68, alignment: .leading)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(width: 62, alignment: .leading)
                     Text(departures ? e.train.toName : e.train.fromName)
-                        .frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
+                        .lineLimit(2).minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Text(fmtMin(departures ? e.stop.departMin : e.stop.arriveMin)
                          + dayLabel(departures ? e.stop.departMin : e.stop.arriveMin))
-                        .monospacedDigit()
-                        .frame(width: 56, alignment: .trailing)
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(width: 50, alignment: .trailing)
                     Text("--/--").foregroundColor(.secondary)
-                        .frame(width: 84, alignment: .trailing)
+                        .frame(width: 58, alignment: .trailing)
                     RoutingLinkChip(code: e.train.code, date: date)
-                        .frame(width: 64, alignment: .trailing)
+                        .frame(width: 58, alignment: .trailing)
                 }
                 .padding(.vertical, 10)
                 .opacity(past ? 0.45 : 1)
@@ -2592,31 +2609,35 @@ struct StationBoardView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
                 .padding(.bottom, 8)
-            HStack {
-                Text("车次").frame(width: 68, alignment: .leading)
-                Text("始发 → 终到").frame(maxWidth: .infinity, alignment: .leading)
-                Text("通过预估").frame(width: 64, alignment: .trailing)
-                Text("前后停站").frame(width: 104, alignment: .trailing)
-                Text("交路").frame(width: 64, alignment: .trailing)
+            HStack(spacing: 6) {
+                Text("车次").frame(width: 62, alignment: .leading)
+                Text("始发 → 终到（前后停站）").frame(maxWidth: .infinity, alignment: .leading)
+                    .lineLimit(2).minimumScaleFactor(0.8)
+                Text("通过预估").frame(width: 62, alignment: .trailing)
+                Text("交路").frame(width: 58, alignment: .trailing)
             }
             .font(.caption.weight(.semibold)).foregroundColor(.secondary)
             .padding(.vertical, 6)
             ForEach(rows) { e in
                 Divider()
-                HStack {
+                HStack(spacing: 6) {
                     Text(e.train.code).font(.body.weight(.bold)).monospacedDigit()
                         .foregroundColor(past ? .secondary : .orange)
-                        .frame(width: 68, alignment: .leading)
-                    Text("\(e.train.fromName) → \(e.train.toName)")
-                        .frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(width: 62, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(e.train.fromName) → \(e.train.toName)")
+                            .lineLimit(2).minimumScaleFactor(0.75)
+                        Text("前后停站 \(OfflineData.shared.stationName(e.fromStop.stationIdx)) → \(OfflineData.shared.stationName(e.toStop.stationIdx))")
+                            .font(.caption).foregroundColor(.secondary)
+                            .lineLimit(2).minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Text(fmtMin(e.estimatedMin) + dayLabel(e.estimatedMin))
-                        .monospacedDigit()
-                        .frame(width: 64, alignment: .trailing)
-                    Text("\(OfflineData.shared.stationName(e.fromStop.stationIdx)) → \(OfflineData.shared.stationName(e.toStop.stationIdx))")
-                        .font(.caption).foregroundColor(.secondary)
-                        .frame(width: 104, alignment: .trailing).lineLimit(1)
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(width: 62, alignment: .trailing)
                     RoutingLinkChip(code: e.train.code, date: date)
-                        .frame(width: 64, alignment: .trailing)
+                        .frame(width: 58, alignment: .trailing)
                 }
                 .padding(.vertical, 10)
                 .opacity(past ? 0.45 : 1)

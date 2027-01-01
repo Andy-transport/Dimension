@@ -1,5 +1,4 @@
 version: 2.1
-
 jobs:
   build-ipa:
     macos:
@@ -7,71 +6,11 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Restore app icon (stored as base64 text)
-          command: |
-            mkdir -p artifacts && exec > >(tee -a artifacts/ci.log) 2>&1
-            echo "== restore =="
-            base64 -D -i Assets/icon-1024.png.b64 -o Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png
-            base64 -D -i Assets/icon-1024-dark.png.b64 -o Sources/Assets.xcassets/AppIcon.appiconset/icon-1024-dark.png
-            mkdir -p Sources/Assets.xcassets/AppIcon-EyeCare.appiconset Sources/Assets.xcassets/EyeCareIconPreview.imageset
-            base64 -D -i Assets/icon-1024-eyecare.png.b64 -o Sources/Assets.xcassets/AppIcon-EyeCare.appiconset/icon-1024-eyecare.png
-            base64 -D -i Assets/icon-1024-eyecare.png.b64 -o Sources/Assets.xcassets/EyeCareIconPreview.imageset/icon-1024-eyecare.png
-            mkdir -p Sources/Assets.xcassets/AppMark.imageset Sources/Resources/SilentTones
-            base64 -D -i Assets/icon-1024.png.b64 -o Sources/Assets.xcassets/AppMark.imageset/AppMark.png
-            for f in Assets/tones/*.b64; do base64 -D -i "$f" -o "Sources/Resources/SilentTones/$(basename "$f" .b64)"; done
-            mkdir -p Sources/Assets.xcassets/WCLabIconMark.imageset && base64 -D -i Assets/asset-images/WCLabIconMark.imageset__WCLabIconMark.png.b64 -o Sources/Assets.xcassets/WCLabIconMark.imageset/WCLabIconMark.png
-            mkdir -p Sources/Assets.xcassets/AvatarForcequitOS.imageset && base64 -D -i Assets/asset-images/AvatarForcequitOS.imageset__AvatarForcequitOS.png.b64 -o Sources/Assets.xcassets/AvatarForcequitOS.imageset/AvatarForcequitOS.png
-            mkdir -p Sources/Assets.xcassets/AvatarHuamidev.imageset && base64 -D -i Assets/asset-images/AvatarHuamidev.imageset__AvatarHuamidev.png.b64 -o Sources/Assets.xcassets/AvatarHuamidev.imageset/AvatarHuamidev.png
-            mkdir -p Sources/Assets.xcassets/AvatarJoiHouse.imageset && base64 -D -i Assets/asset-images/AvatarJoiHouse.imageset__AvatarJoiHouse.png.b64 -o Sources/Assets.xcassets/AvatarJoiHouse.imageset/AvatarJoiHouse.png
-            mkdir -p Sources/Assets.xcassets/AvatarKolbicz.imageset && base64 -D -i Assets/asset-images/AvatarKolbicz.imageset__AvatarKolbicz.png.b64 -o Sources/Assets.xcassets/AvatarKolbicz.imageset/AvatarKolbicz.png
-            mkdir -p Sources/Assets.xcassets/AvatarMurkSus.imageset && base64 -D -i Assets/asset-images/AvatarMurkSus.imageset__AvatarMurkSus.png.b64 -o Sources/Assets.xcassets/AvatarMurkSus.imageset/AvatarMurkSus.png
-            mkdir -p Sources/Assets.xcassets/AppsTab.imageset && base64 -D -i Assets/asset-images/AppsTab.imageset__apps-tab.svg.b64 -o Sources/Assets.xcassets/AppsTab.imageset/apps-tab.svg
-            mkdir -p Sources/Assets.xcassets/Broom.imageset && base64 -D -i Assets/asset-images/Broom.imageset__broom.svg.b64 -o Sources/Assets.xcassets/Broom.imageset/broom.svg
-            mkdir -p Sources/Assets.xcassets/Scan.imageset && base64 -D -i Assets/asset-images/Scan.imageset__scan.svg.b64 -o Sources/Assets.xcassets/Scan.imageset/scan.svg
-            mkdir -p Sources/Assets.xcassets/Star.imageset && base64 -D -i Assets/asset-images/Star.imageset__star.svg.b64 -o Sources/Assets.xcassets/Star.imageset/star.svg
-            mkdir -p Sources/Terminus/resources
-            for f in Assets/terminus-templates/*.hwx.b64; do base64 -D -i "$f" -o "Sources/Terminus/resources/$(basename "$f" .b64)"; done
-            ls -l Sources/Terminus/resources/
-            ls -l Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png Sources/Resources/SilentTones/
-      - run:
-          name: Fetch idevice FFI static library (not in repo, hash-pinned)
-          command: |
-            mkdir -p artifacts && exec > >(tee -a artifacts/ci.log) 2>&1
-            echo "== fetch idevice =="
-            curl -fL --retry 3 -o Vendor/idevice/libidevice_ffi.a \
-              https://raw.githubusercontent.com/ChrisMack32/Locus/v1.0.3/Vendor/idevice/libidevice_ffi.a
-            echo "05e6f58f082ee9f866a60763debe9b016e003005d424ac227b8d459686a2b575  Vendor/idevice/libidevice_ffi.a" | shasum -a 256 -c -
-            python3 scripts/patch-idevice-arm64e.py Vendor/idevice/libidevice_ffi.a
-            ls -lh Vendor/idevice/
-      - run:
-          name: Install XcodeGen and generate project
-          command: |
-            mkdir -p artifacts && exec > >(tee -a artifacts/ci.log) 2>&1
-            echo "== xcodegen =="
-            brew install xcodegen
-            xcodegen generate
-      - run:
-          name: Build unsigned IPA
-          command: |
-            mkdir -p artifacts && exec > >(tee -a artifacts/ci.log) 2>&1
-            echo "== build =="
-            xcodebuild -version
-            xcodebuild -project Vitrea.xcodeproj -scheme Vitrea \
-              -configuration Release -sdk iphoneos ARCHS=arm64e \
-              CODE_SIGNING_ALLOWED=NO \
-              CONFIGURATION_BUILD_DIR="$PWD/build" build
-            mkdir -p Payload artifacts
-            cp -R build/Vitrea.app Payload/
-            ls -R Payload/Vitrea.app/PlugIns
-            ls Payload/Vitrea.app/AppIcon*.png
-            /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundleAlternateIcons' Payload/Vitrea.app/Info.plist
-            zip -qr artifacts/Dimension_1.3.4.ipa Payload
-            ls -lh artifacts/Dimension_1.3.4.ipa
+          name: Build GaokaoWords3500 unsigned IPA (code-only, example word list)
+          command: ALLOW_EXAMPLE_WORDS=1 bash gaokao-words3500/build.sh
       - store_artifacts:
-          path: artifacts
-          destination: vitrea-ipa
-          when: always
-
+          path: gaokao-words3500/artifacts
+          destination: words3500-ipa
 workflows:
   build:
     jobs:
